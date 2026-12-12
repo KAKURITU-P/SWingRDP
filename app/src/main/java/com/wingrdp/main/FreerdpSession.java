@@ -7,7 +7,7 @@ import android.view.Surface;
 public final class FreerdpSession {
     static { System.loadLibrary("wingrdp"); }
     public interface Listener {
-        void connected(FreerdpSession session, int width, int height);
+        void connected(FreerdpSession session, int width, int height, boolean certificateExceptionUsed);
         void disconnected(FreerdpSession session, String reason);
     }
     private final Listener listener;
@@ -16,13 +16,15 @@ public final class FreerdpSession {
     public static void requireNativeLibrary() { /* Class initialization verifies the native loader. */ }
 
     public void connect(Surface surface, String host, int port, String username, String password,
-                        String domain, int width, int height, String directory) {
+                        String domain, int width, int height, String directory, String fingerprint) {
         int status = nativeConnect(surface, host, port, username, password, domain, width, height,
-            directory, 0, 0, false, 0, false);
+            directory, 0, 0, false, 0, false, fingerprint);
         if (status != 0) onDisconnected("nativeConnect failed (" + status + ")");
     }
 
-    public void onConnected(int width, int height) { listener.connected(this, width, height); }
+    public void onConnected(int width, int height, boolean certificateExceptionUsed) {
+        listener.connected(this, width, height, certificateExceptionUsed);
+    }
     public void onDisconnected(String reason) { listener.disconnected(this, reason); }
     public void onCursorBitmap(byte[] rgba, int hotX, int hotY, int width, int height) {}
     public void onCursorPos(int x, int y) {}
@@ -32,7 +34,7 @@ public final class FreerdpSession {
 
     private native int nativeConnect(Surface surface, String host, int port, String username,
         String password, String domain, int width, int height, String directory, int quality,
-        int qualityCustom, boolean audio, int audioQuality, boolean udp);
+        int qualityCustom, boolean audio, int audioQuality, boolean udp, String fingerprint);
     public native void nativeDisconnect();
     public native void nativeSetSurface(Surface surface);
     public native void nativeResetInput();

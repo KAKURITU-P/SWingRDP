@@ -47,6 +47,8 @@
 
 #include "input_queue.h"
 #include "surface_renderer.h"
+#include "certificate_pin.h"
+#include <strings.h>
 #define CURSOR_MAX_DIMENSION 512
 
 /* Custom quality bit flags (must match AppSettings.kt). */
@@ -62,6 +64,10 @@
 typedef struct {
     rdpContext ctx; /* must be first member */
     SurfaceRenderer* renderer;
+    char approvedFingerprint[65];
+    char rejectedFingerprint[65];
+    bool certificateRejected;
+    bool certificateExceptionUsed;
     JavaVM* vm;
     jobject callback; /* GlobalRef of FreerdpSession */
     jmethodID onConnected;
@@ -120,7 +126,7 @@ static void notify_connected(WingContext* c) {
     rdpSettings* settings = c->ctx.settings;
     jint width = (jint)freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth);
     jint height = (jint)freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
-    (*env)->CallVoidMethod(env, c->callback, c->onConnected, width, height);
+    (*env)->CallVoidMethod(env, c->callback, c->onConnected, width, height, (jboolean)c->certificateExceptionUsed);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (attached) (*c->vm)->DetachCurrentThread(c->vm);
 }
@@ -779,16 +785,33 @@ static void wing_channel_disconnected(void* context, const ChannelDisconnectedEv
     }
 }
 
-/* Reject untrusted certificates, including unknown self-signed certificates. */
-static DWORD wing_reject_cert(freerdp* instance, const char* host, UINT16 port, const char* common_name, const char* subject, const char* issuer, const char* fingerprint, DWORD flags) { return 0; }
-
-static DWORD wing_reject_changed_cert(freerdp* instance, const char* host, UINT16 port,
-    const char* common_name, const char* subject, const char* issuer, const char* fingerprint,
-    const char* old_subject, const char* old_issuer, const char* old_fingerprint, DWORD flags)
+/* FreeRDP checks its normal trust chain first. Accept an exception only for this explicit endpoint. */
+static DWORD wing_check_cert(freerdp* instance, const char* host, UINT16 port,
+    const char* common_name, const char* subject, const char* issuer, const char* fingerprint, DWORD flags)
 {
+    WingContext* c = (WingContext*)instance->context;
+    const rdpSettings* settings = c->ctx.settings;
+    const char* requestedHost = freerdp_settings_get_string(settings, FreeRDP_ServerHostname);
+    UINT32 requestedPort = freerdp_settings_get_uint32(settings, FreeRDP_ServerPort);
+    const DWORD excluded = VERIFY_CERT_FLAG_REDIRECT | VERIFY_CERT_FLAG_GATEWAY | VERIFY_CERT_FLAG_LEGACY;
+    if ((flags & excluded) == 0 && host && requestedHost &&
+        strcasecmp(host, requestedHost) == 0 && port == requestedPort &&
+        certificate_pin_equals(c->approvedFingerprint, fingerprint)) {
+        c->certificateExceptionUsed = true;
+        return 2; /* Approve this connection without writing FreeRDP known_hosts. */
+    }
+    c->certificateRejected = true;
+    if (!certificate_sha256(fingerprint, c->rejectedFingerprint))
+        c->rejectedFingerprint[0] = '\0';
     return 0;
 }
 
+static DWORD wing_check_changed_cert(freerdp* instance, const char* host, UINT16 port,
+    const char* common_name, const char* subject, const char* issuer, const char* fingerprint,
+    const char* old_subject, const char* old_issuer, const char* old_fingerprint, DWORD flags)
+{
+    return wing_check_cert(instance, host, port, common_name, subject, issuer, fingerprint, flags);
+}
 static BOOL wing_authenticate(freerdp* instance, char** username, char** password, char** domain)
 {
     rdpSettings* s = instance->context->settings;
@@ -1010,6 +1033,10 @@ static void* session_thread(void* arg)
         UINT32 err = freerdp_get_last_error(&c->ctx);
         if (c->stopRequested)
             snprintf(reason, sizeof(reason), "cancelled");
+        else if (c->certificateRejected)
+            snprintf(reason, sizeof(reason), "certificate rejected: %s", c->rejectedFingerprint);
+        else if (err == FREERDP_ERROR_TLS_CONNECT_FAILED)
+            snprintf(reason, sizeof(reason), "TLS negotiation failed (0x%08X)", err);
         else
             snprintf(reason, sizeof(reason), "connection or login failed (0x%08X)", err);
         LOGE("freerdp_connect failed: 0x%08X", err);
@@ -1063,7 +1090,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
                                                    jint width, jint height, jstring dataDir,
                                                    jint quality, jint qualityCustom,
                                                    jboolean audioPlayback, jint audioQuality,
-                                                   jboolean rdpUdpEnabled)
+                                                   jboolean rdpUdpEnabled, jstring trustedFingerprint)
 {
     /* FreeRDP の settings_new は HOME / XDG_* 環境変数を要求する。
      * Android アプリプロセスにはこれらが無いため、アプリの filesDir を設定する。 */
@@ -1102,8 +1129,8 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     instance->PreConnect = wing_pre_connect;
     instance->PostConnect = wing_post_connect;
     instance->Authenticate = wing_authenticate;
-    instance->VerifyCertificateEx = wing_reject_cert;
-    instance->VerifyChangedCertificateEx = wing_reject_changed_cert;
+    instance->VerifyCertificateEx = wing_check_cert;
+    instance->VerifyChangedCertificateEx = wing_check_changed_cert;
 
     if (!freerdp_context_new(instance)) {
         LOGE("nativeConnect: freerdp_context_new failed");
@@ -1152,6 +1179,13 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     c->localClipboardLength = 0;
     c->clipboardDirty = FALSE;
 
+    if (trustedFingerprint && (*env)->GetStringUTFLength(env, trustedFingerprint) > 0) {
+        const char* supplied = (*env)->GetStringUTFChars(env, trustedFingerprint, NULL);
+        if (!supplied) goto fail;
+        const bool valid = certificate_sha256(supplied, c->approvedFingerprint);
+        (*env)->ReleaseStringUTFChars(env, trustedFingerprint, supplied);
+        if (!valid) goto fail;
+    }
     c->renderer = surface_renderer_new();
     if (!c->renderer) goto fail;
     if ((*env)->GetJavaVM(env, &c->vm) != JNI_OK) {
@@ -1166,7 +1200,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     }
 
     jclass cls = (*env)->GetObjectClass(env, thiz);
-    c->onConnected = (*env)->GetMethodID(env, cls, "onConnected", "(II)V");
+    c->onConnected = (*env)->GetMethodID(env, cls, "onConnected", "(IIZ)V");
     c->onDisconnected = (*env)->GetMethodID(env, cls, "onDisconnected",
                                             "(Ljava/lang/String;)V");
     c->onCursorBitmap = (*env)->GetMethodID(env, cls, "onCursorBitmap",

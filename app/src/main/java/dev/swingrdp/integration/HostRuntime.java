@@ -10,4 +10,5 @@ final class HostRuntime {
     private HostRuntime() {}
 
     static void replaceInput() { legacy.disconnectPeer(); }
+    static InputDispatcher.Source acquirePanel() { return dispatcher.tryAcquire(); }
 }

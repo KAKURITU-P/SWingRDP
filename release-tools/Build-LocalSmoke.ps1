@@ -17,7 +17,12 @@ jar --create --file "$dir/classes.jar" -C "$dir/classes" .
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 & "$t/aapt2.exe" link -I $android --manifest "$test/AndroidManifest.xml" --min-sdk-version 33 --target-sdk-version 34 -o "$dir/base.apk"
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-jar --update --file "$dir/base.apk" -C "$dir/dex" classes.dex
+$assets = (New-Item -ItemType Directory -Force "$dir/assets").FullName
+if (!(Test-Path "$assets/loopback-tls.p12")) {
+    keytool '-J-Dkeystore.pkcs12.legacy' -genkeypair -alias loopback -keyalg RSA -keysize 2048 -dname 'CN=127.0.0.1' -ext 'SAN=ip:127.0.0.1' -validity 30 -storetype PKCS12 -keystore "$assets/loopback-tls.p12" -storepass local-test-only
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+jar --update --file "$dir/base.apk" -C "$dir/dex" classes.dex -C "$dir" assets/loopback-tls.p12
 & "$t/zipalign.exe" -f 4 "$dir/base.apk" "$dir/aligned.apk"
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 & "$t/apksigner.bat" sign --ks $SigningKeystore --ks-key-alias swingrdp --ks-pass "file:$SigningPasswordFile" --out "$dir/local-smoke.apk" "$dir/aligned.apk"

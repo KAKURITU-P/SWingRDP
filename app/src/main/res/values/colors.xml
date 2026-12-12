@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_bg">#F4F7FA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_alt">#EDF2F7</color>
+    <color name="border">#A0B4C8</color>
+    <color name="border_alt">#C6D4E1</color>
+    <color name="text_primary">#1A2027</color>
+    <color name="text_strong">#0D141B</color>
+    <color name="text_muted">#5A6B7A</color>
+    <color name="text_hint">#8494A3</color>
+    <color name="label">#1F5C8B</color>
+    <color name="accent">#2E6FA0</color>
+    <color name="success">#21825B</color>
+    <color name="error">#B23A3A</color>
+    <color name="button">#D8E2EC</color>
+    <color name="button_alt">#C6D3DF</color>
+    <color name="button_text">#1A2027</color>
+    <color name="dropdown">#FFFFFF</color>
+    <color name="input_bg">#E8EEF4</color>
+    <color name="key">#FFFFFF</color>
+    <color name="key_pressed">#C9D6E3</color>
+    <color name="key_modifier">#D6E0EA</color>
+    <color name="key_modifier_on">#3B6FA0</color>
+    <color name="key_accent">#1D7E93</color>
+    <color name="key_fn">#805B78</color>
+    <color name="key_border">#A8B8C8</color>
+    <color name="key_text">#1A2027</color>
+    <color name="key_text_muted">#7A8A99</color>
+    <color name="touch_bg">#EDF2F7</color>
+    <color name="touch_lane">#D3DDE7</color>
+    <color name="touch_scroll">#E2E8F0</color>
+    <color name="touch_lane_alt">#C4D2DF</color>
+    <color name="touch_handle">#6B7C8D</color>
+    <color name="toggle_on">#2E6FA0</color>
+</resources>

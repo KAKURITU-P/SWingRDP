@@ -1,0 +1,6 @@
+Kotlin Standard Library 1.9.23 is shipped with the Android application.
+Copyright JetBrains s.r.o. and Kotlin contributors.
+Licensed under the Apache License, Version 2.0. See SWingRDP-LICENSE in this directory.
+Source and upstream notices: https://github.com/JetBrains/kotlin/tree/v1.9.23/libraries/stdlib
+Kotlin compiler 2.0.21 is a build-time tool.
+

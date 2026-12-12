@@ -31,9 +31,16 @@ public final class LocalSmoke extends Instrumentation {
             listenerField.setAccessible(true);
             Object controller = controllerField.get(null);
             Object listener = listenerField.get(null);
+            testProfiles(app);
+            android.os.SystemClock.sleep(300);
+            capture(activity.getWindow(), "connections");
             testInstalledInputs(app);
             testLegacy(owner, listener);
+            var recreated = addMonitor("dev.swingrdp.integration.DisplayActivity", null, false);
             testTransport(activity, owner, controller, listener);
+            var tlsActivity = waitForMonitorWithTimeout(recreated, 5000);
+            if (tlsActivity == null) throw new AssertionError("Display Activity did not recreate");
+            testTls(tlsActivity, controller);
             result.putString("stream", "PASS: TCP opt-in, exclusive owner, Input handoff, disable; "
                 + "same pending RDP transport after Input handoff and Activity recreation; reconnect and disconnect.\n");
             finish(Activity.RESULT_OK, result);
@@ -41,6 +48,171 @@ public final class LocalSmoke extends Instrumentation {
             result.putString("stream", android.util.Log.getStackTraceString(error));
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void testProfiles(android.content.Context app) throws Exception {
+        var loader = app.getClassLoader();
+        var store = loader.loadClass("dev.swingrdp.integration.ProfileStore");
+        var field = store.getDeclaredField("INSTANCE");
+        field.setAccessible(true);
+        Object instance = field.get(null);
+        var load = method(store, "load", android.content.Context.class);
+        var save = method(store, "save", android.content.Context.class, java.util.List.class);
+        var original = (java.util.List<?>) load.invoke(instance, app);
+        var profile = loader.loadClass(store.getName() + "$Profile")
+            .getDeclaredConstructor(String.class, String.class, String.class, String.class, int.class,
+                String.class, String.class, String.class);
+        profile.setAccessible(true);
+        var test = java.util.List.of(profile.newInstance("Loopback smoke", "example.invalid", "mock-user",
+            "mock-password", 3389, "", "1024x768", ""));
+        try {
+            save.invoke(instance, app, test);
+            if (!test.equals(load.invoke(instance, app))) throw new AssertionError("Profile round trip failed");
+            String blob = app.getSharedPreferences("profiles_secure", 0).getString("encrypted_profiles", "");
+            if (blob.isEmpty() || blob.contains("mock-password") || blob.contains("example.invalid"))
+                throw new AssertionError("Profile stored as plaintext");
+        } finally {
+            save.invoke(instance, app, original);
+        }
+        sendStatus(0, stream("PASS: Profile encryption round trip"));
+    }
+
+    private void capture(android.view.Window window, String name) throws Exception {
+        var result = new java.util.concurrent.CompletableFuture<android.graphics.Bitmap>();
+        runOnMainSync(() -> {
+            var decor = window.getDecorView();
+            var frame = android.graphics.Bitmap.createBitmap(decor.getWidth(), decor.getHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+            android.view.PixelCopy.request(window, frame, code -> {
+                if (code == android.view.PixelCopy.SUCCESS) result.complete(frame);
+                else {
+                    frame.recycle();
+                    result.completeExceptionally(new IllegalStateException("Window capture failed: " + code));
+                }
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        });
+        var bitmap = result.get(4, java.util.concurrent.TimeUnit.SECONDS);
+        try (var buffer = new java.io.ByteArrayOutputStream()) {
+            if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, buffer)) return;
+            var status = new Bundle();
+            status.putString("screenshot_" + name, android.util.Base64.encodeToString(buffer.toByteArray(), android.util.Base64.NO_WRAP));
+            sendStatus(0, status);
+        } catch (java.io.IOException error) {
+            throw new IllegalStateException(error);
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    // X.224 connection confirm selecting TLS-based RDP security.
+    private static final byte[] TLS_NEGOTIATION = { 3, 0, 0, 19, 14, (byte) 0xd0, 0, 0, 0x12, 0x34, 0,
+        2, 0, 8, 0, 1, 0, 0, 0 };
+
+    private static javax.net.ssl.SSLSocket openTls(javax.net.ssl.SSLContext context, Socket peer, int port) throws Exception {
+        var secure = (javax.net.ssl.SSLSocket) context.getSocketFactory().createSocket(peer, "127.0.0.1", port, false);
+        try {
+            secure.setUseClientMode(false);
+            secure.setEnabledProtocols(new String[] { "TLSv1.2" });
+            secure.setSoTimeout(4000);
+            secure.startHandshake();
+            return secure;
+        } catch (Exception error) {
+            secure.close();
+            throw error;
+        }
+    }
+
+    private void testTls(Activity activity, Object controller) throws Exception {
+        var context = getTargetContext();
+        var type = controller.getClass();
+        var addressType = context.getClassLoader().loadClass(type.getName() + "$Address");
+        var address = addressType.getDeclaredConstructor(String.class, int.class, String.class, String.class, String.class);
+        address.setAccessible(true);
+        var keyStore = java.security.KeyStore.getInstance("PKCS12");
+        char[] pass = "local-test-only".toCharArray();
+        try (var input = getContext().getAssets().open("loopback-tls.p12")) { keyStore.load(input, pass); }
+        var managers = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm());
+        managers.init(keyStore, pass);
+        var tls = javax.net.ssl.SSLContext.getInstance("TLS");
+        tls.init(managers.getKeyManagers(), null, null);
+        String fingerprint = String.format("%064x", new java.math.BigInteger(1,
+            java.security.MessageDigest.getInstance("SHA-256").digest(keyStore.getCertificate("loopback").getEncoded())));
+        var renderState = method(activity.getClass(), "renderState", String.class);
+        var dialogField = activity.getClass().getDeclaredField("certificateDialog");
+        dialogField.setAccessible(true);
+        for (String pin : new String[] { "", "0".repeat(64), fingerprint }) {
+            var status = new java.util.concurrent.LinkedBlockingQueue<String>();
+            java.util.function.Consumer<String> observer = message -> {
+                if (pin.isEmpty()) {
+                    try { renderState.invoke(activity, message); }
+                    catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+                }
+                status.add(message);
+            };
+            try (var server = new ServerSocket()) {
+                server.bind(new InetSocketAddress("127.0.0.1", 0));
+                server.setSoTimeout(4000);
+                var endpoint = address.newInstance("127.0.0.1", server.getLocalPort(), "", "", pin);
+                invokeMain(method(type, "observe", java.util.function.Consumer.class), controller, observer);
+                status.clear();
+                invokeMain(method(type, "start", addressType, String.class, int.class, int.class, String.class),
+                    controller, endpoint, "", 1024, 768, context.getFilesDir().getAbsolutePath());
+                try (var peer = server.accept()) {
+                    assertNegotiation(peer);
+                    peer.getOutputStream().write(TLS_NEGOTIATION);
+                    try (var secure = openTls(tls, peer, server.getLocalPort())) {
+                        if (pin.equals(fingerprint)) {
+                            if (secure.getInputStream().read() != 3)
+                                throw new AssertionError("Matching exception did not permit RDP TPKT after TLS");
+                        } else {
+                            String finalState = awaitDisconnected(status);
+                            if (!finalState.contains("certificate rejected:") ||
+                                !finalState.replace(":", "").toLowerCase(java.util.Locale.ROOT).contains(fingerprint))
+                                throw new AssertionError("Expected certificate rejection and fingerprint: " + finalState);
+                        }
+                    }
+                }
+                if (pin.isEmpty()) {
+                    var dialog = (android.app.AlertDialog) dialogField.get(activity);
+                    if (dialog == null) throw new AssertionError("Untrusted certificate dialog missing");
+                    android.os.SystemClock.sleep(350);
+                    capture(dialog.getWindow(), "certificate");
+                    runOnMainSync(() -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick());
+                    try (var peer = server.accept()) {
+                        assertNegotiation(peer);
+                        peer.getOutputStream().write(TLS_NEGOTIATION);
+                        try (var secure = openTls(tls, peer, server.getLocalPort())) {
+                            if (secure.getInputStream().read() != 3)
+                                throw new AssertionError("Approved retry did not reach RDP after TLS");
+                            invokeMain(method(type, "stop"), controller);
+                            awaitDisconnected(status);
+                        }
+                    }
+                    runOnMainSync(() -> {
+                        try {
+                            if (method(type, "takeCertificateToSave").invoke(controller) != null)
+                                throw new AssertionError("A failed RDP attempt persisted its certificate");
+                        } catch (Exception error) { throw new IllegalStateException(error); }
+                    });
+                } else if (pin.equals(fingerprint)) {
+                    invokeMain(method(type, "stop"), controller);
+                    awaitDisconnected(status);
+                }
+            } finally {
+                invokeMain(method(type, "unobserve", java.util.function.Consumer.class), controller, observer);
+                invokeMain(method(type, "stop"), controller);
+            }
+        }
+        sendStatus(0, stream("PASS: Loopback TLS 1.2, untrusted and wrong SHA-256 rejected, user-approved retry and exact SHA-256 permit post-TLS TPKT; unauthenticated retry does not save trust"));
+    }
+
+    private static String awaitDisconnected(java.util.concurrent.BlockingQueue<String> status) throws Exception {
+        long deadline = android.os.SystemClock.uptimeMillis() + 6000;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            String message = status.poll(250, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (message != null && message.startsWith("Disconnected:")) return message;
+        }
+        throw new AssertionError("RDP session did not report disconnect");
     }
 
     private void testInstalledInputs(android.content.Context app) throws Exception {
@@ -131,6 +303,9 @@ public final class LocalSmoke extends Instrumentation {
                 controller, endpoint, "", 1024, 768, getTargetContext().getFilesDir().getAbsolutePath());
             try (var first = server.accept()) {
                 assertNegotiation(first);
+                waitForIdleSync();
+                android.os.SystemClock.sleep(250);
+                capture(activity.getWindow(), "workspace");
                 testInputHandoff(owner, listener);
                 runOnMainSync(activity::recreate);
                 waitForIdleSync();

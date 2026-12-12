@@ -5,7 +5,7 @@
         <package android:name="com.kakuritu.wingrdpad.vol2" />
     </queries>
     <application android:label="SWingRDP" android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/SwingRdpTheme">
         <activity android:name="dev.swingrdp.integration.InputCatalogActivity" android:exported="false" />
         <activity android:name="dev.swingrdp.integration.DisplayActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
