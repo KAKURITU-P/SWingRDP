@@ -2,14 +2,14 @@
 
 SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、既存TCP Input Protocolでキー・マウス操作を受け取ります。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
 
-## v0.2.0 プレリリース
+## v0.2.0 公開準備中
 
-Android 13以降のARM64端末向けです。同梱のSHA-256を照合してからHost APKをインストールしてください。［[APKとSHA-256](https://github.com/KAKURITU-P/SWingRDP/releases/tag/v0.2.0)］
+Android 13以降のARM64端末向けです。NEXTVMを製品のInput実行基盤とする方針で監査し、Runtimeの配布条件に残件が見つかったため公開を保留しています。［[v0.2.0 NEXTVM採用監査](docs/nextvm-adoption-v0.2.0.md)］
 
 - WingRDP標準Inputのキーボード、タッチパッド、設定を移植。左右クリック帯がパッドの高さに追従します。振動はパネルとAndroid両方の設定を有効にしてください。
 - 接続先ごとのRDP解像度・アスペクト比、カーソル描画、接続中の省スペース表示を追加。RDPの解像度と入力パネルの分割比率は独立しています。
 - 既存TCP Inputを使う場合は互換受付を明示的にオンにします。受付は初期無効でIPv4ループバックに限定します。有効中の接続元は認証しません。
-- Input領域へのAPK収容は、対応する署名済みの検証Runtimeが別途ある環境で試せます。今回の添付はHost APKです。NEXTVMは正式採用保留です。［[実行条件と検証結果](docs/input-runtime-generalization.md)］
+- Input領域へのAPK収容は、対応する署名済みの検証Runtimeが別途ある環境で試せます。対応するRuntimeの配布は監査の残件が解消してから行います。［[実行条件と検証結果](docs/input-runtime-generalization.md)］
 
 この版の認証済みRDPセッション維持と描画復帰は未検証です。Android 16での内蔵Input検証と既知の制限は各報告に記載しています。［[標準Inputの検証](docs/standard-input.md)］ ［[既知の制限](docs/known-limitations.md)］
 
