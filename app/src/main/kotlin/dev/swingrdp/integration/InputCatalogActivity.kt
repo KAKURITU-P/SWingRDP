@@ -127,6 +127,10 @@ class InputCatalogActivity : Activity() {
 
     private fun launch(entry: InputCatalog.Entry) {
         if (launching) return
+        if (!getSharedPreferences("input-approvals", MODE_PRIVATE).getBoolean(entry.sha256(), false)) {
+            launchError("このAPKの原本を承認してください")
+            return
+        }
         launching = true
         val app = applicationContext
         val result = object : android.os.ResultReceiver(android.os.Handler(mainLooper)) {
@@ -156,6 +160,8 @@ class InputCatalogActivity : Activity() {
                     runOnUiThread {
                         if (isDestroyed) return@runOnUiThread
                         if (!removed) { launchError("APKを削除できません"); return@runOnUiThread }
+                        getSharedPreferences("input-approvals", MODE_PRIVATE)
+                            .edit().remove(entry.sha256()).apply()
                         if (RuntimePane.selection(this).first == entry.sha256()) {
                             RuntimePane.remember(this, null, -1)
                             HostRuntime.replaceInput()

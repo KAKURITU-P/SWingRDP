@@ -69,6 +69,7 @@ public final class LocalSmoke extends Instrumentation {
             }
             var tlsActivity = waitForMonitorWithTimeout(recreated, 5000);
             if (tlsActivity == null) throw new AssertionError("Display Activity did not recreate");
+            sendStatus(0, stream("PASS: TCP ownership, Input handoff, and pending transport survived Activity recreation"));
             testTls(tlsActivity, controller);
             result.putString("stream", "PASS: TCP opt-in, exclusive owner, Input handoff, disable; "
                 + "same pending RDP transport after Input handoff and Activity recreation; reconnect and disconnect.\n");
@@ -179,6 +180,8 @@ public final class LocalSmoke extends Instrumentation {
                 }
                 status.add(message);
             };
+            sendStatus(0, stream("Loopback TLS case: " + (pin.isEmpty() ? "confirm" :
+                pin.equals(fingerprint) ? "matching fingerprint" : "wrong fingerprint")));
             try (var server = new ServerSocket()) {
                 server.bind(new InetSocketAddress("127.0.0.1", 0));
                 server.setSoTimeout(4000);
@@ -212,10 +215,12 @@ public final class LocalSmoke extends Instrumentation {
                         peer.getOutputStream().write(TLS_NEGOTIATION);
                         try (var secure = openTls(tls, peer, server.getLocalPort())) {
                             assertDesktopRequest(secure, 1200, 900);
-                            invokeMain(method(type, "stop"), controller);
-                            awaitDisconnected(status);
                         }
                     }
+                    sendStatus(0, stream("Loopback TLS: user-approved retry sent desktop request"));
+                    server.close();
+                    invokeMain(method(type, "stop"), controller);
+                    awaitDisconnected(status);
                     runOnMainSync(() -> {
                         try {
                             if (method(type, "takeCertificateToSave").invoke(controller) != null)
@@ -223,6 +228,7 @@ public final class LocalSmoke extends Instrumentation {
                         } catch (Exception error) { throw new IllegalStateException(error); }
                     });
                 } else if (pin.equals(fingerprint)) {
+                    server.close();
                     invokeMain(method(type, "stop"), controller);
                     awaitDisconnected(status);
                 }
@@ -235,7 +241,7 @@ public final class LocalSmoke extends Instrumentation {
     }
 
     private static void assertDesktopRequest(Socket socket, int width, int height) throws Exception {
-        var input = socket.getInputStream();
+        var input = new java.io.BufferedInputStream(socket.getInputStream(), 16_384);
         byte[] header = input.readNBytes(4);
         if (header.length != 4 || header[0] != 3 || header[1] != 0)
             throw new AssertionError("RDP TPKT not received after certificate approval");
@@ -252,7 +258,8 @@ public final class LocalSmoke extends Instrumentation {
         throw new AssertionError("Client core data missing requested desktop " + width + "x" + height);
     }
     private static String awaitDisconnected(java.util.concurrent.BlockingQueue<String> status) throws Exception {
-        long deadline = android.os.SystemClock.uptimeMillis() + 6000;
+        // FreeRDP can wait for the RDP activation deadline after a local TLS peer closes.
+        long deadline = android.os.SystemClock.uptimeMillis() + 14000;
         while (android.os.SystemClock.uptimeMillis() < deadline) {
             String message = status.poll(250, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (message != null && message.startsWith("Disconnected:")) return message;

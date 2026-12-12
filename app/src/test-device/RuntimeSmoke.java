@@ -267,6 +267,40 @@ final class RuntimeSmoke {
         }
     }
 
+    private static void testCatalogTicket(Instrumentation test, Context context, String hash) throws Exception {
+        var approvals = context.getSharedPreferences("input-approvals", Context.MODE_PRIVATE);
+        var broker = context.getClassLoader().loadClass("dev.swingrdp.integration.CatalogApkProvider");
+        var issue = method(broker, "issue", Context.class, String.class, int.class);
+        var consume = method(broker, "consume", Context.class, Uri.class, int.class);
+        int runtime = context.getPackageManager().getPackageUid("dev.swingrdp.input.runtime", 0);
+        approvals.edit().remove(hash).commit();
+        requireRejection(issue, context, hash, runtime);
+        approvals.edit().putBoolean(hash, true).commit();
+        var ticket = (Uri) issue.invoke(null, context, hash, runtime);
+        var other = (Uri) issue.invoke(null, context, hash, runtime);
+        requireRejection(consume, context, ticket, runtime);
+        requireRejection(consume, context, other, android.os.Process.myUid());
+        if (!hash.equals(consume.invoke(null, context, other, runtime)))
+            throw new AssertionError("Catalog ticket did not return the approved hash");
+        requireRejection(consume, context, other, runtime);
+        var revoked = (Uri) issue.invoke(null, context, hash, runtime);
+        approvals.edit().remove(hash).commit();
+        requireRejection(consume, context, revoked, runtime);
+        var status = new Bundle();
+        status.putString("stream", "PASS: Catalog ticket blocks missing approval, wrong UID, old ticket, replay and revoked approval\n");
+        test.sendStatus(0, status);
+    }
+
+    private static void requireRejection(java.lang.reflect.Method target, Object... args) throws Exception {
+        try {
+            target.invoke(null, args);
+        } catch (java.lang.reflect.InvocationTargetException error) {
+            if (error.getCause() instanceof SecurityException) return;
+            throw error;
+        }
+        throw new AssertionError("Expected catalog authorization to reject " + target.getName());
+    }
+
     static void switchInputs(Instrumentation test, Activity activity) throws Exception {
         var assets = test.getContext().getAssets();
         boolean generic;
@@ -289,6 +323,9 @@ final class RuntimeSmoke {
         var uid = field(pane.getClass(), "runtimeUid");
         var prefs = activity.getSharedPreferences("interface", 0);
         var before = prefs.getAll();
+        var approvals = activity.getSharedPreferences("input-approvals", Context.MODE_PRIVATE);
+        var originalApprovals = new java.util.HashMap<String, Object>();
+        boolean testedTicket = false;
         try {
             for (String name : names) {
                 var source = new java.io.File(activity.getCacheDir(), name);
@@ -298,6 +335,13 @@ final class RuntimeSmoke {
                     entry = add.invoke(store, Uri.fromFile(source));
                 } finally { Files.deleteIfExists(source.toPath()); }
                 String expected = (String) method(entry.getClass(), "packageName").invoke(entry);
+                String hash = (String) method(entry.getClass(), "sha256").invoke(entry);
+                originalApprovals.putIfAbsent(hash, approvals.getAll().get(hash));
+                if (!testedTicket) {
+                    testCatalogTicket(test, activity, hash);
+                    testedTicket = true;
+                }
+                approvals.edit().putBoolean(hash, true).commit();
                 var catalogIntent = new Intent().setClassName(activity, "dev.swingrdp.integration.InputCatalogActivity");
                 var screen = test.startActivitySync(catalogIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 var launch = method(screen.getClass(), "launch", entry.getClass());
@@ -325,6 +369,12 @@ final class RuntimeSmoke {
                 SystemClock.sleep(1100);
             }
         } finally {
+            var approvalEditor = approvals.edit();
+            for (var reading : originalApprovals.entrySet()) {
+                if (reading.getValue() instanceof Boolean value) approvalEditor.putBoolean(reading.getKey(), value);
+                else approvalEditor.remove(reading.getKey());
+            }
+            approvalEditor.commit();
             var editor = prefs.edit();
             for (String key : List.of("selected_input_hash", "selected_input_package", "selected_input_slot")) {
                 if (before.get(key) instanceof String value) editor.putString(key, value);

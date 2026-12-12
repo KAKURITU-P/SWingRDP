@@ -53,7 +53,7 @@ $compiler = @(
 
 & "$tools/aapt2.exe" compile --dir "$input/res" -o "$work/resources.zip"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/aapt2.exe" link -I $android --manifest "$input/AndroidManifest.xml" --java "$work/generated" --min-sdk-version 33 --target-sdk-version 34 --version-code 7 --version-name 0.2.0 -o "$work/base.apk" "$work/resources.zip"
+& "$tools/aapt2.exe" link -I $android --manifest "$input/AndroidManifest.xml" --java "$work/generated" --min-sdk-version 33 --target-sdk-version 34 --version-code 8 --version-name 0.2.0 -o "$work/base.apk" "$work/resources.zip"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $sources = Get-ChildItem -LiteralPath "$input/java","$work/generated" -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName
 & "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -classpath $android -d "$work/classes" $sources

@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -204,12 +203,15 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
             val uid = manager.getPackageUid(PACKAGE, 0)
             if (uid != android.os.Process.myUid() &&
                 manager.checkSignatures(context.packageName, PACKAGE) == PackageManager.SIGNATURE_MATCH &&
-                manager.getPackageInfo(PACKAGE, 0).longVersionCode >= 2) uid else -1
+                manager.getPackageInfo(PACKAGE, 0).longVersionCode >= 3 &&
+                manager.getApplicationInfo(PACKAGE, 0).flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0
+            ) uid else -1
         } catch (_: PackageManager.NameNotFoundException) { -1 }
 
         fun launch(activity: Activity, entry: InputCatalog.Entry, viewport: IntArray, result: android.os.ResultReceiver) {
-            check(matchingUid(activity) >= 0)
-            val uri = Uri.parse("content://dev.swingrdp.app.input/" + entry.sha256())
+            val uid = matchingUid(activity)
+            check(uid >= 0)
+            val uri = CatalogApkProvider.issue(activity, entry.sha256(), uid)
             val parcel = android.os.Parcel.obtain()
             val resultToken = try {
                 result.writeToParcel(parcel, 0)
@@ -219,7 +221,12 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
             val intent = Intent().setClassName(PACKAGE, "com.nextvm.app.SwingRdpStageOneActivity")
                 .setData(uri).putExtra("guest", entry.packageName()).putExtra("viewport", viewport).putExtra("result", resultToken)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            activity.startActivity(intent)
+            try {
+                activity.startActivity(intent)
+            } catch (error: RuntimeException) {
+                CatalogApkProvider.cancel(uri)
+                throw error
+            }
         }
     }
 }

@@ -23,8 +23,8 @@ class SwingRdpStageOneActivity : Activity() {
         thread(name = "catalog-import") {
             try {
                 require(uri.scheme == "content" && uri.authority == "dev.swingrdp.app.input" &&
-                    uri.pathSegments.size == 1)
-                val hash = requireNotNull(uri.lastPathSegment).also { require(it.matches(Regex("[0-9a-f]{64}"))) }
+                    uri.pathSegments.size == 2)
+                val hash = uri.pathSegments[0].also { require(it.matches(Regex("[0-9a-f]{64}"))) }
                 val file = File.createTempFile("guest-", ".apk", cacheDir)
                 val engine = (application as NextVmApplication).engine
                 val app = try {
@@ -64,6 +64,7 @@ class SwingRdpStageOneActivity : Activity() {
                     }
                 } finally { file.delete() }
                 check(app.processSlot in 0..7) { "Input Runtimeの実行枠が不足しています" }
+                check(hashFile(File(app.apkPath)) == hash) { "導入済みAPKが承認した原本と一致しません" }
                 runOnUiThread {
                     val result = engine.launchApp(app.instanceId, remoteGuest = true, guestViewport = viewport)
                     if (result is VmResult.Success) {
