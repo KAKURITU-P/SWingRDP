@@ -19,6 +19,7 @@ class InputCatalogActivity : Activity() {
     private lateinit var catalog: InputCatalog
     private lateinit var cards: LinearLayout
     private lateinit var add: View
+    private var launching = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -52,59 +53,123 @@ class InputCatalogActivity : Activity() {
                 false
             } catch (_: IOException) { true }
               catch (_: SecurityException) { true }
-            val entries = catalog.list()
+            val entries = catalog.list().map { it to catalog.eligibility(it) }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 add.isEnabled = true
                 cards.removeAllViews()
                 if (failure) cards.addView(label("APK を読み取れませんでした。署名済みの APK を選んでください。", 14f, R.color.error))
-                if (entries.isEmpty()) cards.addView(label("Input APK を追加すると、情報を確認できます。", 14f, R.color.text_muted))
-                entries.forEach(::render)
+                val (selected, _) = RuntimePane.selection(this)
+                cards.addView(action(if (selected == null) "内蔵 Input（使用中）" else "内蔵 Input を適用", selected != null) {
+                    RuntimePane.remember(this, null, -1)
+                    HostRuntime.replaceInput()
+                    finish()
+                })
+                if (entries.isEmpty()) cards.addView(label("公開TCP Input仕様に対応した単体APKを追加し、Input領域に適用できます。", 14f, R.color.text_muted))
+                entries.forEach { (entry, reason) -> render(entry, reason) }
             }
         }
     }
 
-    private fun render(entry: InputCatalog.Entry) {
+    private fun render(entry: InputCatalog.Entry, reason: String) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = box()
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(label(entry.title(), 17f, R.color.text_strong))
+            val selected = RuntimePane.selection(this@InputCatalogActivity).first == entry.sha256()
+            addView(label(entry.title() + if (selected) "（選択中）" else "", 17f, R.color.text_strong))
             addView(label("${entry.packageName()} · ${entry.version()}", 12f, R.color.text_muted))
+            val unavailable = reason.ifEmpty {
+                if (RuntimePane.matchingUid(this@InputCatalogActivity) < 0)
+                    "適用には対応する署名済み Input Runtime が必要です" else ""
+            }
+            addView(label(unavailable.ifEmpty { "適用候補 · 起動互換性はRuntimeで確認" }, 12f,
+                if (unavailable.isEmpty()) R.color.text_muted else R.color.error))
             addView(LinearLayout(this@InputCatalogActivity).apply {
-                if (InstalledInput.supports(entry)) addWeighted(action("起動", true) { launch(entry) })
+                addWeighted(action(if (selected) "再適用" else "Input領域に適用", true) { select(entry) }
+                    .apply { isEnabled = unavailable.isEmpty() })
                 addWeighted(action("APK 情報") {
                     AlertDialog.Builder(this@InputCatalogActivity).setTitle(entry.title())
                         .setMessage("APK SHA-256\n${entry.sha256()}\n\n署名証明書 SHA-256\n${entry.signers().joinToString("\n")}")
                         .setPositiveButton("閉じる", null).show()
                 })
             })
+            addView(action("登録を削除") { delete(entry) })
         }
         cards.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
     }
 
-    private fun launch(entry: InputCatalog.Entry) {
-        worker.execute {
-            try {
-                val intent = InstalledInput.verifiedLaunch(this, entry)
-                runOnUiThread {
-                    if (isDestroyed || !hasWindowFocus()) return@runOnUiThread
-                    try {
-                        HostRuntime.replaceInput()
-                        startActivity(intent)
-                    } catch (_: ActivityNotFoundException) { launchError() }
-                      catch (_: SecurityException) { launchError() }
-                }
-            } catch (_: IOException) { runOnUiThread { if (!isDestroyed) launchError() } }
-        }
+    private fun select(entry: InputCatalog.Entry) {
+        if (launching) return
+        val approved = getSharedPreferences("input-approvals", MODE_PRIVATE)
+        if (!approved.getBoolean(entry.sha256(), false)) {
+            AlertDialog.Builder(this).setTitle("このAPKをInputとして実行しますか？")
+                .setMessage("配布元を確認してください。実行したAPKは別UIDの Runtime 内で動作します。他のゲストとRuntimeの権限・保存領域を共有します。")
+                .setNegativeButton("キャンセル", null)
+                .setPositiveButton("この原本を承認") { _, _ ->
+                    approved.edit().putBoolean(entry.sha256(), true).apply()
+                    confirmTcp(entry)
+                }.show()
+        } else confirmTcp(entry)
     }
 
-    private fun launchError() {
-        AlertDialog.Builder(this).setTitle("Input を開けません")
-            .setMessage("取り込んだ原本と同じ APK が Android にインストールされているか確認してください。")
+    private fun confirmTcp(entry: InputCatalog.Entry) {
+        if (HostRuntime.legacy.isEnabled) { launch(entry); return }
+        AlertDialog.Builder(this).setTitle("従来TCP入力")
+            .setMessage("旧TCP対応Inputが操作を送るにはローカル受付が必要です。有効中は同じ端末の別アプリからも認証なしで接続できます。")
+            .setNegativeButton("キャンセル", null)
+            .setNeutralButton("表示だけ試す") { _, _ -> launch(entry) }
+            .setPositiveButton("有効にして適用") { _, _ ->
+                try { HostRuntime.legacy.start(); launch(entry) }
+                catch (_: IOException) { launchError("TCP ポート 3390 を開けません。") }
+            }.show()
+    }
+
+    private fun launch(entry: InputCatalog.Entry) {
+        if (launching) return
+        launching = true
+        val app = applicationContext
+        val result = object : android.os.ResultReceiver(android.os.Handler(mainLooper)) {
+            override fun onReceiveResult(code: Int, data: Bundle?) {
+                launching = false
+                val slot = data?.getInt("slot", -1) ?: -1
+                if (code == RESULT_OK && slot in 0..7) {
+                    HostRuntime.replaceInput()
+                    RuntimePane.remember(app, entry, slot)
+                    finish()
+                } else if (!isDestroyed) launchError(data?.getString("reason") ?: "Input Runtimeで起動できません")
+            }
+        }
+        try { RuntimePane.launch(this, entry, RuntimePane.viewport(this), result) }
+        catch (_: ActivityNotFoundException) { launching = false; launchError("Input Runtimeを起動できません") }
+        catch (_: SecurityException) { launching = false; launchError("署名の一致するInput Runtimeが必要です") }
+        catch (_: IllegalStateException) { launching = false; launchError("Input APKとRuntimeを確認してください") }
+    }
+
+    private fun delete(entry: InputCatalog.Entry) {
+        AlertDialog.Builder(this).setTitle("このAPKの登録を削除しますか？")
+            .setMessage("カタログの原本を削除します。Runtime内の設定や導入済みの版は保持します。")
+            .setNegativeButton("キャンセル", null)
+            .setPositiveButton("登録を削除") { _, _ ->
+                worker.execute {
+                    val removed = try { catalog.remove(entry); true } catch (_: IOException) { false }
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        if (!removed) { launchError("APKを削除できません"); return@runOnUiThread }
+                        if (RuntimePane.selection(this).first == entry.sha256()) {
+                            RuntimePane.remember(this, null, -1)
+                            HostRuntime.replaceInput()
+                        }
+                        getSharedPreferences("input-approvals", MODE_PRIVATE).edit().remove(entry.sha256()).apply()
+                        refresh(null)
+                    }
+                }
+            }.show()
+    }
+    private fun launchError(message: String) {
+        AlertDialog.Builder(this).setTitle("Input を適用できません").setMessage(message)
             .setPositiveButton("閉じる", null).show()
     }
-
     @Deprecated("Android platform document picker callback")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)

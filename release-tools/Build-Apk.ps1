@@ -53,7 +53,7 @@ $compiler = @(
 
 & "$tools/aapt2.exe" compile --dir "$input/res" -o "$work/resources.zip"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/aapt2.exe" link -I $android --manifest "$input/AndroidManifest.xml" --java "$work/generated" --min-sdk-version 33 --target-sdk-version 34 --version-code 2 --version-name 0.1.1-preview -o "$work/base.apk" "$work/resources.zip"
+& "$tools/aapt2.exe" link -I $android --manifest "$input/AndroidManifest.xml" --java "$work/generated" --min-sdk-version 33 --target-sdk-version 34 --version-code 7 --version-name 0.2.0 -o "$work/base.apk" "$work/resources.zip"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $sources = Get-ChildItem -LiteralPath "$input/java","$work/generated" -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName
 & "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -classpath $android -d "$work/classes" $sources
@@ -70,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & "$tools/zipalign.exe" -f 4 "$work/base.apk" "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$apk = "$work/SWingRDP-v0.1.1-preview-arm64-v8a.apk"
+$apk = "$work/SWingRDP-v0.2.0-arm64-v8a.apk"
 & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" --out $apk "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & "$tools/apksigner.bat" verify --verbose --print-certs $apk

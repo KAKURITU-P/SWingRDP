@@ -9,6 +9,10 @@ public final class FreerdpSession {
     public interface Listener {
         void connected(FreerdpSession session, int width, int height, boolean certificateExceptionUsed);
         void disconnected(FreerdpSession session, String reason);
+        void desktopResized(FreerdpSession session, int width, int height);
+        void cursorBitmap(FreerdpSession session, byte[] rgba, int hotX, int hotY, int width, int height);
+        void cursorPos(FreerdpSession session, int x, int y);
+        void cursorVisibility(FreerdpSession session, boolean visible);
     }
     private final Listener listener;
 
@@ -26,10 +30,13 @@ public final class FreerdpSession {
         listener.connected(this, width, height, certificateExceptionUsed);
     }
     public void onDisconnected(String reason) { listener.disconnected(this, reason); }
-    public void onCursorBitmap(byte[] rgba, int hotX, int hotY, int width, int height) {}
-    public void onCursorPos(int x, int y) {}
-    public void onCursorHide() {}
-    public void onCursorDefault() {}
+    public void onDesktopResized(int width, int height) { listener.desktopResized(this, width, height); }
+    public void onCursorBitmap(byte[] rgba, int hotX, int hotY, int width, int height) {
+        listener.cursorBitmap(this, rgba, hotX, hotY, width, height);
+    }
+    public void onCursorPos(int x, int y) { listener.cursorPos(this, x, y); }
+    public void onCursorHide() { listener.cursorVisibility(this, false); }
+    public void onCursorDefault() { listener.cursorVisibility(this, true); }
     public void onRemoteClipboardChanged(String text) {}
 
     private native int nativeConnect(Surface surface, String host, int port, String username,

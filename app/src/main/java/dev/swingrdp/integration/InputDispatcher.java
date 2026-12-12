@@ -12,6 +12,7 @@ public final class InputDispatcher {
         void key(int scanCode, boolean down, boolean extended);
         void button(int button, boolean down);
         void move(int dx, int dy);
+        default void position(int x, int y) {}
         void wheel(int dx, int dy);
         void unicode(int codePoint);
     }
@@ -128,6 +129,9 @@ public final class InputDispatcher {
             synchronized (InputDispatcher.this) { if (active()) sink.move(dx, dy); }
         }
 
+        public void position(int x, int y) {
+            synchronized (InputDispatcher.this) { if (active()) sink.position(x, y); }
+        }
         public void wheel(int dx, int dy) {
             synchronized (InputDispatcher.this) { if (active()) sink.wheel(dx, dy); }
         }

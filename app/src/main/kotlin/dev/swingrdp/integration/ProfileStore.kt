@@ -38,13 +38,7 @@ internal object ProfileStore {
 
     fun normalizePort(value: Int): Int = value.coerceIn(1, 65535)
 
-    fun normalizeResolution(value: String): String {
-        val parts = value.trim().split('x', 'X')
-        val width = parts.getOrNull(0)?.trim()?.toIntOrNull()
-        val height = parts.getOrNull(1)?.trim()?.toIntOrNull()
-        return if (parts.size == 2 && width != null && height != null &&
-            width in 640..3840 && height in 480..2160) "${width}x$height" else DEFAULT_RESOLUTION
-    }
+    fun normalizeResolution(value: String): String = DesktopSize.normalize(value) ?: DEFAULT_RESOLUTION
 
     fun normalizeFingerprint(input: String): String? {
         if (input.isBlank()) return ""

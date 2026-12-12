@@ -66,6 +66,32 @@ final class InputCatalog {
         }
     }
 
+    synchronized void remove(Entry entry) throws IOException {
+        Files.deleteIfExists(archive(entry).toPath());
+    }
+
+    private File archive(Entry entry) throws IOException {
+        if (!entry.sha256().matches("[0-9a-f]{64}")) throw new IOException("Invalid catalog hash");
+        return new File(directory, entry.sha256() + ".apk");
+    }
+
+    synchronized String eligibility(Entry entry) {
+        try {
+            var apk = archive(entry);
+            var info = context.getPackageManager().getPackageArchiveInfo(apk.getPath(),
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES));
+            if (info == null || info.applicationInfo == null) return "APKを読み込めません";
+            if (info.applicationInfo.minSdkVersion > android.os.Build.VERSION.SDK_INT)
+                return "必要なAndroidバージョンに達していません";
+            if (info.activities == null || info.activities.length == 0)
+                return "実行可能なActivityがありません。単体で使えるAPKを選んでください";
+            if (entry.packageName().equals(context.getPackageName()) ||
+                entry.packageName().equals("dev.swingrdp.input.runtime"))
+                return "HostとRuntime自身はInputとして適用できません";
+            return "";
+        } catch (IOException error) { return "APK原本を確認できません"; }
+    }
+
     private Entry read(File apk, String hash) throws IOException {
         var manager = context.getPackageManager();
         var info = manager.getPackageArchiveInfo(apk.getPath(),

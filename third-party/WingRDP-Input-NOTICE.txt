@@ -1,0 +1,5 @@
+WingRDP standard Input reused from KAKURITU-P/WingRDP at f2656aa0c01b873eceffe755f3270c03134f9019.
+Copyright 2026 かくりつ（確率P）.
+Licensed under the Apache License, Version 2.0. See SWingRDP-LICENSE in this directory.
+SWingRDP adapts PadActivity, KeyboardView, KeyLayout, TouchPadView, settings and the pad resources.
+Upstream source: https://github.com/KAKURITU-P/WingRDP/tree/f2656aa0c01b873eceffe755f3270c03134f9019

@@ -2,6 +2,33 @@
 
 SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、既存TCP Input Protocolでキー・マウス操作を受け取ります。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
 
+## v0.2.0 プレリリース
+
+Android 13以降のARM64端末向けです。同梱のSHA-256を照合してからHost APKをインストールしてください。［[APKとSHA-256](https://github.com/KAKURITU-P/SWingRDP/releases/tag/v0.2.0)］
+
+- WingRDP標準Inputのキーボード、タッチパッド、設定を移植。左右クリック帯がパッドの高さに追従します。振動はパネルとAndroid両方の設定を有効にしてください。
+- 接続先ごとのRDP解像度・アスペクト比、カーソル描画、接続中の省スペース表示を追加。RDPの解像度と入力パネルの分割比率は独立しています。
+- 既存TCP Inputを使う場合は互換受付を明示的にオンにします。受付は初期無効でIPv4ループバックに限定します。有効中の接続元は認証しません。
+- Input領域へのAPK収容は、対応する署名済みの検証Runtimeが別途ある環境で試せます。今回の添付はHost APKです。NEXTVMは正式採用保留です。［[実行条件と検証結果](docs/input-runtime-generalization.md)］
+
+この版の認証済みRDPセッション維持と描画復帰は未検証です。Android 16での内蔵Input検証と既知の制限は各報告に記載しています。［[標準Inputの検証](docs/standard-input.md)］ ［[既知の制限](docs/known-limitations.md)］
+
+## v0.1.4-preview（ローカル検証）
+
+内蔵InputをWingRDPの標準キーボード・タッチパッドへ更新しました。パネルの歯車からキーボード配列、配色、入力設定を開けます。振動はパネルの「振動」とAndroidのタッチ操作時の振動を両方オンにすると動作します。クリック帯はタッチパッドの高さに追従します。[移植と検証結果](docs/standard-input.md)
+
+## v0.1.3-preview（ローカル検証）
+
+接続中はRDP領域右上の **⋮** から **Inputを切替・管理** と全画面表示を開きます。カタログでは原本を追加し、配布元を確認してから **Input領域に適用** を選びます。Hostと同じ署名の対応Runtimeが必要です。［[実行条件・検証結果](docs/input-runtime-generalization.md)］
+
+## v0.1.2-preview（ローカル検証）
+
+- **接続先 → 編集 → RDPデスクトップの解像度・アスペクト比** で、自動、固定ピクセル、固定比率を選択します。接続先に保存され、次の接続でFreeRDPに渡されます。
+- 接続画面の **Inputを切替** から内蔵Input、または追加済みのVN／FXを選びます。VN／FXを同じウィンドウのInput領域に表示するには、Hostと同じ署名の検証Runtimeを別途インストールします。
+- VN／FXの従来TCPを使用するには、カタログの確認画面または設定で明示的に有効にします。認証付きのゲスト専用経路は検証中です。
+
+[検証結果とRuntimeのビルド](docs/cursor-resolution-runtime.md)
+
 ## 利用者向けプレビュー v0.1.1-preview
 
 1. **接続先を追加** でホスト名・ポート・ユーザー名を登録します。ドメイン、解像度、パスワードの端末内保存は任意です。保存を選ばない場合は接続時に入力します。
@@ -39,6 +66,6 @@ cmake --build build/native
   -SigningPasswordFile $passwordFile -KotlinCache $kotlinCache -WorkDirectory build/apk
 ```
 
-同じアプリIDを既存端末へ更新するには同じ署名鍵が必要です。配布APKに署名鍵・パスワードを含めません。SWingRDP独自コードは[Apache License 2.0](LICENSE)です。再利用したコードと同梱ライブラリの条件は [third-party](third-party) を参照してください。
+既存端末への上書き更新には同じ署名、またはAndroidが認識する署名系譜が必要です。v0.2.0はWingRDP鍵とSWingRDP旧鍵からの署名系譜を使用します。配布APKに署名鍵・パスワードを含めません。SWingRDP独自コードは[Apache License 2.0](LICENSE)です。再利用したコードと同梱ライブラリの条件は [third-party](third-party) を参照してください。
 
 [Phase 1](docs/phase1-baseline.md) · [Phase 2](docs/phase2-uid-and-input.md) · [Phase 3](docs/phase3-integration.md) · [Phase 4](docs/phase4-runtime-refinement.md) · [Runtime前面化](docs/foreground-validation.md)

@@ -15,15 +15,33 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 
 public final class LocalSmoke extends Instrumentation {
-    @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
+    private boolean captureScreenshots;
+    private String suite = "";
+
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        captureScreenshots = arguments != null && "true".equals(arguments.getString("screenshots"));
+        if (arguments != null) suite = arguments.getString("suite", "");
+        start();
+    }
 
     @Override public void onStart() {
         var result = new Bundle();
         try {
             var app = getTargetContext();
+            if ("standard".equals(suite)) {
+                RuntimeSmoke.standardPad(this, app);
+                finish(Activity.RESULT_OK, stream("PASS: Standard Input suite"));
+                return;
+            }
             var display = new Intent().setClassName(app, "dev.swingrdp.integration.DisplayActivity");
             var activity = startActivitySync(display.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
+            if ("haptics".equals(suite)) {
+                RuntimeSmoke.haptics(this, activity);
+                finish(Activity.RESULT_OK, stream("PASS: Haptics controls and keyboard taps"));
+                return;
+            }
             var owner = app.getClassLoader().loadClass("dev.swingrdp.integration.HostRuntime");
             var controllerField = owner.getDeclaredField("rdp");
             var listenerField = owner.getDeclaredField("legacy");
@@ -36,8 +54,19 @@ public final class LocalSmoke extends Instrumentation {
             capture(activity.getWindow(), "connections");
             testInstalledInputs(app);
             testLegacy(owner, listener);
+            RuntimeSmoke.geometry(app);
+            RuntimeSmoke.cursor(this, app);
+            if ("tls".equals(suite)) {
+                testTls(activity, controller);
+                finish(Activity.RESULT_OK, stream("PASS: TLS suite"));
+                return;
+            }
             var recreated = addMonitor("dev.swingrdp.integration.DisplayActivity", null, false);
             testTransport(activity, owner, controller, listener);
+            if ("panes".equals(suite)) {
+                finish(Activity.RESULT_OK, stream("Finished APK pane suite. See per-package results."));
+                return;
+            }
             var tlsActivity = waitForMonitorWithTimeout(recreated, 5000);
             if (tlsActivity == null) throw new AssertionError("Display Activity did not recreate");
             testTls(tlsActivity, controller);
@@ -78,6 +107,7 @@ public final class LocalSmoke extends Instrumentation {
     }
 
     private void capture(android.view.Window window, String name) throws Exception {
+        if (!captureScreenshots) return;
         var result = new java.util.concurrent.CompletableFuture<android.graphics.Bitmap>();
         runOnMainSync(() -> {
             var decor = window.getDecorView();
@@ -156,14 +186,13 @@ public final class LocalSmoke extends Instrumentation {
                 invokeMain(method(type, "observe", java.util.function.Consumer.class), controller, observer);
                 status.clear();
                 invokeMain(method(type, "start", addressType, String.class, int.class, int.class, String.class),
-                    controller, endpoint, "", 1024, 768, context.getFilesDir().getAbsolutePath());
+                    controller, endpoint, "", 1200, 900, context.getFilesDir().getAbsolutePath());
                 try (var peer = server.accept()) {
                     assertNegotiation(peer);
                     peer.getOutputStream().write(TLS_NEGOTIATION);
                     try (var secure = openTls(tls, peer, server.getLocalPort())) {
                         if (pin.equals(fingerprint)) {
-                            if (secure.getInputStream().read() != 3)
-                                throw new AssertionError("Matching exception did not permit RDP TPKT after TLS");
+                            assertDesktopRequest(secure, 1200, 900);
                         } else {
                             String finalState = awaitDisconnected(status);
                             if (!finalState.contains("certificate rejected:") ||
@@ -182,8 +211,7 @@ public final class LocalSmoke extends Instrumentation {
                         assertNegotiation(peer);
                         peer.getOutputStream().write(TLS_NEGOTIATION);
                         try (var secure = openTls(tls, peer, server.getLocalPort())) {
-                            if (secure.getInputStream().read() != 3)
-                                throw new AssertionError("Approved retry did not reach RDP after TLS");
+                            assertDesktopRequest(secure, 1200, 900);
                             invokeMain(method(type, "stop"), controller);
                             awaitDisconnected(status);
                         }
@@ -203,9 +231,26 @@ public final class LocalSmoke extends Instrumentation {
                 invokeMain(method(type, "stop"), controller);
             }
         }
-        sendStatus(0, stream("PASS: Loopback TLS 1.2, untrusted and wrong SHA-256 rejected, user-approved retry and exact SHA-256 permit post-TLS TPKT; unauthenticated retry does not save trust"));
+        sendStatus(0, stream("PASS: Loopback TLS 1.2, untrusted and wrong SHA-256 rejected, user-approved retry and exact SHA-256 permit post-TLS TPKT; client core requests 1200x900; unauthenticated retry does not save trust"));
     }
 
+    private static void assertDesktopRequest(Socket socket, int width, int height) throws Exception {
+        var input = socket.getInputStream();
+        byte[] header = input.readNBytes(4);
+        if (header.length != 4 || header[0] != 3 || header[1] != 0)
+            throw new AssertionError("RDP TPKT not received after certificate approval");
+        int length = ((header[2] & 255) << 8) | (header[3] & 255);
+        if (length < 16 || length > 4096) throw new AssertionError("Unexpected RDP packet length");
+        byte[] data = input.readNBytes(length - 4);
+        // TS_UD_CS_CORE contains the actual requested client width and height, not the viewport size.
+        for (int i = 0; i + 12 <= data.length; i++) {
+            if (data[i] != 1 || (data[i + 1] & 255) != 0xc0 || data[i + 6] != 8 || data[i + 7] != 0) continue;
+            int actualWidth = (data[i + 8] & 255) | ((data[i + 9] & 255) << 8);
+            int actualHeight = (data[i + 10] & 255) | ((data[i + 11] & 255) << 8);
+            if (actualWidth == width && actualHeight == height) return;
+        }
+        throw new AssertionError("Client core data missing requested desktop " + width + "x" + height);
+    }
     private static String awaitDisconnected(java.util.concurrent.BlockingQueue<String> status) throws Exception {
         long deadline = android.os.SystemClock.uptimeMillis() + 6000;
         while (android.os.SystemClock.uptimeMillis() < deadline) {
@@ -306,6 +351,8 @@ public final class LocalSmoke extends Instrumentation {
                 waitForIdleSync();
                 android.os.SystemClock.sleep(250);
                 capture(activity.getWindow(), "workspace");
+                if (!"core".equals(suite)) RuntimeSmoke.switchInputs(this, activity);
+                if ("panes".equals(suite)) return;
                 testInputHandoff(owner, listener);
                 runOnMainSync(activity::recreate);
                 waitForIdleSync();

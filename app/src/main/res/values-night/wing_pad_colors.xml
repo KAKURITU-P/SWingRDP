@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wing_pad_app_bg">#101418</color>
+    <color name="wing_pad_surface">#202B36</color>
+    <color name="wing_pad_surface_alt">#18212A</color>
+    <color name="wing_pad_border">#6686A3</color>
+    <color name="wing_pad_border_alt">#35495A</color>
+    <color name="wing_pad_text_primary">#ECEFF4</color>
+    <color name="wing_pad_text_strong">#F1F5F9</color>
+    <color name="wing_pad_text_muted">#AAB7C4</color>
+    <color name="wing_pad_text_hint">#7B8894</color>
+    <color name="wing_pad_label">#B8D8FF</color>
+    <color name="wing_pad_accent">#4A90C4</color>
+    <color name="wing_pad_success">#7FE3A0</color>
+    <color name="wing_pad_error">#E37F7F</color>
+    <color name="wing_pad_button">#2E3440</color>
+    <color name="wing_pad_button_alt">#3A4553</color>
+    <color name="wing_pad_button_text">#FFFFFF</color>
+    <color name="wing_pad_dropdown">#202B36</color>
+    <color name="wing_pad_input_bg">#20242B</color>
+    <color name="wing_pad_key">#2E3440</color>
+    <color name="wing_pad_key_pressed">#4C566A</color>
+    <color name="wing_pad_key_modifier">#3B4252</color>
+    <color name="wing_pad_key_modifier_on">#5E81AC</color>
+    <color name="wing_pad_key_accent">#39AFC7</color>
+    <color name="wing_pad_key_fn">#B48EAD</color>
+    <color name="wing_pad_key_border">#434C5E</color>
+    <color name="wing_pad_key_text">#ECEFF4</color>
+    <color name="wing_pad_key_text_muted">#5E6B78</color>
+    <color name="wing_pad_touch_bg">#1B1F26</color>
+    <color name="wing_pad_touch_lane">#313844</color>
+    <color name="wing_pad_touch_scroll">#20252D</color>
+    <color name="wing_pad_touch_lane_alt">#3B4553</color>
+    <color name="wing_pad_touch_handle">#68778A</color>
+    <color name="wing_pad_touch_click_zone">#34475A</color>
+    <color name="wing_pad_toggle_on">#5E81AC</color>
+</resources>

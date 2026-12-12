@@ -1,0 +1,36 @@
+<resources>
+    <!-- Adapted from KAKURITU-P/WingRDP under Apache-2.0. -->
+    <string name="wing_pad_status_starting">[%1$s] 起動中…</string>
+    <string name="wing_pad_status_display_state">[%1$s] %2$s</string>
+    <string name="wing_pad_status_connecting">接続中…</string>
+    <string name="wing_pad_status_connected">接続済み</string>
+    <string name="wing_pad_status_retrying">未接続 — 2 秒後に再試行</string>
+    <string name="wing_pad_disconnect">切断</string>
+    <string name="wing_pad_disconnect_sent">[%1$s] 切断要求を送信しました</string>
+    <string name="wing_pad_haptics_on">振動 ON</string>
+    <string name="wing_pad_haptics_off">振動 OFF</string>
+    <string name="wing_pad_display_touch_on">Dispタッチ ON</string>
+    <string name="wing_pad_display_touch_off">Dispタッチ OFF</string>
+    <string name="wing_pad_trackpad_left_click">左クリック</string>
+    <string name="wing_pad_trackpad_right_click">右クリック</string>
+    <string name="wing_pad_trackpad_area_label">TRACKPAD</string>
+    <string name="wing_pad_trackpad_scroll">スクロール</string>
+    <string name="wing_pad_settings_ui_language">表示言語</string>
+    <string name="wing_pad_settings_keyboard_layout">キーボード配列</string>
+    <string name="wing_pad_settings_theme">テーマ</string>
+    <string name="wing_pad_settings_theme_follow">端末に合わせる</string>
+    <string name="wing_pad_settings_theme_dark">ダークモード</string>
+    <string name="wing_pad_settings_theme_light">ホワイトモード</string>
+    <string name="wing_pad_settings_cursor_speed">カーソル速度</string>
+    <string name="wing_pad_settings_scroll_speed">スクロール速度</string>
+    <string name="wing_pad_settings_natural_scroll">自然スクロール（方向を反転）</string>
+    <string name="wing_pad_settings_scroll_inertia">スクロール慣性</string>
+    <string name="wing_pad_settings_language_ja">日本語</string>
+    <string name="wing_pad_settings_language_en">英語</string>
+    <string name="wing_pad_settings_layout_jis">JIS（日本語配列）</string>
+    <string name="wing_pad_settings_layout_us">US（英語配列）</string>
+    <string name="wing_pad_host_settings">内蔵Input設定</string>
+    <string name="wing_pad_host_busy">外部Inputが接続中</string>
+    <string name="wing_pad_host_idle">未接続</string>
+    <string name="wing_pad_haptics_system_off">Androidの設定でタッチ操作時の振動がオフになっています。</string>
+</resources>

@@ -16,6 +16,8 @@ final class RdpController implements FreerdpSession.Listener {
             this(host, port, user, domain, "");
         }
     }
+    record Pointer(byte[] rgba, int cursorWidth, int cursorHeight, int hotX, int hotY, int x, int y, boolean visible,
+                   int desktopWidth, int desktopHeight) {}
     private record Attempt(Address address, String password, int width, int height, String directory) {}
 
     private final InputDispatcher dispatcher;
@@ -35,6 +37,21 @@ final class RdpController implements FreerdpSession.Listener {
     private boolean ready;
     private int desktopWidth = 16;
     private int desktopHeight = 9;
+    private Consumer<Pointer> pointerObserver;
+    private byte[] pointerBitmap;
+    private int cursorWidth, cursorHeight;
+    private int hotX, hotY, pointerX, pointerY;
+    private boolean pointerVisible;
+    private boolean serverPosition;
+    private NativeSink sink;
+
+    void observePointer(Consumer<Pointer> listener) { pointerObserver = listener; showPointer(); }
+    void unobservePointer(Consumer<Pointer> listener) { if (pointerObserver == listener) pointerObserver = null; }
+
+    private void showPointer() {
+        if (pointerObserver != null) pointerObserver.accept(ready ?
+            new Pointer(pointerBitmap, cursorWidth, cursorHeight, hotX, hotY, pointerX, pointerY, pointerVisible, desktopWidth, desktopHeight) : null);
+    }
 
     RdpController(InputDispatcher dispatcher) { this.dispatcher = dispatcher; }
 
@@ -60,6 +77,8 @@ final class RdpController implements FreerdpSession.Listener {
     }
     boolean isActive() { return current != null; }
     boolean isConnected() { return ready; }
+    int desktopWidth() { return desktopWidth; }
+    int desktopHeight() { return desktopHeight; }
     float desktopAspect() { return (float)desktopWidth / desktopHeight; }
     void observe(Consumer<String> listener) { observer = listener; listener.accept(status); }
     void unobserve(Consumer<String> listener) { if (observer == listener) observer = null; }
@@ -107,6 +126,10 @@ final class RdpController implements FreerdpSession.Listener {
         }
         var session = new FreerdpSession(this);
         current = session;
+        pointerBitmap = null;
+        hotX = hotY = pointerX = pointerY = 0;
+        pointerVisible = true;
+        serverPosition = false;
         stopping = false;
         show("Connecting…");
         serial.execute(() -> {
@@ -136,7 +159,10 @@ final class RdpController implements FreerdpSession.Listener {
             desktopWidth = Math.max(1, width);
             desktopHeight = Math.max(1, height);
             output.bindCurrent(this::renderTo);
-            dispatcher.setSink(new NativeSink(session, width, height));
+            pointerX = serverPosition ? clamp(pointerX, desktopWidth) : desktopWidth / 2;
+            pointerY = serverPosition ? clamp(pointerY, desktopHeight) : desktopHeight / 2;
+            sink = new NativeSink(session, desktopWidth, desktopHeight, pointerX, pointerY);
+            dispatcher.setSink(sink);
             ready = true;
             if (certificateRetry != null && certificateExceptionUsed) {
                 lastAttempt = certificateRetry;
@@ -145,6 +171,7 @@ final class RdpController implements FreerdpSession.Listener {
             }
             certificateRetry = null;
             show("Connected");
+            showPointer();
         });
     }
 
@@ -153,6 +180,7 @@ final class RdpController implements FreerdpSession.Listener {
             if (session != current) return;
             dispatcher.setSink(null);
             current = null;
+            sink = null;
             ready = false;
             stopping = false;
             var next = pending;
@@ -161,34 +189,95 @@ final class RdpController implements FreerdpSession.Listener {
             String prefix = "certificate rejected: ";
             if (reason.startsWith(prefix) && !lastAddress.host().isEmpty())
                 offeredCertificate = reason.substring(prefix.length());
+            showPointer();
             if (next != null) launch(next);
             else show("Disconnected: " + reason);
         });
     }
 
-    private static final class NativeSink implements InputDispatcher.Sink {
+    @Override public void desktopResized(FreerdpSession session, int width, int height) {
+        main.post(() -> {
+            if (session != current || stopping || width <= 0 || height <= 0) return;
+            desktopWidth = width;
+            desktopHeight = height;
+            pointerX = clamp(pointerX, width);
+            pointerY = clamp(pointerY, height);
+            if (sink != null) sink.resize(width, height);
+            if (ready) show("Connected");
+            showPointer();
+        });
+    }
+
+    @Override public void cursorBitmap(FreerdpSession session, byte[] rgba, int x, int y, int width, int height) {
+        if (width < 1 || width > 512 || height < 1 || height > 512 || rgba.length != width * height * 4) return;
+        main.post(() -> {
+            if (session != current || stopping) return;
+            pointerBitmap = rgba;
+            cursorWidth = width;
+            cursorHeight = height;
+            hotX = clamp(x, width);
+            hotY = clamp(y, height);
+            pointerVisible = true;
+            showPointer();
+        });
+    }
+
+    @Override public void cursorPos(FreerdpSession session, int x, int y) {
+        main.post(() -> {
+            if (session != current || stopping) return;
+            serverPosition = true;
+            pointerX = ready ? clamp(x, desktopWidth) : x;
+            pointerY = ready ? clamp(y, desktopHeight) : y;
+            if (sink != null) sink.serverPosition(pointerX, pointerY);
+            showPointer();
+        });
+    }
+
+    @Override public void cursorVisibility(FreerdpSession session, boolean visible) {
+        main.post(() -> {
+            if (session != current || stopping) return;
+            if (visible) { pointerBitmap = null; hotX = hotY = 0; }
+            pointerVisible = visible;
+            showPointer();
+        });
+    }
+
+    private static int clamp(long value, int extent) { return (int)Math.max(0, Math.min(extent - 1, value)); }
+
+    private final class NativeSink implements InputDispatcher.Sink {
         private final FreerdpSession session;
-        private final int width;
-        private final int height;
+        private int width;
+        private int height;
         private int x;
         private int y;
 
-        NativeSink(FreerdpSession session, int width, int height) {
+        NativeSink(FreerdpSession session, int width, int height, int x, int y) {
             this.session = session;
             this.width = Math.max(1, width);
             this.height = Math.max(1, height);
-            x = width / 2;
-            y = height / 2;
+            this.x = clamp(x, width);
+            this.y = clamp(y, height);
         }
 
         @Override public boolean resetQueuedInput() { session.nativeResetInput(); return true; }
         public void key(int code, boolean down, boolean extended) { session.nativeKey(code, down, extended); }
         public void button(int button, boolean down) { session.nativeButton(button, down); }
-        public void move(int dx, int dy) {
-            x = (int) Math.max(0, Math.min(width - 1, x + 2L * dx));
-            y = (int) Math.max(0, Math.min(height - 1, y + 2L * dy));
-            session.nativeMouseMove(x, y);
+        public synchronized void move(int dx, int dy) {
+            position(clamp(x + 2L * dx, width), clamp(y + 2L * dy, height));
         }
+        public synchronized void position(int nextX, int nextY) {
+            serverPosition(nextX, nextY);
+            session.nativeMouseMove(x, y);
+            int sentX = x, sentY = y;
+            main.post(() -> {
+                if (current != session || stopping) return;
+                pointerX = clamp(sentX, desktopWidth);
+                pointerY = clamp(sentY, desktopHeight);
+                showPointer();
+            });
+        }
+        synchronized void serverPosition(int nextX, int nextY) { x = clamp(nextX, width); y = clamp(nextY, height); }
+        synchronized void resize(int w, int h) { width = w; height = h; serverPosition(x, y); }
         public void wheel(int dx, int dy) { session.nativeWheel(clampWheel(dx), clampWheel(dy)); }
         public void unicode(int codePoint) { session.nativeUnicodeKey(codePoint); }
         private static int clampWheel(int value) { return Math.max(-2400, Math.min(value, 2400)); }

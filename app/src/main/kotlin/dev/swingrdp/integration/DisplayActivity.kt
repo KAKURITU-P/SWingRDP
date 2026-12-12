@@ -42,11 +42,21 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var profilePage: ScrollView
     private lateinit var workspace: LinearLayout
     private lateinit var input: InputPane
+    private lateinit var inputArea: LinearLayout
+    private lateinit var runtimePane: RuntimePane
+    private var activeGuest: String? = null
     private lateinit var display: FrameLayout
     private lateinit var screen: SurfaceView
+    private lateinit var cursor: CursorOverlay
+    private val cursorObserver = Consumer<RdpController.Pointer?> { cursor.show(it) }
     private lateinit var status: TextView
     private lateinit var subtitle: TextView
     private lateinit var menuButton: View
+    private lateinit var homeHeader: View
+    private var immersive = false
+    private val selectionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "selected_input_slot" || key == "selected_input_hash") applySelectedInput()
+    }
     private val observer = Consumer<String> { message -> renderState(message) }
 
     override fun onCreate(state: Bundle?) {
@@ -79,6 +89,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         header.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
         menuButton = action("メニュー") { showMenu(it) }
         header.addView(menuButton)
+        homeHeader = header
         root.addView(header)
         status = label("", 13f, R.color.text_muted).apply {
             setPadding(dp(6), dp(3), dp(6), dp(8))
@@ -95,10 +106,37 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         screen = SurfaceView(this)
         screen.holder.addCallback(this)
         display.addView(screen, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        cursor = CursorOverlay(this)
+        cursor.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        display.addView(cursor, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        screen.setOnTouchListener { view, event ->
+            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+        }
+        screen.setOnHoverListener { view, event ->
+            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+        }
         display.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitDisplay() }
         input = InputPane(this)
+        screen.setOnGenericMotionListener { view, event ->
+            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+        }
+        val workspaceMenu = action("⋮") { showMenu(it) }.apply {
+            contentDescription = "接続メニューとInput切替"
+            minHeight = dp(44)
+            minimumHeight = dp(44)
+        }
+        display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
-        workspace.addView(input)
+        runtimePane = RuntimePane(this)
+        inputArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(input, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(runtimePane, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        workspace.addView(inputArea)
+        inputArea.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            if (right > left && bottom > top) RuntimePane.reportViewport(this, right - left, bottom - top)
+        }
         root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Reflow for resized windows as well as for Activity recreation on rotation.
@@ -111,6 +149,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         setContentView(root)
         renderProfiles()
         rdp.observe(observer)
+        rdp.observePointer(cursorObserver)
+        uiPrefs.registerOnSharedPreferenceChangeListener(selectionListener)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -135,7 +175,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             message.startsWith("Enter connection") -> "保存済みの接続先を選択してください。"
             else -> message
         }
-        status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
+        homeHeader.visibility = if (session) View.GONE else View.VISIBLE
+        status.visibility = if (status.text.isEmpty() || (session && rdp.isConnected)) View.GONE else View.VISIBLE
+        window.insetsController?.let { controller ->
+            if (session && immersive) {
+                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.systemBars())
+            } else controller.show(WindowInsets.Type.systemBars())
+        }
         profilePage.visibility = if (session) View.GONE else View.VISIBLE
         workspace.visibility = if (session) View.VISIBLE else View.GONE
         input.connected(rdp.isConnected)
@@ -181,11 +228,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val inputWeight = if (ratio == 47) 27f / 58f else ratio / 100f
         display.layoutParams = if (sideBySide) LinearLayout.LayoutParams(0, -1, 1f - inputWeight)
             else LinearLayout.LayoutParams(-1, 0, 1f - inputWeight)
-        input.layoutParams = (if (sideBySide) LinearLayout.LayoutParams(0, -1, inputWeight)
+        inputArea.layoutParams = (if (sideBySide) LinearLayout.LayoutParams(0, -1, inputWeight)
             else LinearLayout.LayoutParams(-1, 0, inputWeight)).apply {
             if (sideBySide) marginStart = dp(6) else topMargin = dp(6)
         }
-        input.visibility = if (hidePanel) View.GONE else View.VISIBLE
+        inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
         if (hidePanel) input.release()
     }
 
@@ -197,7 +244,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val w = minOf(width, (height * aspect).toInt()).coerceAtLeast(1)
         val h = minOf(height, (width / aspect).toInt()).coerceAtLeast(1)
         val params = screen.layoutParams
-        if (params.width != w || params.height != h) screen.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+        if (params.width != w || params.height != h) {
+            screen.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+            cursor.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+        }
     }
 
     private fun renderProfiles() {
@@ -257,7 +307,24 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             isChecked = !original?.password.isNullOrEmpty()
             form.addView(this)
         }
-        val resolution = field("解像度（auto または 1920x1080）", original?.resolution ?: "auto")
+        form.addView(label("RDP デスクトップの解像度・アスペクト比"))
+        val values = DesktopSize.modes
+        val selected = original?.resolution ?: "auto"
+        val custom = field("幅:高さ または 幅×高さ（xで区切る）", selected.takeUnless { it in values }.orEmpty())
+        val picker = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@DisplayActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("自動", "16:9", "16:10", "4:3", "21:9", "比率を指定", "1920 × 1080", "1600 × 900",
+                    "1280 × 720", "ピクセル数を指定"))
+            setSelection(values.indexOf(selected).takeIf { it >= 0 } ?: if (':' in selected) 5 else 9)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    custom.visibility = if (values[position].startsWith("custom")) View.VISIBLE else View.GONE
+                }
+            }
+        }
+        form.addView(picker, form.indexOfChild(custom))
+        form.addView(label("変更は次の接続から有効です。表示と入力の分割比率は設定メニューで変更できます。", 12f, R.color.text_muted))
         val pin = field("確認済み証明書の SHA-256（任意）", original?.fingerprint.orEmpty())
         form.addView(label("通常は証明書の信頼チェーンを検証します。例外を登録する場合は管理者と SHA-256 を照合してください。", 12f, R.color.text_muted))
         val scroll = ScrollView(this).apply { addView(form) }
@@ -278,10 +345,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             catch (error: IllegalArgumentException) { host.error = error.message; return@setOnClickListener }
             val fingerprint = ProfileStore.normalizeFingerprint(pin.text.toString())
             if (fingerprint == null) { pin.error = "SHA-256 の16進数64桁を入力してください"; return@setOnClickListener }
-            val requested = resolution.text.toString().trim()
-            val normalized = ProfileStore.normalizeResolution(requested)
-            if (!requested.equals("auto", true) && normalized == "auto") {
-                resolution.error = "640×480〜3840×2160の範囲を入力してください"
+            val mode = values[picker.selectedItemPosition]
+            val requested = if (mode.startsWith("custom")) custom.text.toString() else mode
+            val normalized = DesktopSize.normalize(requested)
+            if (normalized == null || (mode == "custom ratio" && ':' !in normalized) ||
+                (mode == "custom pixels" && 'x' !in normalized)) {
+                custom.error = if (mode == "custom ratio") "幅:高さの形式で入力してください"
+                    else "640×480〜3840×2160の範囲で、幅x高さを入力してください"
                 return@setOnClickListener
             }
             val profile = ProfileStore.Profile(name.text.toString().trim().ifEmpty { address.host() },
@@ -330,10 +400,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun start(profile: ProfileStore.Profile, password: String) {
         showingProfiles = false
-        val fixed = profile.resolution.split('x')
         val side = root.width > root.height
-        val width = fixed.getOrNull(0)?.toIntOrNull() ?: if (side) root.width * (100 - ratio) / 100 else root.width
-        val height = fixed.getOrNull(1)?.toIntOrNull() ?: if (side) root.height else root.height * (100 - ratio) / 100
+        val inputWeight = if (ratio == 47) 27f / 58f else ratio / 100f
+        val widthHint = if (side && !hidePanel) (root.width * (1 - inputWeight)).toInt() else root.width
+        val heightHint = if (!side && !hidePanel) (root.height * (1 - inputWeight)).toInt() else root.height
+        val (width, height) = DesktopSize.request(profile.resolution, widthHint, heightHint)
         rdp.start(profile.address(), password, width, height, filesDir.absolutePath)
     }
 
@@ -342,6 +413,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         PopupMenu(this, anchor).apply {
             if (rdp.isActive) {
                 menu.add("接続画面").setOnMenuItemClickListener { showWorkspace(); true }
+                menu.add(if (immersive) "システムバーを表示" else "全画面にする").setOnMenuItemClickListener {
+                    immersive = !immersive
+                    rdp.observe(observer)
+                    true
+                }
                 menu.add("接続先一覧").setOnMenuItemClickListener { showingProfiles = true; rdp.observe(observer); true }
                 menu.add(if (hidePanel) "入力パネルを表示" else "表示を拡大").setOnMenuItemClickListener {
                     hidePanel = !hidePanel; applySplit(); true
@@ -351,14 +427,33 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             } else {
                 menu.add("前回の接続に再接続").setOnMenuItemClickListener { rdp.reconnect(); true }
             }
-            menu.add("Input カタログ").setOnMenuItemClickListener {
-                input.release()
-                startActivity(Intent(this@DisplayActivity, InputCatalogActivity::class.java))
-                true
-            }
+            menu.add("Inputを切替・管理").setOnMenuItemClickListener { openCatalog(); true }
             menu.add("設定").setOnMenuItemClickListener { showSettings(); true }
             show()
         }
+    }
+
+    private fun openCatalog() {
+        input.release()
+        startActivity(Intent(this, InputCatalogActivity::class.java))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applySelectedInput()
+    }
+
+    private fun applySelectedInput() {
+        val (_, guest) = RuntimePane.selection(this)
+        if (guest != activeGuest) {
+            input.release()
+            HostRuntime.replaceInput()
+        }
+        activeGuest = guest
+        input.visibility = if (guest == null) View.VISIBLE else View.GONE
+        runtimePane.visibility = if (guest == null) View.GONE else View.VISIBLE
+        runtimePane.select(guest, RuntimePane.selectedSlot(this))
+        runtimePane.refresh()
     }
 
     private fun showSettings() {
@@ -386,6 +481,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         form.addView(action("初期比率に戻す") {
             slider.progress = 22; uiPrefs.edit().putInt("inputPercent", 47).apply()
         })
+        form.addView(action("内蔵Input設定") { input.showSettings() })
         val legacy = Switch(this).apply {
             text = "外部Inputを許可（ローカルTCP）"
             isChecked = HostRuntime.legacy.isEnabled
@@ -401,7 +497,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         form.addView(legacy)
         form.addView(label("同じ端末のアプリから 127.0.0.1:3390 に認証なしで接続できます。外部Inputを使う間だけ有効にしてください。", 12f, R.color.text_muted))
-        AlertDialog.Builder(this).setTitle("設定").setView(form).setPositiveButton("閉じる", null).show()
+        AlertDialog.Builder(this).setTitle("設定").setView(ScrollView(this).apply { addView(form) }).setPositiveButton("閉じる", null).show()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
@@ -411,8 +507,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     override fun onStop() { input.release(); super.onStop() }
     override fun onDestroy() {
         certificateDialog?.dismiss()
+        runtimePane.clear()
         rdp.detach(screen)
         rdp.unobserve(observer)
+        rdp.unobservePointer(cursorObserver)
+        uiPrefs.unregisterOnSharedPreferenceChangeListener(selectionListener)
         super.onDestroy()
     }
 }

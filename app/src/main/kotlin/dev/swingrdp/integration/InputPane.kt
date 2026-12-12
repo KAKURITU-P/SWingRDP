@@ -1,86 +1,202 @@
 // SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 かくりつ（確率P） (WingRDP upstream portions)
+// Adapted from KAKURITU-P/WingRDP PadActivity.kt at f2656aa0c01b873eceffe755f3270c03134f9019.
 package dev.swingrdp.integration
 
 import android.content.Context
+import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import dev.swingrdp.app.R
-import kotlin.math.abs
 
-/** In-process controls for the remote desktop. External APKs remain separate Android apps. */
-internal class InputPane(context: Context) : LinearLayout(context) {
+/** WingRDP's standard pad in the Host's logical input region. */
+internal class InputPane(context: Context) : LinearLayout(context), KeyboardView.Listener, TouchPadView.Listener {
+    private val settings = StandardInputSettings(context)
     private var source: InputDispatcher.Source? = null
     private var available = false
-    private val hint = context.label("接続すると操作できます", 12f, R.color.text_muted)
-    private var downX = 0f
-    private var downY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
-    private var moved = false
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var desktopPointer = -1
+    private lateinit var statusView: TextView
+    private lateinit var keyboard: KeyboardView
+    private lateinit var touchpad: TouchPadView
 
     init {
         orientation = VERTICAL
-        background = context.box(R.color.input_bg, R.color.border_alt)
-        val edge = context.dp(8)
-        setPadding(edge, edge, edge, edge)
-        addView(context.label("入力パネル", 16f))
-        addView(hint)
+        buildUi()
+    }
 
-        val keys = LinearLayout(context)
-        listOf(Triple("Esc", 1, false), Triple("Tab", 15, false), Triple("Enter", 28, false),
-            Triple("←", 75, true), Triple("→", 77, true)).forEach { (label, code, extended) ->
-            keys.addWeighted(context.action(label) { withInput { it.tapKey(code, extended) } })
+    private fun buildUi() {
+        val ui = settings.inputContext()
+        setBackgroundColor(ui.getColor(R.color.wing_pad_input_bg))
+        statusView = TextView(ui).apply {
+            textSize = 11f
+            setPadding(ui.dp(4), 0, ui.dp(4), 0)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         }
-        addView(keys)
-
-        val pad = context.label("タッチパッド", 16f, R.color.text_muted).apply {
-            gravity = android.view.Gravity.CENTER
-            background = context.box(R.color.touch_bg, R.color.border_alt, 10)
-            isClickable = true
-            setOnClickListener { withInput { it.tap(1) } }
-            setOnTouchListener { view, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downX = event.x; downY = event.y; lastX = event.x; lastY = event.y; moved = false
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (abs(event.x - downX) > slop || abs(event.y - downY) > slop) moved = true
-                        if (moved) {
-                            val dx = (event.x - lastX).toInt()
-                            val dy = (event.y - lastY).toInt()
-                            if (dx != 0 || dy != 0) withInput { it.move(dx, dy) }
-                        }
-                        lastX = event.x; lastY = event.y
-                    }
-                    MotionEvent.ACTION_UP -> if (!moved) view.performClick()
-                }
-                true
+        val haptics = headerAction(ui, R.string.wing_pad_haptics_on) { button ->
+            settings.haptics = !settings.haptics
+            keyboard.isHapticFeedbackEnabled = settings.haptics
+            touchpad.isHapticFeedbackEnabled = settings.haptics
+            if (settings.haptics && !InputHaptics.systemEnabled(ui)) {
+                Toast.makeText(ui, R.string.wing_pad_haptics_system_off, Toast.LENGTH_LONG).show()
             }
+            styleToggle(ui, button, settings.haptics, R.string.wing_pad_haptics_on, R.string.wing_pad_haptics_off)
         }
-        addView(pad, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        val buttons = LinearLayout(context)
-        buttons.addWeighted(context.action("左クリック") { withInput { it.tap(1) } })
-        buttons.addWeighted(context.action("右クリック") { withInput { it.tap(2) } })
-        addView(buttons)
+        styleToggle(ui, haptics, settings.haptics, R.string.wing_pad_haptics_on, R.string.wing_pad_haptics_off)
+
+        val displayTouch = headerAction(ui, R.string.wing_pad_display_touch_on) { button ->
+            val enabled = !settings.displayTouch
+            if (!enabled) release()
+            settings.displayTouch = enabled
+            styleToggle(ui, button, enabled, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+        }
+        styleToggle(ui, displayTouch, settings.displayTouch, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+
+        val disconnect = headerAction(ui, R.string.wing_pad_disconnect) {
+            release()
+            HostRuntime.rdp.stop()
+        }
+        val preferences = headerAction(ui, R.string.wing_pad_host_settings) { showSettings() }
+        preferences.contentDescription = ui.getString(R.string.wing_pad_host_settings)
+        preferences.text = "⚙"
+        addView(LinearLayout(ui).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(statusView, LayoutParams(0, -2, 1f))
+            for (item in listOf(haptics, displayTouch, disconnect)) {
+                addView(item, LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2) })
+            }
+            addView(preferences, LayoutParams(ui.dp(38), -2).apply { marginStart = ui.dp(2) })
+        })
+
+        keyboard = KeyboardView(ui).apply {
+            listener = this@InputPane
+            contentDescription = ui.getString(R.string.wing_pad_settings_keyboard_layout)
+            keyboardLayout = settings.layout
+            isHapticFeedbackEnabled = settings.haptics
+        }
+        touchpad = TouchPadView(ui).apply {
+            listener = this@InputPane
+            contentDescription = ui.getString(R.string.wing_pad_trackpad_area_label)
+            isHapticFeedbackEnabled = settings.haptics
+            sensitivity = settings.cursorSpeed
+            scrollFactor = 1.5f * settings.scrollSpeed
+            naturalScroll = settings.naturalScroll
+            scrollInertia = settings.scrollInertia
+        }
+        keyboard.touchDelegate = touchpad::dispatchTouchEvent
+        addView(keyboard, LayoutParams(-1, 0, 1.5f))
+        addView(touchpad, LayoutParams(-1, 0, 1f).apply { topMargin = ui.dp(8) })
+        showStatus(false)
+    }
+
+    private fun headerAction(ui: Context, title: Int, action: (TextView) -> Unit) = TextView(ui).apply {
+        setText(title)
+        textSize = 12f
+        setTextColor(ui.getColor(R.color.wing_pad_key_text))
+        gravity = Gravity.CENTER
+        minHeight = ui.dp(38)
+        setPadding(ui.dp(3), ui.dp(2), ui.dp(3), ui.dp(2))
+        setBackgroundColor(ui.getColor(R.color.wing_pad_key))
+        setOnClickListener { action(this) }
+    }
+
+    private fun styleToggle(ui: Context, view: TextView, enabled: Boolean, on: Int, off: Int) {
+        view.setText(if (enabled) on else off)
+        view.setBackgroundColor(ui.getColor(if (enabled) R.color.wing_pad_key_modifier_on else R.color.wing_pad_key))
+    }
+
+    fun showSettings() = settings.show {
+        release()
+        removeAllViews()
+        buildUi()
     }
 
     fun connected(value: Boolean) {
+        if (available == value) return
         available = value
         if (!value) release()
-        hint.text = if (value) "ドラッグで移動、タップでクリック" else "接続すると操作できます"
+        showStatus(false)
     }
 
-    fun release() { source?.close(); source = null }
+    private fun showStatus(busy: Boolean) {
+        statusView.setText(when {
+            busy -> R.string.wing_pad_host_busy
+            available -> R.string.wing_pad_status_connected
+            else -> R.string.wing_pad_host_idle
+        })
+        statusView.setTextColor(statusView.context.getColor(if (available && !busy)
+            R.color.wing_pad_success else R.color.wing_pad_key_text_muted))
+    }
+
+    override fun onKey(scancode: Int, mods: Mods, ext: Boolean, printed: Char?) {
+        val mask = (if (mods.ctrl) 1 else 0) or (if (mods.shift) 2 else 0) or
+            (if (mods.alt) 4 else 0) or (if (mods.win) 8 else 0)
+        withInput {
+            it.key(scancode, true, ext, mask)
+            it.key(scancode, false, ext, 0)
+        }
+    }
+    override fun onModTap(scancode: Int, ext: Boolean) = withInput { it.tapKey(scancode, ext) }
+    override fun onUnicode(codePoint: Int) = withInput { it.unicode(codePoint) }
+    override fun onMove(dx: Int, dy: Int) = withInput { it.move(dx, dy) }
+    override fun onTap(btn: String) = withInput { it.tap(button(btn)) }
+    override fun onButton(btn: String, down: Boolean) = withInput { it.button(button(btn), down) }
+    override fun onScroll(dx: Int, dy: Int) = withInput { it.wheel(dx, dy) }
+    private fun button(name: String) = if (name == "right") 2 else 1
+
+    fun desktopTouch(event: MotionEvent, width: Int, height: Int, desktopWidth: Int, desktopHeight: Int): Boolean {
+        if (!settings.displayTouch || !available || width <= 0 || height <= 0) return false
+        val kind = event.actionMasked
+        val mouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)
+        if (!mouse && kind == MotionEvent.ACTION_DOWN) desktopPointer = event.getPointerId(0)
+        val index = if (mouse) 0 else event.findPointerIndex(desktopPointer)
+        if (index < 0 && kind != MotionEvent.ACTION_CANCEL) return false
+        withInput {
+            if (index >= 0 && kind != MotionEvent.ACTION_CANCEL) {
+                it.position(DesktopSize.coordinate(event.getX(index), width, desktopWidth),
+                    DesktopSize.coordinate(event.getY(index), height, desktopHeight))
+            }
+            when {
+                kind == MotionEvent.ACTION_CANCEL -> {
+                    desktopPointer = -1
+                    it.button(1, false)
+                    it.button(2, false)
+                }
+                mouse && (kind == MotionEvent.ACTION_BUTTON_PRESS || kind == MotionEvent.ACTION_BUTTON_RELEASE) -> {
+                    val button = when (event.actionButton) {
+                        MotionEvent.BUTTON_PRIMARY -> 1
+                        MotionEvent.BUTTON_SECONDARY -> 2
+                        else -> 0
+                    }
+                    if (button != 0) it.button(button, kind == MotionEvent.ACTION_BUTTON_PRESS)
+                }
+                mouse && kind == MotionEvent.ACTION_SCROLL ->
+                    it.wheel((event.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120).toInt(),
+                        (event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120).toInt())
+                !mouse && kind == MotionEvent.ACTION_DOWN -> it.button(1, true)
+                !mouse && (kind == MotionEvent.ACTION_UP || kind == MotionEvent.ACTION_POINTER_UP) &&
+                    event.getPointerId(event.actionIndex) == desktopPointer -> {
+                    desktopPointer = -1
+                    it.button(1, false)
+                }
+            }
+        }
+        return true
+    }
+
+    fun release() {
+        keyboard.cancelPendingInput()
+        touchpad.cancelPendingInput()
+        source?.close()
+        source = null
+        desktopPointer = -1
+    }
 
     private fun withInput(action: (InputDispatcher.Source) -> Unit) {
         if (!available) return
         val input = source ?: HostRuntime.acquirePanel()?.also { source = it }
-        if (input == null) hint.text = "外部Inputが接続中です"
-        else {
-            hint.text = "ドラッグで移動、タップでクリック"
-            action(input)
-        }
+        showStatus(input == null)
+        if (input != null) action(input)
     }
 }

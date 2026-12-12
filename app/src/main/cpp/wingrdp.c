@@ -71,6 +71,8 @@ typedef struct {
     JavaVM* vm;
     jobject callback; /* GlobalRef of FreerdpSession */
     jmethodID onConnected;
+    jmethodID onDesktopResized;
+    bool serverPointerPosition;
     jmethodID onDisconnected;
     jmethodID onCursorBitmap;
     jmethodID onCursorPos;
@@ -126,6 +128,10 @@ static void notify_connected(WingContext* c) {
     rdpSettings* settings = c->ctx.settings;
     jint width = (jint)freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth);
     jint height = (jint)freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);
+    if (!c->serverPointerPosition) {
+        c->lastX = (UINT16)(width / 2);
+        c->lastY = (UINT16)(height / 2);
+    }
     (*env)->CallVoidMethod(env, c->callback, c->onConnected, width, height, (jboolean)c->certificateExceptionUsed);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (attached) (*c->vm)->DetachCurrentThread(c->vm);
@@ -280,6 +286,9 @@ static BOOL wing_pointer_set(rdpContext* context, rdpPointer* pointer)
 static BOOL wing_pointer_set_position(rdpContext* context, UINT32 x, UINT32 y)
 {
     WingContext* c = (WingContext*)context;
+    c->serverPointerPosition = true;
+    c->lastX = (UINT16)x;
+    c->lastY = (UINT16)y;
     JNIEnv* env = NULL;
     int attached = 0;
     if ((*c->vm)->GetEnv(c->vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK) {
@@ -949,11 +958,11 @@ static void drain_queue(WingContext* c)
             int dy = (INT16)m.b;
             if (dy != 0) {
                 UINT16 flags = wheel_event_flags(PTR_FLAGS_WHEEL, dy);
-                freerdp_input_send_mouse_event(input, flags, 0, 0);
+                freerdp_input_send_mouse_event(input, flags, c->lastX, c->lastY);
             }
             if (dx != 0) {
                 UINT16 flags = wheel_event_flags(PTR_FLAGS_HWHEEL, dx);
-                freerdp_input_send_mouse_event(input, flags, 0, 0);
+                freerdp_input_send_mouse_event(input, flags, c->lastX, c->lastY);
             }
             break;
         }
@@ -1077,6 +1086,13 @@ static BOOL wing_desktop_resize(rdpContext* context)
     const UINT32 height = freerdp_settings_get_uint32(context->settings, FreeRDP_DesktopHeight);
     if (!gdi_resize(context->gdi, width, height))
         return FALSE;
+    WingContext* c = (WingContext*)context;
+    int attached = 0;
+    JNIEnv* env = attach_env(c, &attached);
+    if (env && c->callback)
+        (*env)->CallVoidMethod(env, c->callback, c->onDesktopResized, (jint)width, (jint)height);
+    if (attached)
+        (*c->vm)->DetachCurrentThread(c->vm);
     LOGI("desktop resized: %ux%u", width, height);
     return TRUE;
 }
@@ -1201,6 +1217,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
 
     jclass cls = (*env)->GetObjectClass(env, thiz);
     c->onConnected = (*env)->GetMethodID(env, cls, "onConnected", "(IIZ)V");
+    c->onDesktopResized = (*env)->GetMethodID(env, cls, "onDesktopResized", "(II)V");
     c->onDisconnected = (*env)->GetMethodID(env, cls, "onDisconnected",
                                             "(Ljava/lang/String;)V");
     c->onCursorBitmap = (*env)->GetMethodID(env, cls, "onCursorBitmap",
@@ -1211,7 +1228,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     c->onRemoteClipboard = (*env)->GetMethodID(env, cls, "onRemoteClipboardChanged",
                                                "(Ljava/lang/String;)V");
     (*env)->DeleteLocalRef(env, cls);
-    if (!c->onConnected || !c->onDisconnected || !c->onCursorBitmap ||
+    if (!c->onConnected || !c->onDesktopResized || !c->onDisconnected || !c->onCursorBitmap ||
         !c->onCursorPos || !c->onCursorHide || !c->onCursorDefault ||
         !c->onRemoteClipboard) {
         LOGE("nativeConnect: GetMethodID failed for session/cursor callback");
