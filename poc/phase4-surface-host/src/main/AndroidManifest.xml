@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.swingrdp.phase4.permission.SURFACE" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.swingrdp.phase4.permission.SURFACE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="dev.swingrdp.phase4.runtime" /></queries>
+    <application android:label="SWingRDP Phase 2 Host" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <receiver android:name=".ExternalInputControl" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <activity android:name=".ProbeActivity" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

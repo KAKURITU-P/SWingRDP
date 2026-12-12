@@ -1,0 +1,131 @@
+diff --git a/wingrdp.c b/wingrdp.c
+index 87fe0e8..276ffca 100644
+--- a/wingrdp.c
++++ b/wingrdp.c
+@@ -61,6 +61,8 @@
+ typedef struct {
+     rdpContext ctx; /* must be first member */
+     ANativeWindow* window;
++    pthread_mutex_t windowLock;
++    atomic_bool repaint;
+     JavaVM* vm;
+     jobject callback; /* GlobalRef of FreerdpSession */
+     jmethodID onConnected;
+@@ -799,7 +801,7 @@ static BOOL wing_end_paint(rdpContext* context)
+ {
+     WingContext* c = (WingContext*)context;
+     rdpGdi* g = context->gdi;
+-    if (!c->window || !g || !g->primary || !g->primary->hdc)
++    if (!g || !g->primary || !g->primary->hdc)
+         return TRUE;
+ 
+     const UINT32 width = g->width;
+@@ -808,14 +810,19 @@ static BOOL wing_end_paint(rdpContext* context)
+     if (!src || width == 0 || height == 0)
+         return TRUE;
+ 
+-    if (ANativeWindow_setBuffersGeometry(c->window, (int)width, (int)height,
+-                                         WINDOW_FORMAT_RGBX_8888) < 0)
++    pthread_mutex_lock(&c->windowLock);
++    ANativeWindow* window = c->window;
++    if (!window || ANativeWindow_setBuffersGeometry(window, (int)width, (int)height,
++                                                    WINDOW_FORMAT_RGBX_8888) < 0) {
++        pthread_mutex_unlock(&c->windowLock);
+         return TRUE;
++    }
+ 
+     ANativeWindow_Buffer buf;
+-    if (ANativeWindow_lock(c->window, &buf, NULL) != 0)
++    if (ANativeWindow_lock(window, &buf, NULL) != 0) {
++        pthread_mutex_unlock(&c->windowLock);
+         return TRUE;
+-
++    }
+     const UINT32 srcStride = g->stride ? g->stride : width * 4u;
+     BYTE* dst = (BYTE*)buf.bits;
+     const UINT32 dstStride = (UINT32)buf.stride * 4;
+@@ -823,7 +830,8 @@ static BOOL wing_end_paint(rdpContext* context)
+         memcpy(dst + (size_t)y * dstStride, src + (size_t)y * srcStride,
+                (size_t)width * 4);
+     }
+-    ANativeWindow_unlockAndPost(c->window);
++    ANativeWindow_unlockAndPost(window);
++    pthread_mutex_unlock(&c->windowLock);
+     return TRUE;
+ }
+ 
+@@ -985,6 +993,7 @@ static void destroy_session(WingContext* c, JNIEnv* env)
+     c->cliprdr = NULL;
+     pthread_mutex_destroy(&c->clipboardLock);
+     pthread_mutex_destroy(&c->qlock);
++    pthread_mutex_destroy(&c->windowLock);
+ }
+ 
+ static void* session_thread(void* arg)
+@@ -1010,6 +1019,7 @@ static void* session_thread(void* arg)
+                 LOGE("freerdp_check_event_handles failed");
+                 break;
+             }
++            if (atomic_exchange(&c->repaint, false)) wing_end_paint(&c->ctx);
+             drain_queue(c);
+             wing_process_clipboard(c);
+         }
+@@ -1021,9 +1031,11 @@ static void* session_thread(void* arg)
+     }
+ 
+     /* Keep the JNI reference until all native session resources are retired. */
++    pthread_mutex_lock(&g_session_lock);
+     jobject callback = c->callback;
+     jmethodID disconnected = c->onDisconnected;
+     c->callback = NULL;
++    pthread_mutex_unlock(&g_session_lock);
+     destroy_session(c, env);
+     freerdp_context_free(instance);
+     freerdp_free(instance);
+@@ -1143,6 +1155,8 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
+      * （別途 calloc すると FreeRDP 内部の context と乖離して壊れる） */
+     WingContext* c = (WingContext*)instance->context;
+     pthread_mutex_init(&c->qlock, NULL);
++    pthread_mutex_init(&c->windowLock, NULL);
++    atomic_init(&c->repaint, false);
+     pthread_mutex_init(&c->clipboardLock, NULL);
+     c->cliprdr = NULL;
+     c->cliprdrReady = FALSE;
+@@ -1183,11 +1197,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
+         goto fail;
+     }
+ 
+-    c->window = ANativeWindow_fromSurface(env, surface);
+-    if (!c->window) {
+-        LOGE("nativeConnect: ANativeWindow_fromSurface failed");
+-        goto fail;
+-    }
++
+ 
+     c->quality = (int)quality;
+     c->qualityCustom = (int)qualityCustom;
+@@ -1254,6 +1264,24 @@ Java_com_wingrdp_main_FreerdpSession_nativeDisconnect(JNIEnv* env, jclass clazz)
+     pthread_mutex_unlock(&g_session_lock);
+ }
+ 
++JNIEXPORT void JNICALL
++Java_com_wingrdp_main_FreerdpSession_nativeSetSurface(JNIEnv* env, jobject thiz, jobject surface)
++{
++    ANativeWindow* next = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
++    pthread_mutex_lock(&g_session_lock);
++    WingContext* c = g_session;
++    if (c && c->callback && (*env)->IsSameObject(env, thiz, c->callback)) {
++        pthread_mutex_lock(&c->windowLock);
++        ANativeWindow* previous = c->window;
++        c->window = next;
++        atomic_store(&c->repaint, next != NULL);
++        pthread_mutex_unlock(&c->windowLock);
++        if (previous) ANativeWindow_release(previous);
++        next = NULL;
++    }
++    pthread_mutex_unlock(&g_session_lock);
++    if (next) ANativeWindow_release(next);
++}
+ JNIEXPORT void JNICALL
+ Java_com_wingrdp_main_FreerdpSession_nativeResetInput(JNIEnv* env, jobject thiz)
+ {

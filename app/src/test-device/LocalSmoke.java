@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.swingrdp.test;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+
+public final class LocalSmoke extends Instrumentation {
+    @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
+
+    @Override public void onStart() {
+        var result = new Bundle();
+        try {
+            var app = getTargetContext();
+            var display = new Intent().setClassName(app, "dev.swingrdp.integration.DisplayActivity");
+            var activity = startActivitySync(display.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            waitForIdleSync();
+            var owner = app.getClassLoader().loadClass("dev.swingrdp.integration.HostRuntime");
+            var controllerField = owner.getDeclaredField("rdp");
+            var listenerField = owner.getDeclaredField("legacy");
+            controllerField.setAccessible(true);
+            listenerField.setAccessible(true);
+            Object controller = controllerField.get(null);
+            Object listener = listenerField.get(null);
+            testInstalledInputs(app);
+            testLegacy(owner, listener);
+            testTransport(activity, owner, controller, listener);
+            result.putString("stream", "PASS: TCP opt-in, exclusive owner, Input handoff, disable; "
+                + "same pending RDP transport after Input handoff and Activity recreation; reconnect and disconnect.\n");
+            finish(Activity.RESULT_OK, result);
+        } catch (Throwable error) {
+            result.putString("stream", android.util.Log.getStackTraceString(error));
+            finish(Activity.RESULT_CANCELED, result);
+        }
+    }
+
+    private void testInstalledInputs(android.content.Context app) throws Exception {
+        var loader = app.getClassLoader();
+        var entry = loader.loadClass("dev.swingrdp.integration.InputCatalog$Entry");
+        var installed = loader.loadClass("dev.swingrdp.integration.InstalledInput");
+        var constructor = entry.getDeclaredConstructor(String.class, String.class, String.class,
+            String.class, java.util.List.class);
+        constructor.setAccessible(true);
+        var verify = method(installed, "verifiedLaunch", android.content.Context.class, entry);
+        String[] names = { "com.kakuritu.wingrdpad.vn", "com.kakuritu.wingrdpad.vol2" };
+        String[] hashes = {
+            "02a0a78f30f2b2ebed90913ec85fa8f5e31ef49d029d741d9ae3efd942fe7c2b",
+            "2f8c8652dc7d19026102afa3d0b20b3e377762559cc3afe3a220a320c9a3b7a8"
+        };
+        var manager = app.getPackageManager();
+        for (int i = 0; i < names.length; i++) {
+            String name = names[i];
+            android.content.pm.ApplicationInfo info;
+            try { info = manager.getApplicationInfo(name, 0); }
+            catch (android.content.pm.PackageManager.NameNotFoundException absent) { continue; }
+            var archive = new java.io.File(info.sourceDir).toPath();
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            try (var input = java.nio.file.Files.newInputStream(archive)) {
+                byte[] buffer = new byte[65536];
+                for (int count; (count = input.read(buffer)) != -1;) digest.update(buffer, 0, count);
+            }
+            String actual = String.format("%064x", new java.math.BigInteger(1, digest.digest()));
+            Object reference = constructor.newInstance(name, name, "1.0.1", hashes[i], java.util.List.of());
+            try {
+                var intent = (Intent) verify.invoke(null, app, reference);
+                if (!actual.equals(hashes[i]) || intent == null || info.uid == android.os.Process.myUid())
+                    throw new AssertionError("Input identity mismatch");
+                sendStatus(0, stream("Verified separate-UID original: " + name));
+            } catch (java.lang.reflect.InvocationTargetException rejected) {
+                if (actual.equals(hashes[i]) || !(rejected.getCause() instanceof java.io.IOException))
+                    throw rejected;
+                sendStatus(0, stream("Rejected different installed APK: " + name));
+            }
+        }
+    }
+
+    private static Bundle stream(String value) {
+        var status = new Bundle();
+        status.putString("stream", value + "\n");
+        return status;
+    }
+
+    private void testLegacy(Class<?> owner, Object listener) throws Exception {
+        try (var first = new Socket()) {
+            try {
+                first.connect(new InetSocketAddress("127.0.0.1", 3390), 750);
+                throw new AssertionError("Legacy TCP should be disabled initially");
+            } catch (java.net.ConnectException expected) {}
+        }
+        var type = listener.getClass();
+        method(type, "start").invoke(listener);
+        try (var peer = new Socket("127.0.0.1", 3390)) {
+            peer.setSoTimeout(1500);
+            assertConfig(peer);
+            try (var extra = new Socket("127.0.0.1", 3390)) {
+                extra.setSoTimeout(1500);
+                assertClosed(extra);
+            }
+            method(owner, "replaceInput").invoke(null);
+            assertClosed(peer);
+            try (var replacement = new Socket("127.0.0.1", 3390)) {
+                replacement.setSoTimeout(1500);
+                assertConfig(replacement);
+                method(type, "close").invoke(listener);
+                assertClosed(replacement);
+            }
+        } finally {
+            method(type, "close").invoke(listener);
+        }
+    }
+
+    private void testTransport(Activity activity, Class<?> owner, Object controller, Object listener) throws Exception {
+        var type = controller.getClass();
+        var addressClass = getTargetContext().getClassLoader().loadClass(type.getName() + "$Address");
+        var address = addressClass.getDeclaredConstructor(String.class, int.class, String.class, String.class);
+        address.setAccessible(true);
+        try (var server = new ServerSocket()) {
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            server.setSoTimeout(4000);
+            var endpoint = address.newInstance("127.0.0.1", server.getLocalPort(), "", "");
+            invokeMain(method(type, "start", addressClass, String.class, int.class, int.class, String.class),
+                controller, endpoint, "", 1024, 768, getTargetContext().getFilesDir().getAbsolutePath());
+            try (var first = server.accept()) {
+                assertNegotiation(first);
+                testInputHandoff(owner, listener);
+                runOnMainSync(activity::recreate);
+                waitForIdleSync();
+                first.setSoTimeout(450);
+                try {
+                    first.getInputStream().read();
+                    throw new AssertionError("Unexpected traffic or disconnect after Activity recreation");
+                } catch (SocketTimeoutException stillOpen) {}
+                server.setSoTimeout(350);
+                try (var duplicate = server.accept()) {
+                    throw new AssertionError("Activity recreation opened a second transport");
+                } catch (SocketTimeoutException noNewSocket) {}
+                server.setSoTimeout(4000);
+                invokeMain(method(type, "reconnect"), controller);
+                first.setSoTimeout(3000);
+                awaitTransportClose(first);
+                try (var second = server.accept()) {
+                    assertNegotiation(second);
+                    invokeMain(method(type, "stop"), controller);
+                    awaitTransportClose(second);
+                }
+            } finally {
+                invokeMain(method(type, "stop"), controller);
+            }
+        }
+    }
+
+    private static void testInputHandoff(Class<?> owner, Object listener) throws Exception {
+        var type = listener.getClass();
+        method(type, "start").invoke(listener);
+        try (var input = new Socket("127.0.0.1", 3390)) {
+            input.setSoTimeout(1500);
+            assertConfig(input);
+            method(owner, "replaceInput").invoke(null);
+            assertClosed(input);
+            try (var next = new Socket("127.0.0.1", 3390)) {
+                next.setSoTimeout(1500);
+                assertConfig(next);
+            }
+        } finally {
+            method(type, "close").invoke(listener);
+        }
+    }
+
+    private static void assertNegotiation(Socket socket) throws Exception {
+        socket.setSoTimeout(3000);
+        var header = socket.getInputStream().readNBytes(4);
+        if (header.length != 4 || header[0] != 3 || header[1] != 0)
+            throw new AssertionError("Expected the FreeRDP TPKT connection request");
+        int size = ((header[2] & 0xff) << 8) | (header[3] & 0xff);
+        if (size < 5 || size > 2048 || socket.getInputStream().readNBytes(size - 4).length != size - 4)
+            throw new AssertionError("Incomplete TPKT connection request");
+    }
+
+    private static void assertConfig(Socket socket) throws Exception {
+        var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+        var line = reader.readLine();
+        if (line == null || !"config".equals(new org.json.JSONObject(line).getString("t")))
+            throw new AssertionError("No config received");
+    }
+
+    private static void awaitTransportClose(Socket socket) throws Exception {
+        socket.setSoTimeout(3000);
+        try {
+            for (int i = 0; i < 256; i++) {
+                if (socket.getInputStream().read() == -1) return;
+            }
+            throw new AssertionError("The old transport remained open");
+        } catch (java.net.SocketException peerReset) {}
+    }
+
+    private static void assertClosed(Socket socket) throws Exception {
+        try {
+            if (socket.getInputStream().read() != -1) throw new AssertionError("Expected EOF");
+        } catch (java.net.SocketException peerReset) {}
+    }
+
+    private static Method method(Class<?> type, String name, Class<?>... parameters) throws Exception {
+        Method result = type.getDeclaredMethod(name, parameters);
+        result.setAccessible(true);
+        return result;
+    }
+
+    private void invokeMain(Method method, Object receiver, Object... arguments) {
+        runOnMainSync(() -> {
+            try { method.invoke(receiver, arguments); }
+            catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+        });
+    }
+}

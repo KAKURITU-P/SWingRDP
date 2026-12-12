@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.swingrdp.integration;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+
+/** Serializes input ownership independently of the RDP transport. */
+public final class InputDispatcher {
+    public interface Sink {
+        default boolean resetQueuedInput() { return false; }
+        void key(int scanCode, boolean down, boolean extended);
+        void button(int button, boolean down);
+        void move(int dx, int dy);
+        void wheel(int dx, int dy);
+        void unicode(int codePoint);
+    }
+    private record Key(int scanCode, boolean extended) {}
+    private static final Key[] MODIFIERS = {
+        new Key(29, false), new Key(42, false), new Key(56, false), new Key(91, true)
+    };
+    private final Map<Key, Integer> heldKeys = new LinkedHashMap<>();
+    private final Map<Key, Integer> implied = new LinkedHashMap<>();
+    private final LinkedHashSet<Integer> buttons = new LinkedHashSet<>();
+    private Sink sink;
+    private Source owner;
+
+    public synchronized void setSink(Sink next) {
+        releaseHeld();
+        sink = next;
+    }
+
+    public synchronized Source tryAcquire() {
+        if (owner != null) return null;
+        owner = new Source();
+        return owner;
+    }
+
+    public synchronized Source replaceOwner() {
+        releaseHeld();
+        owner = new Source();
+        return owner;
+    }
+
+    private void releaseHeld() {
+        if (sink != null && !sink.resetQueuedInput()) {
+            var keys = new LinkedHashSet<>(heldKeys.keySet());
+            keys.addAll(implied.keySet());
+            for (Key key : keys) if (!implied.containsKey(key)) emit(key, false);
+            for (Key key : implied.keySet()) emit(key, false);
+            for (int button : buttons) sink.button(button, false);
+        }
+        heldKeys.clear();
+        implied.clear();
+        buttons.clear();
+    }
+
+    private void emit(Key key, boolean down) {
+        sink.key(key.scanCode(), down, key.extended());
+    }
+
+    private boolean held(Key key) {
+        return heldKeys.containsKey(key) || implied.containsKey(key);
+    }
+
+    public final class Source implements AutoCloseable {
+        private Source() {}
+        private boolean active() { return this == owner && sink != null; }
+
+        public void key(int scanCode, boolean down, boolean extended, int mask) {
+            if (scanCode < 1 || scanCode > 255) return;
+            synchronized (InputDispatcher.this) {
+                if (!active()) return;
+                Key key = new Key(scanCode, extended);
+                if (down) {
+                    if (heldKeys.containsKey(key)) { emit(key, true); return; }
+                    for (int i = 0; i < MODIFIERS.length; i++) {
+                        Key modifier = MODIFIERS[i];
+                        if (modifier.equals(key)) mask &= ~(1 << i);
+                        if ((mask & (1 << i)) == 0) continue;
+                        if (!held(modifier)) emit(modifier, true);
+                        implied.merge(modifier, 1, Integer::sum);
+                    }
+                    if (!held(key)) emit(key, true);
+                    heldKeys.put(key, mask);
+                } else {
+                    Integer heldMask = heldKeys.remove(key);
+                    if (heldMask == null) return;
+                    if (!held(key)) emit(key, false);
+                    for (int i = MODIFIERS.length - 1; i >= 0; i--) {
+                        if ((heldMask & (1 << i)) == 0) continue;
+                        Key modifier = MODIFIERS[i];
+                        implied.computeIfPresent(modifier, (ignored, count) -> count > 1 ? count - 1 : null);
+                        if (!held(modifier)) emit(modifier, false);
+                    }
+                }
+            }
+        }
+
+        public void tapKey(int scanCode, boolean extended) {
+            synchronized (InputDispatcher.this) {
+                if (!active() || scanCode < 1 || scanCode > 255) return;
+                Key key = new Key(scanCode, extended);
+                if (!held(key)) {
+                    emit(key, true);
+                    emit(key, false);
+                }
+            }
+        }
+
+        public void button(int button, boolean down) {
+            synchronized (InputDispatcher.this) {
+                if (!active()) return;
+                if (down ? buttons.add(button) : buttons.remove(button)) sink.button(button, down);
+            }
+        }
+
+        public void tap(int button) {
+            synchronized (InputDispatcher.this) {
+                if (active() && !buttons.contains(button)) {
+                    sink.button(button, true);
+                    sink.button(button, false);
+                }
+            }
+        }
+
+        public void move(int dx, int dy) {
+            synchronized (InputDispatcher.this) { if (active()) sink.move(dx, dy); }
+        }
+
+        public void wheel(int dx, int dy) {
+            synchronized (InputDispatcher.this) { if (active()) sink.wheel(dx, dy); }
+        }
+
+        public void unicode(int codePoint) {
+            synchronized (InputDispatcher.this) {
+                if (active() && codePoint > 0 && codePoint <= 0xffff &&
+                    (codePoint < 0xd800 || codePoint > 0xdfff)) sink.unicode(codePoint);
+            }
+        }
+
+        @Override public void close() {
+            synchronized (InputDispatcher.this) {
+                if (this == owner) {
+                    releaseHeld();
+                    owner = null;
+                }
+            }
+        }
+    }
+}

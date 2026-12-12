@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.kakuritu.wingrdpad.vn" /></queries>
+    <application android:label="SWingRDP window verification" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.swingrdp.phase4.windows.DisplayProbe$DialogActivity"
+            android:exported="false" android:taskAffinity="dev.swingrdp.phase4.windows.secondary" />
+        <activity android:name="dev.swingrdp.phase4.windows.DisplayProbe"
+            android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

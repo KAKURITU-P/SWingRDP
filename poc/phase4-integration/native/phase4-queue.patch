@@ -1,0 +1,168 @@
+diff --git a/wingrdp.c b/wingrdp.c
+index 1c31171..87fe0e8 100644
+--- a/wingrdp.c
++++ b/wingrdp.c
+@@ -45,7 +45,7 @@
+ #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+ #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+ 
+-#define QUEUE_CAP 256
++#include "input_queue.h"
+ #define CURSOR_MAX_DIMENSION 512
+ 
+ /* Custom quality bit flags (must match AppSettings.kt). */
+@@ -58,16 +58,6 @@
+ #define CUSTOM_CONNECTION_SHIFT 8
+ #define CUSTOM_CONNECTION_MASK (0xF << CUSTOM_CONNECTION_SHIFT)
+ 
+-enum { MSG_KEY = 0, MSG_MOVE = 1, MSG_WHEEL = 2, MSG_BTN = 3, MSG_UNICODE = 4 };
+-
+-/* key flags: bit0 = down, bit1 = extended */
+-typedef struct {
+-    UINT8 type;
+-    UINT8 flags;
+-    UINT16 a; /* key: scancode / move: x / wheel: dx / btn: 1=left 2=right */
+-    UINT16 b; /* move: y / wheel: dy */
+-} InputMsg;
+-
+ typedef struct {
+     rdpContext ctx; /* must be first member */
+     ANativeWindow* window;
+@@ -88,9 +78,9 @@ typedef struct {
+     atomic_int running;
+     atomic_int stopRequested;
+     pthread_mutex_t qlock;
+-    InputMsg queue[QUEUE_CAP];
+-    volatile int qcount;
+-    int qhead;
++    InputQueue inputQueue;
++    bool sentKeys[2][256]; /* Only the session thread modifies sent input state. */
++    bool sentButtons[2];
+     UINT16 lastX; /* 直近のカーソル位置（クリック時に位置情報として送る） */
+     UINT16 lastY;
+     /* Clipboard redirection (text only). */
+@@ -877,22 +867,30 @@ static BOOL wing_post_connect(freerdp* instance)
+ 
+ /* ---- 入力キュー ---- */
+ 
+-static void queue_push(WingContext* c, const InputMsg* m)
++static void queue_push(WingContext* c, const InputMsg* event)
+ {
+     pthread_mutex_lock(&c->qlock);
+-    if (c->qcount < QUEUE_CAP) {
+-        int tail = (c->qhead + c->qcount) % QUEUE_CAP;
+-        c->queue[tail] = *m;
+-        c->qcount++;
+-    } else {
+-        /* 満杯時は最古を捨てて最新を優先（マウス移動の追従性） */
+-        c->qhead = (c->qhead + 1) % QUEUE_CAP;
+-        int tail = (c->qhead + QUEUE_CAP - 1) % QUEUE_CAP;
+-        c->queue[tail] = *m;
+-    }
++    sw_input_push(&c->inputQueue, *event);
+     pthread_mutex_unlock(&c->qlock);
+ }
+ 
++static void release_transmitted_input(WingContext* c, rdpInput* input)
++{
++    for (unsigned int extended = 0; extended < 2; ++extended) {
++        const UINT16 flags = KBD_FLAGS_RELEASE | (extended ? KBD_FLAGS_EXTENDED : 0);
++        for (unsigned int code = 0; code < 256; ++code) {
++            if (c->sentKeys[extended][code] &&
++                freerdp_input_send_keyboard_event(input, flags, (UINT8)code))
++                c->sentKeys[extended][code] = false;
++        }
++    }
++    for (unsigned int button = 0; button < 2; ++button) {
++        const UINT16 flags = button == 0 ? PTR_FLAGS_BUTTON1 : PTR_FLAGS_BUTTON2;
++        if (c->sentButtons[button] &&
++            freerdp_input_send_mouse_event(input, flags, c->lastX, c->lastY))
++            c->sentButtons[button] = false;
++    }
++}
+ static UINT16 wheel_event_flags(UINT16 axis_flag, int delta)
+ {
+     /* MS-RDPBCGR carries the signed wheel delta in a 9-bit two's-complement field. */
+@@ -905,30 +903,30 @@ static void drain_queue(WingContext* c)
+ {
+     freerdp* instance = c->ctx.instance;
+     rdpInput* input = instance->context->input;
+-    for (;;) {
++    for (unsigned int processed = 0; processed < INPUT_QUEUE_CAPACITY; ++processed) {
++        InputMsg m;
+         pthread_mutex_lock(&c->qlock);
+-        if (c->qcount == 0) {
+-            pthread_mutex_unlock(&c->qlock);
+-            return;
+-        }
+-        InputMsg m = c->queue[c->qhead];
+-        c->qhead = (c->qhead + 1) % QUEUE_CAP;
+-        c->qcount--;
++        bool pending = sw_input_pop(&c->inputQueue, &m);
+         pthread_mutex_unlock(&c->qlock);
++        if (!pending)
++            return;
+ 
+         switch (m.type) {
++        case MSG_RELEASE_ALL:
++            release_transmitted_input(c, input);
++            break;
+         case MSG_KEY: {
+             UINT16 flags = (m.flags & 1) ? KBD_FLAGS_DOWN : KBD_FLAGS_RELEASE;
+             if (m.flags & 2)
+                 flags |= KBD_FLAGS_EXTENDED;
+-            freerdp_input_send_keyboard_event(input, flags, m.a);
++            if (m.a < 256 && freerdp_input_send_keyboard_event(input, flags, (UINT8)m.a))
++                c->sentKeys[(m.flags & 2) != 0][m.a] = (m.flags & 1) != 0;
+             break;
+         }
+-        case MSG_UNICODE: {
+-            UINT16 flags = (m.flags & 1) ? KBD_FLAGS_DOWN : KBD_FLAGS_RELEASE;
+-            freerdp_input_send_unicode_keyboard_event(input, flags, m.a);
++        case MSG_UNICODE:
++            if (freerdp_input_send_unicode_keyboard_event(input, KBD_FLAGS_DOWN, m.a))
++                freerdp_input_send_unicode_keyboard_event(input, KBD_FLAGS_RELEASE, m.a);
+             break;
+-        }
+         case MSG_MOVE:
+             c->lastX = (UINT16)m.a;
+             c->lastY = (UINT16)m.b;
+@@ -953,7 +951,8 @@ static void drain_queue(WingContext* c)
+             if (m.flags & 1)
+                 flags |= PTR_FLAGS_DOWN;
+             /* ボタンイベントにも現在のカーソル位置を添える（環境依存の位置リセット回避） */
+-            freerdp_input_send_mouse_event(input, flags, c->lastX, c->lastY);
++            if (freerdp_input_send_mouse_event(input, flags, c->lastX, c->lastY))
++                c->sentButtons[m.a == 1 ? 0 : 1] = (m.flags & 1) != 0;
+             break;
+         }
+         }
+@@ -1255,6 +1254,19 @@ Java_com_wingrdp_main_FreerdpSession_nativeDisconnect(JNIEnv* env, jclass clazz)
+     pthread_mutex_unlock(&g_session_lock);
+ }
+ 
++JNIEXPORT void JNICALL
++Java_com_wingrdp_main_FreerdpSession_nativeResetInput(JNIEnv* env, jobject thiz)
++{
++    pthread_mutex_lock(&g_session_lock);
++    WingContext* c = g_session;
++    if (c && c->running) {
++        pthread_mutex_lock(&c->qlock);
++        sw_input_reset(&c->inputQueue);
++        pthread_mutex_unlock(&c->qlock);
++    }
++    pthread_mutex_unlock(&g_session_lock);
++}
++
+ JNIEXPORT void JNICALL
+ Java_com_wingrdp_main_FreerdpSession_nativeKey(JNIEnv* env, jobject thiz, jint scancode,
+                                                jboolean down, jboolean ext)
+@@ -1289,8 +1301,6 @@ Java_com_wingrdp_main_FreerdpSession_nativeUnicodeKey(JNIEnv* env, jobject thiz,
+         m.a = (UINT16)codePoint;
+         m.b = 0;
+         queue_push(c, &m);
+-        m.flags = 0;
+-        queue_push(c, &m);
+     }
+     pthread_mutex_unlock(&g_session_lock);
+ }

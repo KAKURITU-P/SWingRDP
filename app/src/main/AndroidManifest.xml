@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.swingrdp.app">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <package android:name="com.kakuritu.wingrdpad.vn" />
+        <package android:name="com.kakuritu.wingrdpad.vol2" />
+    </queries>
+    <application android:label="SWingRDP" android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="dev.swingrdp.integration.InputCatalogActivity" android:exported="false" />
+        <activity android:name="dev.swingrdp.integration.DisplayActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,172 @@
+diff --git a/wingrdp.c b/wingrdp.c
+index 8cc5ff1..1c31171 100644
+--- a/wingrdp.c
++++ b/wingrdp.c
+@@ -37,6 +37,7 @@
+ #include <errno.h>
+ 
+ #include <pthread.h>
++#include <stdatomic.h>
+ #include <string.h>
+ #include <unistd.h>
+ 
+@@ -84,8 +85,8 @@ typedef struct {
+     BOOL audioPlayback;
+     int audioQuality; /* 0=standard, 1=low bandwidth (rdpsnd quality:medium) */
+     BOOL rdpUdp; /* RDP-UDP reliable multitransport; TCP fallback remains active. */
+-    volatile int running;
+-    volatile int alive;
++    atomic_int running;
++    atomic_int stopRequested;
+     pthread_mutex_t qlock;
+     InputMsg queue[QUEUE_CAP];
+     volatile int qcount;
+@@ -647,9 +648,9 @@ static BOOL wing_pre_connect(freerdp* instance)
+     /* Windows 標準 RDP に対して標準的なセキュリティ層を許可 */
+     freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, TRUE);
+     freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, TRUE);
+-    freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, TRUE);
++    freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE);
+     freerdp_settings_set_bool(s, FreeRDP_AutoLogonEnabled, TRUE);
+-    freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, TRUE);
++    freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE);
+ 
+     WingContext* c = (WingContext*)instance->context;
+     /* Enable server audio playback and the RDP Graphics Pipeline. */
+@@ -668,7 +669,7 @@ static BOOL wing_pre_connect(freerdp* instance)
+     freerdp_settings_set_bool(s, FreeRDP_RemoteFxCodec, TRUE);
+     freerdp_settings_set_bool(s, FreeRDP_NSCodec, FALSE);
+     /* Clipboard redirection (text only) is handled by the cliprdr callbacks below. */
+-    freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, TRUE);
++    freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, FALSE);
+ 
+     /* Quality presets: 0=auto, 1=balanced, 2=low bandwidth.
+      * Keep 32bpp for GFX pipeline compatibility. */
+@@ -784,15 +785,8 @@ static void wing_channel_disconnected(void* context, const ChannelDisconnectedEv
+     }
+ }
+ 
+-/* Windows 標準 RDP は自己署名証明書を使うため、このセッションでは無条件に受け入れる */
+-static DWORD wing_verify_cert(freerdp* instance, const char* host, UINT16 port,
+-                              const char* common_name, const char* subject,
+-                              const char* issuer, const char* fingerprint, DWORD flags)
+-{
+-    LOGI("cert: subject=%s issuer=%s fp=%s", subject ? subject : "",
+-         issuer ? issuer : "", fingerprint ? fingerprint : "");
+-    return 2;
+-}
++/* Reject untrusted certificates, including unknown self-signed certificates. */
++static DWORD wing_reject_cert(freerdp* instance, const char* host, UINT16 port, const char* common_name, const char* subject, const char* issuer, const char* fingerprint, DWORD flags) { return 0; }
+ 
+ static BOOL wing_authenticate(freerdp* instance, char** username, char** password, char** domain)
+ {
+@@ -1000,6 +994,7 @@ static void* session_thread(void* arg)
+     freerdp* instance = c->ctx.instance;
+     JNIEnv* env = NULL;
+     int attached = 0;
++    JavaVM* vm = c->vm;
+     char reason[128] = "disconnected";
+ 
+     if ((*c->vm)->AttachCurrentThread(c->vm, &env, NULL) == JNI_OK)
+@@ -1008,8 +1003,9 @@ static void* session_thread(void* arg)
+     LOGI("connecting to session...");
+     if (freerdp_connect(instance)) {
+         c->running = 1;
+-        notify_connected(c);
+-        while (c->running) {
++        if (!c->stopRequested)
++            notify_connected(c);
++        while (c->running && !c->stopRequested) {
+             if (!freerdp_check_event_handles(&c->ctx)) {
+                 snprintf(reason, sizeof(reason), "connection error");
+                 LOGE("freerdp_check_event_handles failed");
+@@ -1025,14 +1021,25 @@ static void* session_thread(void* arg)
+         LOGE("freerdp_connect failed: 0x%08X", err);
+     }
+ 
+-    notify_disconnected(c, reason);
+-
++    /* Keep the JNI reference until all native session resources are retired. */
++    jobject callback = c->callback;
++    jmethodID disconnected = c->onDisconnected;
++    c->callback = NULL;
+     destroy_session(c, env);
+     freerdp_context_free(instance);
+     freerdp_free(instance);
+-    c->alive = 0;
++    if (env && callback) {
++        if (disconnected) {
++            jstring message = (*env)->NewStringUTF(env, reason);
++            if (message) {
++                (*env)->CallVoidMethod(env, callback, disconnected, message);
++                (*env)->DeleteLocalRef(env, message);
++            }
++        }
++        (*env)->DeleteGlobalRef(env, callback);
++    }
+     if (attached)
+-        (*c->vm)->DetachCurrentThread(c->vm);
++        (*vm)->DetachCurrentThread(vm);
+     return NULL;
+ }
+ 
+@@ -1085,22 +1092,9 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
+     wing_init_wlog(); /* FreeRDP 内部ログを logcat に転送 */
+ 
+     pthread_mutex_lock(&g_session_lock);
+-    WingContext* old = g_session;
+-    if (old) {
+-        old->running = 0;
+-        pthread_mutex_unlock(&g_session_lock);
+-        /* 旧セッションの終了を待つ（最大 3 秒） */
+-        for (int i = 0; i < 60 && old->alive; i++)
+-            usleep(50000);
+-        pthread_mutex_lock(&g_session_lock);
+-        if (g_session == old) {
+-            /* スレッドが終わらなかった場合は諦めて上書き */
+-            g_session = NULL;
+-            old->alive = 0;
+-        }
+-        pthread_mutex_unlock(&g_session_lock);
+-    }
++    const BOOL busy = (g_session != NULL);
+     pthread_mutex_unlock(&g_session_lock);
++    if (busy) return -3;
+ 
+     freerdp* instance = freerdp_new();
+     if (!instance) {
+@@ -1111,7 +1105,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
+     instance->PreConnect = wing_pre_connect;
+     instance->PostConnect = wing_post_connect;
+     instance->Authenticate = wing_authenticate;
+-    instance->VerifyCertificateEx = wing_verify_cert;
++    instance->VerifyCertificateEx = wing_reject_cert;
+ 
+     if (!freerdp_context_new(instance)) {
+         LOGE("nativeConnect: freerdp_context_new failed");
+@@ -1223,8 +1217,8 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
+         if (jd) (*env)->ReleaseStringUTFChars(env, domain, jd);
+     }
+ 
+-    c->alive = 1;
+-    c->running = 0;
++    atomic_init(&c->stopRequested, 0);
++    atomic_init(&c->running, 0);
+ 
+     pthread_mutex_lock(&g_session_lock);
+     g_session = c;
+@@ -1253,9 +1247,12 @@ Java_com_wingrdp_main_FreerdpSession_nativeDisconnect(JNIEnv* env, jclass clazz)
+ {
+     pthread_mutex_lock(&g_session_lock);
+     WingContext* c = g_session;
+-    pthread_mutex_unlock(&g_session_lock);
+-    if (c)
++    if (c) {
++        c->stopRequested = 1;
+         c->running = 0;
++        freerdp_abort_connect_context(&c->ctx);
++    }
++    pthread_mutex_unlock(&g_session_lock);
+ }
+ 
+ JNIEXPORT void JNICALL

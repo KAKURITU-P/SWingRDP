@@ -1,0 +1,1153 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index e2b5061..13a6f45 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -11,7 +11,7 @@ android {
+     compileSdk = 35
+ 
+     defaultConfig {
+-        applicationId = "com.nextvm.app"
++        applicationId = "dev.swingrdp.phase2.runtime"
+         minSdk = 26
+         targetSdk = 35
+         versionCode = 1
+diff --git a/app/src/debug/AndroidManifest.xml b/app/src/debug/AndroidManifest.xml
+new file mode 100644
+index 0000000..123bc18
+--- /dev/null
++++ b/app/src/debug/AndroidManifest.xml
+@@ -0,0 +1,12 @@
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++    <queries><package android:name="dev.swingrdp.phase2.host" /></queries>
++    <application>
++        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceService"
++            android:process=":p0" android:exported="true"
++            android:permission="dev.swingrdp.phase2.permission.SURFACE" />
++        <activity
++            android:name=".SwingRdpStageOneActivity"
++            android:exported="true"
++            android:permission="android.permission.DUMP" />
++    </application>
++</manifest>
+diff --git a/app/src/debug/java/com/nextvm/app/SwingRdpStageOneActivity.kt b/app/src/debug/java/com/nextvm/app/SwingRdpStageOneActivity.kt
+new file mode 100644
+index 0000000..402ea05
+--- /dev/null
++++ b/app/src/debug/java/com/nextvm/app/SwingRdpStageOneActivity.kt
+@@ -0,0 +1,72 @@
++package com.nextvm.app
++
++import android.app.Activity
++import android.os.Bundle
++import android.util.Log
++import android.widget.TextView
++import com.nextvm.core.model.VmResult
++import java.io.File
++import java.security.MessageDigest
++import kotlin.concurrent.thread
++
++/** Local WSA stage-one test entry point. Registered only in the debug APK. */
++class SwingRdpStageOneActivity : Activity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        val status = TextView(this)
++        setContentView(status)
++        status.text = "Validating WingRDPad VN"
++
++        thread(name = "swingrdp-stage-one") {
++            try {
++                val apk = File(filesDir, "swingrdp-vn.apk")
++                val digest = MessageDigest.getInstance("SHA-256")
++                apk.inputStream().use { input ->
++                    val buffer = ByteArray(8192)
++                    while (true) {
++                        val length = input.read(buffer)
++                        if (length < 0) break
++                        digest.update(buffer, 0, length)
++                    }
++                }
++                val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
++                check(sha256 == VN_SHA256) { "Unexpected VN APK hash: $sha256" }
++
++                val engine = (application as NextVmApplication).engine
++                val startup = engine.initialize()
++                check(startup is VmResult.Success) { "Engine unavailable: $startup" }
++                val app = engine.getInstalledApps().firstOrNull {
++                    it.packageName == "com.kakuritu.wingrdpad.vn" && File(it.apkPath).isFile
++                } ?: when (val result = engine.installApp(apk.absolutePath)) {
++                    is VmResult.Success -> result.data
++                    is VmResult.Error -> error("Import failed: ${result.message}")
++                    else -> error("Import did not complete")
++                }
++                check(app.versionCode == 3L) { "Unexpected VN version: ${app.versionCode}" }
++                Log.i(TAG, "Imported VN ${app.versionName} SHA-256 $sha256")
++
++                runOnUiThread {
++                    when (val result = engine.launchApp(app.instanceId, intent.getBooleanExtra("pane", false), intent.getBooleanExtra("exercise", false), intent.getBooleanExtra("remote", false))) {
++                        is VmResult.Success -> {
++                            status.text = "VN launch requested"
++                            Log.i(TAG, "VN launch requested via NEXTVM")
++                        }
++                        is VmResult.Error -> {
++                            status.text = result.message
++                            Log.e(TAG, "VN launch request failed: ${result.message}")
++                        }
++                        else -> Log.e(TAG, "VN launch request did not complete")
++                    }
++                }
++            } catch (error: Exception) {
++                Log.e(TAG, "VN stage one failed", error)
++                runOnUiThread { status.text = error.message }
++            }
++        }
++    }
++
++    private companion object {
++        const val TAG = "SWingRdpStageOne"
++        const val VN_SHA256 = "02a0a78f30f2b2ebed90913ec85fa8f5e31ef49d029d741d9ae3efd942fe7c2b"
++    }
++}
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 6e11bd1..6ca612c 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -84,19 +84,19 @@
+         <!-- =================================================================== -->
+ 
+         <!-- Standard Activities -->
+-        <activity android:name=".stub.P0$Standard00" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$Standard01" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$Standard02" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$Standard03" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$Standard04" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$Standard00" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$Standard01" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$Standard02" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$Standard03" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$Standard04" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <!-- SingleTop Activities -->
+-        <activity android:name=".stub.P0$SingleTop00" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$SingleTop01" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$SingleTop00" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$SingleTop01" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <!-- SingleTask Activities -->
+-        <activity android:name=".stub.P0$SingleTask00" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P0$SingleTask01" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$SingleTask00" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$SingleTask01" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <!-- SingleInstance Activity -->
+-        <activity android:name=".stub.P0$SingleInstance00" android:process=":p0" android:exported="false" android:taskAffinity="com.nextvm.vt.p0.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P0$SingleInstance00" android:process=":p0" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p0.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <!-- Services -->
+         <service android:name=".stub.P0$S00" android:process=":p0" android:exported="false" />
+         <service android:name=".stub.P0$S01" android:process=":p0" android:exported="false" />
+@@ -104,9 +104,9 @@
+         <service android:name=".stub.P0$S03" android:process=":p0" android:exported="false" />
+         <service android:name=".stub.P0$S04" android:process=":p0" android:exported="false" />
+         <!-- ContentProviders -->
+-        <provider android:name=".stub.P0$CP00" android:process=":p0" android:exported="false" android:authorities="com.nextvm.vt.p0.cp00" />
+-        <provider android:name=".stub.P0$CP01" android:process=":p0" android:exported="false" android:authorities="com.nextvm.vt.p0.cp01" />
+-        <provider android:name=".stub.P0$CP02" android:process=":p0" android:exported="false" android:authorities="com.nextvm.vt.p0.cp02" />
++        <provider android:name=".stub.P0$CP00" android:process=":p0" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p0.cp00" />
++        <provider android:name=".stub.P0$CP01" android:process=":p0" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p0.cp01" />
++        <provider android:name=".stub.P0$CP02" android:process=":p0" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p0.cp02" />
+         <!-- BroadcastReceivers -->
+         <receiver android:name=".stub.P0$R00" android:process=":p0" android:exported="false" />
+         <receiver android:name=".stub.P0$R01" android:process=":p0" android:exported="false" />
+@@ -114,48 +114,48 @@
+         <!-- =================================================================== -->
+         <!-- PROCESS SLOT 1 (:p1)                                                -->
+         <!-- =================================================================== -->
+-        <activity android:name=".stub.P1$Standard00" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$Standard01" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$Standard02" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$Standard03" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$Standard04" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$SingleTop00" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$SingleTop01" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$SingleTask00" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$SingleTask01" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P1$SingleInstance00" android:process=":p1" android:exported="false" android:taskAffinity="com.nextvm.vt.p1.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$Standard00" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$Standard01" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$Standard02" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$Standard03" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$Standard04" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$SingleTop00" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$SingleTop01" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$SingleTask00" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$SingleTask01" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P1$SingleInstance00" android:process=":p1" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p1.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P1$S00" android:process=":p1" android:exported="false" />
+         <service android:name=".stub.P1$S01" android:process=":p1" android:exported="false" />
+         <service android:name=".stub.P1$S02" android:process=":p1" android:exported="false" />
+         <service android:name=".stub.P1$S03" android:process=":p1" android:exported="false" />
+         <service android:name=".stub.P1$S04" android:process=":p1" android:exported="false" />
+-        <provider android:name=".stub.P1$CP00" android:process=":p1" android:exported="false" android:authorities="com.nextvm.vt.p1.cp00" />
+-        <provider android:name=".stub.P1$CP01" android:process=":p1" android:exported="false" android:authorities="com.nextvm.vt.p1.cp01" />
+-        <provider android:name=".stub.P1$CP02" android:process=":p1" android:exported="false" android:authorities="com.nextvm.vt.p1.cp02" />
++        <provider android:name=".stub.P1$CP00" android:process=":p1" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p1.cp00" />
++        <provider android:name=".stub.P1$CP01" android:process=":p1" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p1.cp01" />
++        <provider android:name=".stub.P1$CP02" android:process=":p1" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p1.cp02" />
+         <receiver android:name=".stub.P1$R00" android:process=":p1" android:exported="false" />
+         <receiver android:name=".stub.P1$R01" android:process=":p1" android:exported="false" />
+ 
+         <!-- =================================================================== -->
+         <!-- PROCESS SLOT 2 (:p2)                                                -->
+         <!-- =================================================================== -->
+-        <activity android:name=".stub.P2$Standard00" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$Standard01" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$Standard02" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$Standard03" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$Standard04" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$SingleTop00" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$SingleTop01" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$SingleTask00" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$SingleTask01" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P2$SingleInstance00" android:process=":p2" android:exported="false" android:taskAffinity="com.nextvm.vt.p2.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$Standard00" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$Standard01" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$Standard02" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$Standard03" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$Standard04" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$SingleTop00" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$SingleTop01" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$SingleTask00" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$SingleTask01" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P2$SingleInstance00" android:process=":p2" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p2.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P2$S00" android:process=":p2" android:exported="false" />
+         <service android:name=".stub.P2$S01" android:process=":p2" android:exported="false" />
+         <service android:name=".stub.P2$S02" android:process=":p2" android:exported="false" />
+         <service android:name=".stub.P2$S03" android:process=":p2" android:exported="false" />
+         <service android:name=".stub.P2$S04" android:process=":p2" android:exported="false" />
+-        <provider android:name=".stub.P2$CP00" android:process=":p2" android:exported="false" android:authorities="com.nextvm.vt.p2.cp00" />
+-        <provider android:name=".stub.P2$CP01" android:process=":p2" android:exported="false" android:authorities="com.nextvm.vt.p2.cp01" />
+-        <provider android:name=".stub.P2$CP02" android:process=":p2" android:exported="false" android:authorities="com.nextvm.vt.p2.cp02" />
++        <provider android:name=".stub.P2$CP00" android:process=":p2" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p2.cp00" />
++        <provider android:name=".stub.P2$CP01" android:process=":p2" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p2.cp01" />
++        <provider android:name=".stub.P2$CP02" android:process=":p2" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p2.cp02" />
+         <receiver android:name=".stub.P2$R00" android:process=":p2" android:exported="false" />
+         <receiver android:name=".stub.P2$R01" android:process=":p2" android:exported="false" />
+ 
+@@ -164,118 +164,118 @@
+         <!-- =================================================================== -->
+ 
+         <!-- SLOT 3 -->
+-        <activity android:name=".stub.P3$Standard00" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$Standard01" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$Standard02" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$Standard03" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$Standard04" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$SingleTop00" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$SingleTop01" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$SingleTask00" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$SingleTask01" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P3$SingleInstance00" android:process=":p3" android:exported="false" android:taskAffinity="com.nextvm.vt.p3.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$Standard00" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$Standard01" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$Standard02" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$Standard03" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$Standard04" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$SingleTop00" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$SingleTop01" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$SingleTask00" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$SingleTask01" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P3$SingleInstance00" android:process=":p3" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p3.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P3$S00" android:process=":p3" android:exported="false" />
+         <service android:name=".stub.P3$S01" android:process=":p3" android:exported="false" />
+         <service android:name=".stub.P3$S02" android:process=":p3" android:exported="false" />
+         <service android:name=".stub.P3$S03" android:process=":p3" android:exported="false" />
+         <service android:name=".stub.P3$S04" android:process=":p3" android:exported="false" />
+-        <provider android:name=".stub.P3$CP00" android:process=":p3" android:exported="false" android:authorities="com.nextvm.vt.p3.cp00" />
+-        <provider android:name=".stub.P3$CP01" android:process=":p3" android:exported="false" android:authorities="com.nextvm.vt.p3.cp01" />
+-        <provider android:name=".stub.P3$CP02" android:process=":p3" android:exported="false" android:authorities="com.nextvm.vt.p3.cp02" />
++        <provider android:name=".stub.P3$CP00" android:process=":p3" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p3.cp00" />
++        <provider android:name=".stub.P3$CP01" android:process=":p3" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p3.cp01" />
++        <provider android:name=".stub.P3$CP02" android:process=":p3" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p3.cp02" />
+         <receiver android:name=".stub.P3$R00" android:process=":p3" android:exported="false" />
+         <receiver android:name=".stub.P3$R01" android:process=":p3" android:exported="false" />
+ 
+         <!-- SLOT 4 -->
+-        <activity android:name=".stub.P4$Standard00" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$Standard01" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$Standard02" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$Standard03" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$Standard04" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$SingleTop00" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$SingleTop01" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$SingleTask00" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$SingleTask01" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P4$SingleInstance00" android:process=":p4" android:exported="false" android:taskAffinity="com.nextvm.vt.p4.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$Standard00" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$Standard01" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$Standard02" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$Standard03" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.s03" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$Standard04" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.s04" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$SingleTop00" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$SingleTop01" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.st01" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$SingleTask00" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$SingleTask01" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.stk01" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P4$SingleInstance00" android:process=":p4" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p4.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P4$S00" android:process=":p4" android:exported="false" />
+         <service android:name=".stub.P4$S01" android:process=":p4" android:exported="false" />
+         <service android:name=".stub.P4$S02" android:process=":p4" android:exported="false" />
+         <service android:name=".stub.P4$S03" android:process=":p4" android:exported="false" />
+         <service android:name=".stub.P4$S04" android:process=":p4" android:exported="false" />
+-        <provider android:name=".stub.P4$CP00" android:process=":p4" android:exported="false" android:authorities="com.nextvm.vt.p4.cp00" />
+-        <provider android:name=".stub.P4$CP01" android:process=":p4" android:exported="false" android:authorities="com.nextvm.vt.p4.cp01" />
+-        <provider android:name=".stub.P4$CP02" android:process=":p4" android:exported="false" android:authorities="com.nextvm.vt.p4.cp02" />
++        <provider android:name=".stub.P4$CP00" android:process=":p4" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p4.cp00" />
++        <provider android:name=".stub.P4$CP01" android:process=":p4" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p4.cp01" />
++        <provider android:name=".stub.P4$CP02" android:process=":p4" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p4.cp02" />
+         <receiver android:name=".stub.P4$R00" android:process=":p4" android:exported="false" />
+         <receiver android:name=".stub.P4$R01" android:process=":p4" android:exported="false" />
+ 
+         <!-- SLOTS 5-9: Same pattern, abbreviated for maintainability -->
+         <!-- SLOT 5 -->
+-        <activity android:name=".stub.P5$Standard00" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P5$Standard01" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P5$Standard02" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P5$SingleTop00" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P5$SingleTask00" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P5$SingleInstance00" android:process=":p5" android:exported="false" android:taskAffinity="com.nextvm.vt.p5.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$Standard00" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$Standard01" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$Standard02" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$SingleTop00" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$SingleTask00" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P5$SingleInstance00" android:process=":p5" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p5.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P5$S00" android:process=":p5" android:exported="false" />
+         <service android:name=".stub.P5$S01" android:process=":p5" android:exported="false" />
+         <service android:name=".stub.P5$S02" android:process=":p5" android:exported="false" />
+-        <provider android:name=".stub.P5$CP00" android:process=":p5" android:exported="false" android:authorities="com.nextvm.vt.p5.cp00" />
+-        <provider android:name=".stub.P5$CP01" android:process=":p5" android:exported="false" android:authorities="com.nextvm.vt.p5.cp01" />
++        <provider android:name=".stub.P5$CP00" android:process=":p5" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p5.cp00" />
++        <provider android:name=".stub.P5$CP01" android:process=":p5" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p5.cp01" />
+         <receiver android:name=".stub.P5$R00" android:process=":p5" android:exported="false" />
+ 
+         <!-- SLOT 6 -->
+-        <activity android:name=".stub.P6$Standard00" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P6$Standard01" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P6$Standard02" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P6$SingleTop00" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P6$SingleTask00" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P6$SingleInstance00" android:process=":p6" android:exported="false" android:taskAffinity="com.nextvm.vt.p6.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$Standard00" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$Standard01" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$Standard02" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$SingleTop00" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$SingleTask00" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P6$SingleInstance00" android:process=":p6" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p6.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P6$S00" android:process=":p6" android:exported="false" />
+         <service android:name=".stub.P6$S01" android:process=":p6" android:exported="false" />
+         <service android:name=".stub.P6$S02" android:process=":p6" android:exported="false" />
+-        <provider android:name=".stub.P6$CP00" android:process=":p6" android:exported="false" android:authorities="com.nextvm.vt.p6.cp00" />
+-        <provider android:name=".stub.P6$CP01" android:process=":p6" android:exported="false" android:authorities="com.nextvm.vt.p6.cp01" />
++        <provider android:name=".stub.P6$CP00" android:process=":p6" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p6.cp00" />
++        <provider android:name=".stub.P6$CP01" android:process=":p6" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p6.cp01" />
+         <receiver android:name=".stub.P6$R00" android:process=":p6" android:exported="false" />
+ 
+         <!-- SLOT 7 -->
+-        <activity android:name=".stub.P7$Standard00" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P7$Standard01" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P7$Standard02" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P7$SingleTop00" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P7$SingleTask00" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P7$SingleInstance00" android:process=":p7" android:exported="false" android:taskAffinity="com.nextvm.vt.p7.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$Standard00" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$Standard01" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$Standard02" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$SingleTop00" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$SingleTask00" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P7$SingleInstance00" android:process=":p7" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p7.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P7$S00" android:process=":p7" android:exported="false" />
+         <service android:name=".stub.P7$S01" android:process=":p7" android:exported="false" />
+         <service android:name=".stub.P7$S02" android:process=":p7" android:exported="false" />
+-        <provider android:name=".stub.P7$CP00" android:process=":p7" android:exported="false" android:authorities="com.nextvm.vt.p7.cp00" />
+-        <provider android:name=".stub.P7$CP01" android:process=":p7" android:exported="false" android:authorities="com.nextvm.vt.p7.cp01" />
++        <provider android:name=".stub.P7$CP00" android:process=":p7" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p7.cp00" />
++        <provider android:name=".stub.P7$CP01" android:process=":p7" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p7.cp01" />
+         <receiver android:name=".stub.P7$R00" android:process=":p7" android:exported="false" />
+ 
+         <!-- SLOT 8 -->
+-        <activity android:name=".stub.P8$Standard00" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P8$Standard01" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P8$Standard02" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P8$SingleTop00" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P8$SingleTask00" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P8$SingleInstance00" android:process=":p8" android:exported="false" android:taskAffinity="com.nextvm.vt.p8.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$Standard00" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$Standard01" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$Standard02" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$SingleTop00" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$SingleTask00" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P8$SingleInstance00" android:process=":p8" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p8.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P8$S00" android:process=":p8" android:exported="false" />
+         <service android:name=".stub.P8$S01" android:process=":p8" android:exported="false" />
+         <service android:name=".stub.P8$S02" android:process=":p8" android:exported="false" />
+-        <provider android:name=".stub.P8$CP00" android:process=":p8" android:exported="false" android:authorities="com.nextvm.vt.p8.cp00" />
+-        <provider android:name=".stub.P8$CP01" android:process=":p8" android:exported="false" android:authorities="com.nextvm.vt.p8.cp01" />
++        <provider android:name=".stub.P8$CP00" android:process=":p8" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p8.cp00" />
++        <provider android:name=".stub.P8$CP01" android:process=":p8" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p8.cp01" />
+         <receiver android:name=".stub.P8$R00" android:process=":p8" android:exported="false" />
+ 
+         <!-- SLOT 9 -->
+-        <activity android:name=".stub.P9$Standard00" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P9$Standard01" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P9$Standard02" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P9$SingleTop00" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P9$SingleTask00" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+-        <activity android:name=".stub.P9$SingleInstance00" android:process=":p9" android:exported="false" android:taskAffinity="com.nextvm.vt.p9.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$Standard00" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.s00" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$Standard01" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.s01" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$Standard02" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.s02" android:launchMode="standard" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$SingleTop00" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.st00" android:launchMode="singleTop" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$SingleTask00" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.stk00" android:launchMode="singleTask" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
++        <activity android:name=".stub.P9$SingleInstance00" android:process=":p9" android:exported="false" android:taskAffinity="dev.swingrdp.phase2.runtime.vt.p9.si00" android:launchMode="singleInstance" android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+         <service android:name=".stub.P9$S00" android:process=":p9" android:exported="false" />
+         <service android:name=".stub.P9$S01" android:process=":p9" android:exported="false" />
+         <service android:name=".stub.P9$S02" android:process=":p9" android:exported="false" />
+-        <provider android:name=".stub.P9$CP00" android:process=":p9" android:exported="false" android:authorities="com.nextvm.vt.p9.cp00" />
+-        <provider android:name=".stub.P9$CP01" android:process=":p9" android:exported="false" android:authorities="com.nextvm.vt.p9.cp01" />
++        <provider android:name=".stub.P9$CP00" android:process=":p9" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p9.cp00" />
++        <provider android:name=".stub.P9$CP01" android:process=":p9" android:exported="false" android:authorities="dev.swingrdp.phase2.runtime.vt.p9.cp01" />
+         <receiver android:name=".stub.P9$R00" android:process=":p9" android:exported="false" />
+ 
+     </application>
+diff --git a/app/src/main/java/com/nextvm/app/AppModule.kt b/app/src/main/java/com/nextvm/app/AppModule.kt
+index ac04129..6490f52 100644
+--- a/app/src/main/java/com/nextvm/app/AppModule.kt
++++ b/app/src/main/java/com/nextvm/app/AppModule.kt
+@@ -4,10 +4,7 @@ import android.content.Context
+ import com.nextvm.core.binder.proxy.ContentResolverProxy
+ import com.nextvm.core.binder.proxy.SystemServiceProxyManager
+ import com.nextvm.core.framework.parsing.FrameworkApkParser
+-import com.nextvm.core.hook.AntiDetectionEngine
+ import com.nextvm.core.hook.HookEngine
+-import com.nextvm.core.hook.IdentitySpoofingEngine
+-import com.nextvm.core.hook.NativeHookBridge
+ import com.nextvm.core.sandbox.SandboxManager
+ import com.nextvm.core.sandbox.VirtualEnvironmentHook
+ import com.nextvm.core.services.VirtualServiceManager
+@@ -125,24 +122,6 @@ object AppModule {
+     @Singleton
+     fun provideHookEngine(): HookEngine = HookEngine()
+ 
+-    @Provides
+-    @Singleton
+-    fun provideNativeHookBridge(): NativeHookBridge =
+-        NativeHookBridge()
+-
+-    @Provides
+-    @Singleton
+-    fun provideIdentitySpoofingEngine(
+-        hookEngine: HookEngine
+-    ): IdentitySpoofingEngine = IdentitySpoofingEngine(hookEngine)
+-
+-    @Provides
+-    @Singleton
+-    fun provideAntiDetectionEngine(
+-        hookEngine: HookEngine,
+-        nativeHookBridge: NativeHookBridge
+-    ): AntiDetectionEngine = AntiDetectionEngine(hookEngine, nativeHookBridge)
+-
+     // ─── Network ──────────────────────────────────────────────
+ 
+     @Provides
+@@ -264,9 +243,6 @@ object AppModule {
+         configurationManager: VirtualConfigurationManager,
+         systemServiceProxyManager: SystemServiceProxyManager,
+         contentResolverProxy: ContentResolverProxy,
+-        identitySpoofingEngine: IdentitySpoofingEngine,
+-        nativeHookBridge: NativeHookBridge,
+-        antiDetectionEngine: AntiDetectionEngine,
+         multiProcessManager: VirtualMultiProcessManager,
+         windowManager: VirtualWindowManager,
+         virtualEnvironmentHook: VirtualEnvironmentHook
+@@ -274,7 +250,6 @@ object AppModule {
+         context, frameworkApkParser, serviceManager,
+         applicationManager, resourceManager, configurationManager,
+         systemServiceProxyManager, contentResolverProxy,
+-        identitySpoofingEngine, nativeHookBridge, antiDetectionEngine,
+         multiProcessManager, windowManager, virtualEnvironmentHook
+     )
+ }
+diff --git a/core/hook/build.gradle.kts b/core/hook/build.gradle.kts
+index ac6de7e..1d84b0f 100644
+--- a/core/hook/build.gradle.kts
++++ b/core/hook/build.gradle.kts
+@@ -8,24 +8,7 @@ plugins {
+ android {
+     namespace = "com.nextvm.core.hook"
+     compileSdk = 35
+-    ndkVersion = "27.1.12297006"
+-
+-    defaultConfig {
+-        minSdk = 26
+-
+-        externalNativeBuild {
+-            cmake {
+-                cppFlags("-std=c++17", "-fvisibility=hidden")
+-                arguments("-DANDROID_STL=c++_static")
+-            }
+-        }
+-    }
+-
+-    externalNativeBuild {
+-        cmake {
+-            path("src/main/cpp/CMakeLists.txt")
+-        }
+-    }
++    defaultConfig { minSdk = 26 }
+ 
+     compileOptions {
+         sourceCompatibility = JavaVersion.VERSION_17
+diff --git a/core/model/src/main/java/com/nextvm/core/model/ProcessSlot.kt b/core/model/src/main/java/com/nextvm/core/model/ProcessSlot.kt
+index 0a35acc..33c562e 100644
+--- a/core/model/src/main/java/com/nextvm/core/model/ProcessSlot.kt
++++ b/core/model/src/main/java/com/nextvm/core/model/ProcessSlot.kt
+@@ -132,7 +132,7 @@ object VirtualConstants {
+     const val VIRTUAL_SNAPSHOTS_DIR = "snapshots"
+ 
+     /** Host app package name */
+-    const val HOST_PACKAGE = "com.nextvm.app"
++    const val HOST_PACKAGE = "dev.swingrdp.phase2.runtime"
+ 
+     /** Stub class prefix */
+     const val STUB_PREFIX = "com.nextvm.app.stub"
+diff --git a/core/services/src/main/java/com/nextvm/core/services/VirtualServiceManager.kt b/core/services/src/main/java/com/nextvm/core/services/VirtualServiceManager.kt
+index d12817b..68e834b 100644
+--- a/core/services/src/main/java/com/nextvm/core/services/VirtualServiceManager.kt
++++ b/core/services/src/main/java/com/nextvm/core/services/VirtualServiceManager.kt
+@@ -126,15 +126,7 @@ class VirtualServiceManager @Inject constructor(
+             Timber.tag(TAG).e(e, "  ✗ VirtualNetworkManager: FAILED")
+         }
+ 
+-        // 9. Hybrid GMS Manager — last, initializes 7 sub-components
+-        try {
+-            gmsManager.initialize(context)
+-            Timber.tag(TAG).d("  ✓ Hybrid GMS Manager: READY (7 sub-components)")
+-        } catch (e: Exception) {
+-            Timber.tag(TAG).e(e, "  ✗ Hybrid GMS Manager: FAILED")
+-        }
+-
+-        Timber.tag(TAG).i("Virtual Service Manager initialized (9 services)")
++        Timber.tag(TAG).i("Virtual Service Manager initialized (8 services)")
+     }
+ 
+     fun isInitialized(): Boolean = initialized
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/ActivityThreadHook.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/ActivityThreadHook.kt
+index 618a332..beb7816 100644
+--- a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/ActivityThreadHook.kt
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/ActivityThreadHook.kt
+@@ -1351,6 +1351,7 @@ class NextVmInstrumentation(
+         }
+         try {
+             super.callActivityOnCreate(activity, icicle)
++            if (!RemoteGuestContent.takeIfRequested(activity)) SwingRdpInputPane.attachIfRequested(activity)
+         } catch (e: RuntimeException) {
+             // Unwrap UndeclaredThrowableException from Binder proxy invoke
+             val cause = e.cause?.cause ?: e.cause ?: e
+@@ -1378,6 +1379,7 @@ class NextVmInstrumentation(
+         }
+         try {
+             super.callActivityOnCreate(activity, icicle, persistentState)
++            if (!RemoteGuestContent.takeIfRequested(activity)) SwingRdpInputPane.attachIfRequested(activity)
+         } catch (e: RuntimeException) {
+             val cause = e.cause?.cause ?: e.cause ?: e
+             if (cause is SecurityException) {
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt
+new file mode 100644
+index 0000000..9e794b0
+--- /dev/null
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt
+@@ -0,0 +1,175 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.nextvm.core.virtualization.engine
++
++import android.app.Activity
++import android.app.Service
++import android.content.Context
++import android.content.Intent
++import android.graphics.Canvas
++import android.hardware.display.DisplayManager
++import android.os.Bundle
++import android.os.Handler
++import android.os.IBinder
++import android.os.Looper
++import android.os.Message
++import android.os.Messenger
++import android.os.Process
++import android.os.RemoteException
++import android.system.ErrnoException
++import android.system.Os
++import android.system.OsConstants
++import android.util.Log
++import android.view.MotionEvent
++import android.view.SurfaceControlViewHost
++import android.view.View
++import android.view.ViewGroup
++import android.widget.FrameLayout
++
++/** Phase 2 only. The guest Activity and this bound service run in the same runtime slot. */
++class RemoteGuestSurfaceService : Service() {
++    private val messenger = Messenger(Handler(Looper.getMainLooper(), ::handle))
++    private var client: Messenger? = null
++    private var viewHost: SurfaceControlViewHost? = null
++    private var container: FrameLayout? = null
++    private val clientDeath = IBinder.DeathRecipient { Handler(mainLooper).post { release() } }
++
++    override fun onBind(intent: Intent): IBinder = messenger.binder
++
++    private fun handle(message: Message): Boolean {
++        val expectedUid = try { packageManager.getPackageUid(HOST, 0) }
++        catch (_: android.content.pm.PackageManager.NameNotFoundException) { return false }
++        if (message.sendingUid != expectedUid || message.replyTo == null) return false
++        if (message.what == CLOSE && client?.binder == message.replyTo.binder) {
++            release()
++            return true
++        }
++        if (message.what != OPEN) return false
++        val data = message.data
++        val width = data.getInt("width")
++        val height = data.getInt("height")
++        val token = data.getBinder("hostToken")
++        val display = getSystemService(DisplayManager::class.java)?.getDisplay(data.getInt("displayId"))
++        val article = RemoteGuestContent.current()
++        if (width !in 27..4096 || height !in 31..4096 || width * 31 != height * 27 ||
++            token == null || display == null || article == null) {
++            reply(message, FAILED, Bundle().apply { putString("reason", "guest or surface unavailable") })
++            return true
++        }
++        release()
++        try {
++            message.replyTo.binder.linkToDeath(clientDeath, 0)
++            client = message.replyTo
++            val root = ObservedContent(article.activity)
++            container = root
++            root.addView(article.view, FrameLayout.LayoutParams(-1, -1))
++            @Suppress("DEPRECATION")
++            val owner = SurfaceControlViewHost(this, display, token)
++            viewHost = owner
++            owner.setView(root, width, height)
++            val result = Bundle().apply {
++                putParcelable("surface", owner.surfacePackage)
++                putInt("runtimeUid", Process.myUid())
++                putString("sentinel", sentinelCheck())
++            }
++            reply(message, READY, result)
++        } catch (error: RuntimeException) {
++            Log.e(TAG, "Could not create the remote view", error)
++            release()
++            reply(message, FAILED, Bundle().apply { putString("reason", error.javaClass.simpleName) })
++        } catch (_: RemoteException) {
++            release()
++        }
++        return true
++    }
++
++    private fun sentinelCheck(): String = try {
++        val fd = Os.open("/data/user/0/$HOST/files/phase2-sentinel", OsConstants.O_RDONLY, 0)
++        Os.close(fd)
++        "unexpectedly-readable"
++    } catch (error: ErrnoException) {
++        if (error.errno == OsConstants.EACCES) "EACCES" else "errno-${error.errno}"
++    }
++
++    private fun reply(request: Message, what: Int, data: Bundle) {
++        try {
++            request.replyTo.send(Message.obtain(null, what).apply {
++                arg1 = request.arg1
++                setData(data)
++            })
++        } catch (_: RemoteException) {
++            release()
++        }
++    }
++
++    private fun release() {
++        client?.binder?.let {
++            try { it.unlinkToDeath(clientDeath, 0) }
++            catch (_: java.util.NoSuchElementException) { }
++        }
++        client = null
++        viewHost?.release()
++        viewHost = null
++        container?.removeAllViews()
++        container = null
++    }
++
++    override fun onUnbind(intent: Intent): Boolean {
++        release()
++        return false
++    }
++
++    override fun onDestroy() {
++        release()
++        super.onDestroy()
++    }
++
++    private class ObservedContent(context: Context) : FrameLayout(context) {
++        private var firstDraw = true
++        private var moveCount = 0
++        override fun dispatchDraw(canvas: Canvas) {
++            super.dispatchDraw(canvas)
++            if (firstDraw && width > 0 && height > 0) {
++                firstDraw = false
++                Log.i(TAG, "guest draw uid=${Process.myUid()} pane=${width}x$height")
++            }
++        }
++
++        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++            val handled = super.dispatchTouchEvent(event)
++            when (event.actionMasked) {
++                MotionEvent.ACTION_DOWN -> moveCount = 0
++                MotionEvent.ACTION_MOVE -> moveCount++
++                MotionEvent.ACTION_UP -> Log.i(TAG, "android touch handled=$handled moves=$moveCount")
++            }
++            return handled
++        }
++    }
++
++    private companion object {
++        const val TAG = "SWingRdpPhase2Runtime"
++        const val HOST = "dev.swingrdp.phase2.host"
++        const val OPEN = 1
++        const val CLOSE = 2
++        const val READY = 3
++        const val FAILED = 4
++    }
++}
++
++internal object RemoteGuestContent {
++    const val EXTRA = "dev.swingrdp.phase2.REMOTE_GUEST"
++    data class Article(val activity: Activity, val view: View)
++    private var currentArticle: Article? = null
++
++    fun current(): Article? = currentArticle?.takeUnless { it.activity.isDestroyed }
++
++    fun takeIfRequested(activity: Activity): Boolean {
++        if (activity.javaClass.name != "com.kakuritu.wingrdpad.vn.MainActivity" ||
++            !activity.intent.getBooleanExtra(EXTRA, false)) return false
++        val parent = activity.findViewById<ViewGroup>(android.R.id.content) ?: return false
++        val view = parent.getChildAt(0) ?: return false
++        parent.removeView(view)
++        currentArticle = Article(activity, view)
++        Log.i("SWingRdpPhase2Runtime", "guest content ready; runtimeUid=${Process.myUid()}")
++        return true
++    }
++}
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/SwingRdpInputPane.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/SwingRdpInputPane.kt
+new file mode 100644
+index 0000000..fb8f2fd
+--- /dev/null
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/SwingRdpInputPane.kt
+@@ -0,0 +1,182 @@
++package com.nextvm.core.virtualization.engine
++
++import android.app.Activity
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.os.SystemClock
++import android.util.Log
++import android.view.Gravity
++import android.view.InputDevice
++import android.view.MotionEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.FrameLayout
++import android.widget.TextView
++import android.widget.ScrollView
++import java.io.File
++
++/** Stage-two experiment. Wrap the existing VN content in its current guest window. */
++internal class SwingRdpInputPane(context: Context, guestContent: View) : ViewGroup(context) {
++    private val display = TextView(context).apply {
++        text = "SWingRDP Display"
++        gravity = Gravity.CENTER
++        setTextColor(Color.WHITE)
++        setBackgroundColor(Color.rgb(24, 37, 58))
++    }
++    private val input = FrameLayout(context).apply {
++        addView(guestContent, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++    }
++    private var captureRequested = false
++
++    init {
++        setBackgroundColor(Color.rgb(16, 22, 32))
++        addView(display, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++        addView(input, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++    }
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        val width = MeasureSpec.getSize(widthMeasureSpec)
++        val height = MeasureSpec.getSize(heightMeasureSpec)
++        val topMin = (64 * resources.displayMetrics.density).toInt().coerceAtMost(height / 2)
++        val scale = minOf(width / 27, (height - topMin) / 31)
++        measureExact(input, 27 * scale, 31 * scale)
++        measureExact(display, width, height - input.measuredHeight)
++        setMeasuredDimension(width, height)
++    }
++
++    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
++        val inputLeft = (width - input.measuredWidth) / 2
++        val inputTop = height - input.measuredHeight
++        display.layout(0, 0, width, inputTop)
++        input.layout(inputLeft, inputTop, inputLeft + input.measuredWidth, height)
++        Log.i(TAG, "window=${width}x$height display=${display.width}x${display.height} " +
++            "input=${input.width}x${input.height} at ${input.left},${input.top}")
++        if (!captureRequested && input.width > 0 && input.height > 0) {
++            captureRequested = true
++            post { capture() }
++        }
++    }
++
++    private fun capture(name: String = "swingrdp-pane.png") {
++        if (width == 0 || height == 0) return
++        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
++        try {
++            draw(Canvas(bitmap))
++            val file = File(context.filesDir, name)
++            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
++            Log.i(TAG, "Hierarchy capture: ${file.absolutePath}")
++        } catch (error: Exception) {
++            Log.w(TAG, "Hierarchy capture failed", error)
++        } finally {
++            bitmap.recycle()
++        }
++    }
++
++    fun exercise(activity: Activity) {
++        val settings = input.descendants().firstOrNull {
++            it.javaClass.name == "com.kakuritu.wingrdpad.vn.SettingsScreen"
++        } as? ViewGroup ?: run {
++            Log.w(TAG, "Settings view unavailable")
++            return
++        }
++        gesture(0.175f, 0.065f, 0.065f, 0) { tapped ->
++            postDelayed({
++                Log.i(TAG, "Settings tap handled=$tapped visible=${settings.visibility == View.VISIBLE}")
++                if (settings.visibility != View.VISIBLE) return@postDelayed
++                capture("swingrdp-settings.png")
++                val scroll = settings.descendants().filterIsInstance<ScrollView>().firstOrNull()
++                    ?: return@postDelayed
++                val before = scroll.scrollY
++                gesture(0.52f, 0.78f, 0.30f, 8) { dragged ->
++                    postDelayed({
++                        Log.i(TAG, "Settings drag handled=$dragged scrollY=$before->${scroll.scrollY}")
++                        capture("swingrdp-settings-scrolled.png")
++                        activity.onBackPressed()
++                        postDelayed({
++                            Log.i(TAG, "Settings visible after back=${settings.visibility == View.VISIBLE}")
++                            gesture(0.67f, 0.53f, 0.53f, 0) { advance ->
++                                Log.i(TAG, "VN advance tap handled=$advance")
++                                gesture(0.18f, 0.81f, 0.60f, 8) { backlog ->
++                                    Log.i(TAG, "VN backlog drag handled=$backlog")
++                                    gesture(0.88f, 0.065f, 0.065f, 0) { mouseMode ->
++                                        postDelayed({
++                                            gesture(0.52f, 0.68f, 0.38f, 8) { pointer ->
++                                                Log.i(TAG, "VN mouse mode tap=$mouseMode pointer drag=$pointer")
++                                            }
++                                        }, 250)
++                                    }
++                                }
++                            }
++                        }, 300)
++                    }, 350)
++                }
++            }, 350)
++        }
++    }
++
++    private fun gesture(x: Float, startY: Float, endY: Float, moves: Int, onFinished: (Boolean) -> Unit) {
++        val downTime = SystemClock.uptimeMillis()
++        var handled = sendTouch(downTime, MotionEvent.ACTION_DOWN, x, startY)
++        for (step in 1..moves) {
++            postDelayed({
++                val y = startY + (endY - startY) * step / moves
++                handled = sendTouch(downTime, MotionEvent.ACTION_MOVE, x, y) && handled
++            }, 38L * step)
++        }
++        postDelayed({
++            onFinished(sendTouch(downTime, MotionEvent.ACTION_UP, x, endY) && handled)
++        }, 38L * (moves + 1))
++    }
++
++    private fun sendTouch(downTime: Long, action: Int, x: Float, y: Float): Boolean {
++        val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
++            input.left + input.width * x, input.top + input.height * y, 0)
++        event.source = InputDevice.SOURCE_TOUCHSCREEN
++        return try {
++            dispatchTouchEvent(event)
++        } finally {
++            event.recycle()
++        }
++    }
++
++    private fun ViewGroup.descendants(): Sequence<View> = sequence {
++        for (index in 0 until childCount) {
++            val child = getChildAt(index)
++            yield(child)
++            if (child is ViewGroup) yieldAll(child.descendants())
++        }
++    }
++
++    private fun measureExact(view: View, width: Int, height: Int) {
++        view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
++            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
++    }
++
++    companion object {
++        private const val TAG = "SWingRdpPane"
++        const val EXTRA = "com.nextvm.app.SWINGRDP_PANE"
++        const val EXERCISE = "com.nextvm.app.SWINGRDP_EXERCISE"
++
++        fun attachIfRequested(activity: Activity) {
++            if (activity.javaClass.name != "com.kakuritu.wingrdpad.vn.MainActivity" ||
++                !activity.intent.getBooleanExtra(EXTRA, false)) return
++            val parent = activity.findViewById<ViewGroup>(android.R.id.content)
++            if (parent == null || parent.childCount != 1) {
++                Log.w(TAG, "VN content root not available")
++                return
++            }
++            val original = parent.getChildAt(0)
++            if (original is SwingRdpInputPane) return
++            parent.removeView(original)
++            val pane = SwingRdpInputPane(activity, original)
++            parent.addView(pane,
++                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++            Log.i(TAG, "Attached original VN view to the host window")
++            if (activity.intent.getBooleanExtra(EXERCISE, false)) {
++                pane.postDelayed({ pane.exercise(activity) }, 1200)
++            }
++        }
++    }
++}
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
+index 5a378a5..d6efddf 100644
+--- a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
+@@ -9,9 +9,6 @@ import com.nextvm.core.binder.proxy.SystemServiceProxyManager
+ import com.nextvm.core.common.AndroidCompat
+ import com.nextvm.core.framework.parsing.FrameworkApkParser
+ import com.nextvm.core.framework.parsing.FullPackageInfo
+-import com.nextvm.core.hook.AntiDetectionEngine
+-import com.nextvm.core.hook.IdentitySpoofingEngine
+-import com.nextvm.core.hook.NativeHookBridge
+ import com.nextvm.core.model.*
+ import com.nextvm.core.sandbox.NativeLibManager
+ import com.nextvm.core.sandbox.SandboxManager
+@@ -44,9 +41,6 @@ import javax.inject.Singleton
+  * - VirtualConfigurationManager: Configuration change detection and dispatch
+  * - SystemServiceProxyManager: 35 Android system service proxies
+  * - ContentResolverProxy: ContentResolver interception
+- * - IdentitySpoofingEngine: Build.*, ANDROID_ID, IMEI spoofing
+- * - NativeHookBridge: PLT hooks for libc I/O redirect, /proc spoofing
+- * - AntiDetectionEngine: Root/emulator/virtual environment detection bypass
+  * - VirtualMultiProcessManager: Multi-process guest app support
+  * - VirtualWindowManager: Window type management and UI interaction
+  * - ActivityThread.mH hook: Runtime stub-to-real class swapping
+@@ -58,8 +52,6 @@ import javax.inject.Singleton
+  * 4. initializeFrameworkServices()  → Start all virtual services
+  * 5. installSystemServiceProxies()  → Hook 35 system services
+  * 6. installNativeHooks()           → PLT hooks for file I/O & /proc
+- * 7. installIdentitySpoofing()      → Device identity spoofing
+- * 8. installAntiDetection()         → Root/emulator detection bypass
+  * 9. installActivityThreadHook()    → Hook mH for class swapping
+  * 10. loadInstalledApps()           → Restore from disk
+  */
+@@ -76,9 +68,6 @@ class VirtualEngine @Inject constructor(
+     private val systemServiceProxyManager: SystemServiceProxyManager,
+     private val contentResolverProxy: ContentResolverProxy,
+     // Hook / Identity / Security
+-    private val identitySpoofingEngine: IdentitySpoofingEngine,
+-    private val nativeHookBridge: NativeHookBridge,
+-    private val antiDetectionEngine: AntiDetectionEngine,
+     // Multi-process & Window
+     private val multiProcessManager: VirtualMultiProcessManager,
+     private val windowManager: VirtualWindowManager,
+@@ -238,41 +227,10 @@ class VirtualEngine @Inject constructor(
+             binderProxyManager.installAllProxies()
+             Timber.tag(TAG).d("Binder proxies installed (IActivityManager + IPackageManager)")
+ 
+-            // Step 5.6: Connect GMS service router to ActivityManagerProxy + PackageManagerProxy
+-            // This enables guest app bindService() calls to GMS packages to be
+-            // routed through the Hybrid GMS bridge for identity spoofing.
+-            binderProxyManager.setGmsRouter(serviceManager.gmsManager)
+-            Timber.tag(TAG).d("GMS service router connected to Binder proxy")
+-
+-            // Step 5.7: Connect GMS router to SystemServiceProxyManager for account isolation
+-            // Each virtual instance will only see its own Google account (not all host accounts)
+-            systemServiceProxyManager.setGmsRouter(serviceManager.gmsManager)
+-            Timber.tag(TAG).d("GMS service router connected to SystemServiceProxy (account isolation)")
+-
+             // Step 6: Install ContentResolver proxy
+             contentResolverProxy.install(context)
+             Timber.tag(TAG).d("ContentResolver proxy installed")
+ 
+-            // Step 7: Install native PLT hooks (file I/O redirect, /proc spoofing)
+-            // NOTE: Native GOT patching can SIGSEGV on some devices if libraries have
+-            // Full RELRO or unusual ELF layouts. We catch any exception from the Kotlin
+-            // side, but a native crash will still terminate the process. The native code
+-            // includes address validation to prevent this.
+-            try {
+-                nativeHookBridge.initNativeHooks(context)
+-                Timber.tag(TAG).d("Native hook bridge initialized")
+-            } catch (e: Exception) {
+-                Timber.tag(TAG).w(e, "Native hook bridge failed — Java-level hooks only")
+-            }
+-
+-            // Step 8: Initialize identity spoofing engine
+-            identitySpoofingEngine.initialize()
+-            Timber.tag(TAG).d("Identity spoofing engine initialized")
+-
+-            // Step 9: Initialize anti-detection engine
+-            antiDetectionEngine.initialize()
+-            Timber.tag(TAG).d("Anti-detection engine initialized")
+-
+             // Step 10: Initialize application lifecycle manager
+             applicationManager.initialize(context)
+             Timber.tag(TAG).d("Application lifecycle manager initialized")
+@@ -499,7 +457,7 @@ class VirtualEngine @Inject constructor(
+     /**
+      * Launch a virtual app by its instance ID.
+      */
+-    fun launchApp(instanceId: String): VmResult<Unit> {
++    fun launchApp(instanceId: String, swingRdpPane: Boolean = false, exercisePane: Boolean = false, remoteGuest: Boolean = false): VmResult<Unit> {
+         ensureInitialized()
+ 
+         val app = findApp(instanceId)
+@@ -538,6 +496,9 @@ class VirtualEngine @Inject constructor(
+                 putExtra(VirtualIntentExtras.INSTANCE_ID, app.instanceId)
+                 putExtra(VirtualIntentExtras.APK_PATH, app.apkPath)
+                 putExtra(VirtualIntentExtras.PROCESS_SLOT, app.processSlot)
++                if (swingRdpPane) putExtra(SwingRdpInputPane.EXTRA, true)
++                if (exercisePane) putExtra(SwingRdpInputPane.EXERCISE, true)
++                if (remoteGuest) putExtra(RemoteGuestContent.EXTRA, true)
+                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+             }
+ 
+@@ -576,9 +537,7 @@ class VirtualEngine @Inject constructor(
+             // 8.3: Activate external storage hooks for this instance.
+             // This redirects Environment.getExternalStorageDirectory() and
+             // file I/O paths (/sdcard/, /storage/emulated/0/) to the sandbox.
+-            val sdcardDir = sandboxManager.getExternalStorageDir(instanceId)
+             virtualEnvironmentHook.activateForInstance(instanceId, app.packageName)
+-            nativeHookBridge.setupExternalStorageRedirections(instanceId, sdcardDir.absolutePath)
+ 
+             // 8.5: Install any deferred service proxies (e.g., NotificationManager)
+             systemServiceProxyManager.installDeferredProxies()
+@@ -589,22 +548,6 @@ class VirtualEngine @Inject constructor(
+             // 10. Update app state
+             updateAppState(instanceId) { it.copy(isRunning = true, lastLaunchedAt = System.currentTimeMillis()) }
+ 
+-            // 10.5: Drain any FCM messages that arrived while the app was offline.
+-            // These are queued by NextVmFcmService when the target instance wasn't running.
+-            try {
+-                val fcmProxy = serviceManager.gmsManager.fcmProxy
+-                val pending = fcmProxy.drainPendingMessages(instanceId)
+-                if (pending.isNotEmpty()) {
+-                    Timber.tag(TAG).d("Draining ${pending.size} queued FCM messages for $instanceId")
+-                    pending.forEach { message ->
+-                        val deliveryIntent = fcmProxy.buildDeliveryIntent(instanceId, message)
+-                        deliverFcmToInstance(instanceId, deliveryIntent)
+-                    }
+-                }
+-            } catch (e: Exception) {
+-                Timber.tag(TAG).w("FCM drain failed for $instanceId: ${e.message}")
+-            }
+-
+             // 11. Launch via real system (it sees a valid stub component)
+             context.startActivity(intent)
+ 
+@@ -631,8 +574,6 @@ class VirtualEngine @Inject constructor(
+             GuestClassLoaderRegistry.unregister(pkg, instanceId)
+ 
+             // Deactivate storage hooks for this instance
+-            nativeHookBridge.removeExternalStorageRedirections()
+-            nativeHookBridge.removeAppRedirections(pkg)
+             virtualEnvironmentHook.deactivate()
+ 
+             // Clean up GMS state (FCM tokens, auth state, Binder connections, billing)
+@@ -705,48 +646,6 @@ class VirtualEngine @Inject constructor(
+      */
+     fun getClassLoader(instanceId: String): ClassLoader? = classLoaders[instanceId]
+ 
+-    /**
+-     * Set up a binder interceptor on a VirtualContext that wraps GMS binders
+-     * in GmsBinderProxy. This ensures bindService() calls from DynamiteModule-loaded
+-     * GMS code (Firebase measurement, analytics, etc.) get proxied binders with
+-     * proper package identity rewriting.
+-     */
+-    private fun setupBinderInterceptor(
+-        virtualContext: com.nextvm.core.sandbox.VirtualContext,
+-        instanceId: String,
+-        guestPackageName: String
+-    ) {
+-        val gmsManager = serviceManager.gmsManager
+-        val bridge = gmsManager.binderBridge
+-        val spoofer = gmsManager.identitySpoofer
+-        virtualContext.setBinderInterceptor { componentName, binder, intent ->
+-            // Check if this binder is from a GMS service
+-            val targetPkg = componentName?.packageName
+-                ?: intent?.component?.packageName
+-                ?: intent?.`package`
+-            val isGms = targetPkg != null && (
+-                    targetPkg == com.nextvm.core.services.gms.GmsBinderBridge.GMS_PACKAGE ||
+-                    targetPkg == com.nextvm.core.services.gms.GmsBinderBridge.GSF_PACKAGE ||
+-                    targetPkg == com.nextvm.core.services.gms.GmsBinderBridge.PLAY_STORE_PACKAGE ||
+-                    targetPkg.startsWith("com.google.android.gms") ||
+-                    targetPkg.startsWith("com.google.firebase")
+-            )
+-            if (isGms && bridge.isInitialized()) {
+-                // Already a GmsBinderProxy? Don't double-wrap
+-                if (binder is com.nextvm.core.services.gms.GmsBinderBridge.GmsBinderProxy) {
+-                    binder
+-                } else {
+-                    spoofer.registerMapping(guestPackageName, instanceId)
+-                    com.nextvm.core.services.gms.GmsBinderBridge.GmsBinderProxy(
+-                        binder, guestPackageName, instanceId, bridge
+-                    )
+-                }
+-            } else {
+-                binder
+-            }
+-        }
+-    }
+-
+     /**
+      * Expose the GMS manager for FCM routing from the app module.
+      * Used by NextVmFcmService to route incoming push notifications.
+@@ -1214,7 +1113,6 @@ class VirtualEngine @Inject constructor(
+             virtualContext.setGuestClassLoader(classLoader)
+ 
+             // Set binder interceptor for GMS binder proxying on bindService()
+-            setupBinderInterceptor(virtualContext, instanceId, packageName)
+ 
+             // CRITICAL: Create and inject guest Resources BEFORE Application boot.
+             // Without this, guest code calling context.getString(R.string.foo) or
+@@ -1363,7 +1261,6 @@ class VirtualEngine @Inject constructor(
+             )
+ 
+             // Set binder interceptor for GMS binder proxying on bindService()
+-            setupBinderInterceptor(virtualContext, instanceId, packageName)
+ 
+             // Set guest ClassLoader on the virtual context
+             val guestCl = getClassLoader(instanceId)
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 0b17d7c..a0d5fbe 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -5,10 +5,6 @@ pluginManagement {
+         gradlePluginPortal()
+     }
+ }
+-plugins {
+-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+-}
+-
+ dependencyResolutionManagement {
+     @Suppress("UnstableApiUsage")
+     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
