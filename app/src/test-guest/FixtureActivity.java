@@ -2,10 +2,19 @@
 package dev.swingrdp.compatfixture;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.app.DialogFragment;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.Spinner;
 import android.widget.TextView;
 import java.io.*;
 import java.net.*;
@@ -23,6 +32,14 @@ public final class FixtureActivity extends Activity {
         panel.addView(metrics);
         panel.addView(link);
         panel.addView(tap);
+        var dialog = new Button(this);
+        dialog.setText("Open dialog and IME");
+        dialog.setOnClickListener(v -> new WindowProbe().show(getFragmentManager(), "window-probe"));
+        panel.addView(dialog);
+        var popup = new Button(this);
+        popup.setText("Open popup and dropdown");
+        popup.setOnClickListener(v -> showPopup(popup));
+        panel.addView(popup);
         setContentView(panel);
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             var dm = getResources().getDisplayMetrics();
@@ -46,5 +63,49 @@ public final class FixtureActivity extends Activity {
                 runOnUiThread(() -> link.setText("Enable TCP input to send"));
             }
         }).start());
+    }
+
+    private void showPopup(Button anchor) {
+        var content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        var choices = new Spinner(this, Spinner.MODE_DROPDOWN);
+        choices.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"Alpha", "Beta"}));
+        content.addView(choices);
+        var field = new EditText(this);
+        field.setHint("Popup text");
+        content.addView(field);
+        var popup = new PopupWindow(content, anchor.getWidth(), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE));
+        popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
+        popup.setOnDismissListener(() -> Log.i("InputFixture", "popup dismissed"));
+        popup.showAsDropDown(anchor);
+        Log.i("InputFixture", "popup requested");
+    }
+
+    public static final class WindowProbe extends DialogFragment {
+        @Override public Dialog onCreateDialog(Bundle state) {
+            var activity = getActivity();
+            var name = new EditText(activity);
+            name.setHint("Dialog text");
+            var content = new LinearLayout(activity);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.addView(name);
+            var nested = new Button(activity);
+            nested.setText("Open nested alert");
+            content.addView(nested);
+            nested.setOnClickListener(v -> new AlertDialog.Builder(activity).setTitle("Nested guest alert")
+                .setPositiveButton("Close nested", (d, which) -> Log.i("InputFixture", "nested accepted")).show());
+            Log.i("InputFixture", "dialog requested");
+            return new AlertDialog.Builder(activity).setTitle("Guest dialog")
+                .setView(content).setPositiveButton("Save", (d, which) -> {
+                    activity.getPreferences(MODE_PRIVATE).edit().putInt("saved_length", name.length()).apply();
+                    Log.i("InputFixture", "dialog saved");
+                }).setNegativeButton("Cancel", null).create();
+        }
+
+        @Override public void onDismiss(DialogInterface dialog) {
+            super.onDismiss(dialog);
+            Log.i("InputFixture", "dialog dismissed");
+        }
     }
 }

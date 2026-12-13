@@ -64,3 +64,9 @@ Phase 2の実測と採用判定は[別UIDの収容とループバック入力](d
 
 - Activity／Surface再生成と意図的なInput切替を別に扱い、通常の構成変更でTCP入力とRDP接続を張り直さない。版差し替えは原本SHA-256で承認し、旧APK・旧データを保持したまま初回描画を確認する。
 - Fold配置は利用可能なウィンドウとヒンジの境界から決める。自由分割の配置と、RDPの要求解像度を別に管理する。検証記録は[統合検証](docs/v0.3.0-integration.md)を参照。
+
+## v0.3.1以降の設計・検証
+
+- 製品Runtimeの直接管理ソースは `input-runtime/`。既存のパッチや `runtime-preview/` は公開済み基準の再現に使う。HostとRuntimeをルートGradleからビルドし、既存のアプリIDと署名系譜を維持する。[統合ビルド](docs/runtime-source-build.md)
+- 実RDP試験は独立試験用ホストを利用する。開発PCは接続先に使わない。端末側のPID・接続番号とサーバー側のTCP接続を合わせて確認し、Windowsセッションの維持と区別する。[RDPライフサイクル](docs/rdp-background-lifecycle.md)
+- ゲストWindowの視認、タッチ、IME、戻る操作を別々に検証する。Runtimeタスクの前面化は診断結果として記録する。[別Window](docs/runtime-guest-windows.md)

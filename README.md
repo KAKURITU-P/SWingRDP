@@ -2,6 +2,13 @@
 
 SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、既存TCP Input Protocolでキー・マウス操作を受け取ります。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
 
+## v0.3.1 開発中
+
+- 接続画面でプリセット、リモート解像度とInputを選びます。原本の追加・承認は **詳細設定 → Input APK管理**、Runtimeの導入・更新は **詳細設定 → Runtime管理** から行います。
+- 接続中の **⋮ → Inputを切り替え** はInput領域に表示されます。開閉や使用中のInputの再選択では切替処理を実行しません。全画面表示と分割表示も接続中のメニューから切り替えます。
+- 背面移行時のRDP接続保持と入力抑止を実装しています。認証済み実RDPでの継続を確認する手順と残件を記録しています。 [RDPライフサイクル](docs/rdp-background-lifecycle.md) [ゲストの別Window](docs/runtime-guest-windows.md)
+- Hostと別UIDのInput Runtimeを同じGradleルートからビルドします。配布時の名前は `SWingRDP.apk`、`SWingRDP.InputRuntime.apk`、`SHA256SUMS` です。 [統合ビルドと署名](docs/runtime-source-build.md)
+
 ## v0.3.0 Pre-release
 
 - **接続先**で登録・接続します。**Input**から内蔵Inputまたは登録済みの外部Inputを選び、**Input管理**からAPKの追加・版の差し替えを行います。**Runtime管理**で別UIDのRuntimeを導入・更新します。
