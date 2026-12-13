@@ -440,7 +440,15 @@ public final class LocalSmoke extends Instrumentation {
         var dismiss = method(selector.getClass(), "dismiss");
         var area = method(workspace.getClass(), "inputSelectorRegion");
         var initialSize = new android.util.Size(screen.getWidth(), screen.getHeight());
-        var initialSurface = screen.getHolder().getSurface().getGenerationId();
+        var surfaceChanges = new java.util.concurrent.atomic.AtomicInteger();
+        var callback = new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder holder) { surfaceChanges.incrementAndGet(); }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder holder) { surfaceChanges.incrementAndGet(); }
+            @Override public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) {
+                surfaceChanges.incrementAndGet();
+            }
+        };
+        runOnMainSync(() -> screen.getHolder().addCallback(callback));
         method(listener.getClass(), "start").invoke(listener);
         try (var peer = new Socket("127.0.0.1", 3390)) {
             peer.setSoTimeout(1500);
@@ -455,7 +463,7 @@ public final class LocalSmoke extends Instrumentation {
             invokeMain(dismiss, selector);
             if (popup.isShowing()) throw new AssertionError("Input selector did not dismiss");
             if (!screen.getHolder().getSurface().isValid() ||
-                screen.getHolder().getSurface().getGenerationId() != initialSurface ||
+                surfaceChanges.get() != 0 ||
                 !initialSize.equals(new android.util.Size(screen.getWidth(), screen.getHeight())))
                 throw new AssertionError("Input selector disturbed the RDP display");
             for (var socket : java.util.List.of(peer, rdpPeer)) {
@@ -465,6 +473,7 @@ public final class LocalSmoke extends Instrumentation {
             }
             sendStatus(0, stream("PASS: Input selector open/cancel preserved Display Surface, TCP peer and pending RDP transport"));
         } finally {
+            runOnMainSync(() -> screen.getHolder().removeCallback(callback));
             method(listener.getClass(), "close").invoke(listener);
         }
     }
