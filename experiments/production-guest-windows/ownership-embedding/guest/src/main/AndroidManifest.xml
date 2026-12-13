@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.swingrdp.taskwindow.guest.LAUNCH_FIXTURE" android:protectionLevel="signature" />
+    <queries><package android:name="dev.swingrdp.taskwindow.host" /></queries>
+    <application android:label="SWingRDP guest window fixture" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.swingrdp.compatfixture.SecondaryWindowOwnershipFixture" android:exported="true"
+            android:permission="dev.swingrdp.taskwindow.guest.LAUNCH_FIXTURE" android:resizeableActivity="true" />
+        <service android:name="dev.swingrdp.compatfixture.OwnershipProbeService" android:exported="true"
+            android:permission="dev.swingrdp.taskwindow.guest.LAUNCH_FIXTURE" />
+    </application>
+</manifest>

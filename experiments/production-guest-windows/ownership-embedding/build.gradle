@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+
+subprojects {
+    apply plugin: 'com.android.application'
+    android {
+        namespace = "dev.swingrdp.taskwindow." + project.name
+        compileSdk = 35
+        buildToolsVersion = '34.0.0'
+        compileOptions {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
+        defaultConfig {
+            minSdk = 33
+            targetSdk = 34
+        }
+        signingConfigs {
+            debug {
+                storeFile = file(providers.gradleProperty('fixtureDebugKeystore').get())
+                storePassword = 'android'
+                keyAlias = 'androiddebugkey'
+                keyPassword = 'android'
+            }
+        }
+    }
+}
