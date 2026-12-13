@@ -25,6 +25,13 @@ public final class InputDispatcher {
     private final LinkedHashSet<Integer> buttons = new LinkedHashSet<>();
     private Sink sink;
     private Source owner;
+    private boolean interactive = true;
+
+    public synchronized void setInteractive(boolean interactive) {
+        if (this.interactive == interactive) return;
+        if (!interactive) releaseHeld();
+        this.interactive = interactive;
+    }
 
     public synchronized void setSink(Sink next) {
         releaseHeld();
@@ -66,7 +73,7 @@ public final class InputDispatcher {
 
     public final class Source implements AutoCloseable {
         private Source() {}
-        private boolean active() { return this == owner && sink != null; }
+        private boolean active() { return this == owner && sink != null && interactive; }
 
         public void key(int scanCode, boolean down, boolean extended, int mask) {
             if (scanCode < 1 || scanCode > 255) return;

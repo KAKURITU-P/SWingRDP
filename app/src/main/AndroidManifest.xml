@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.swingrdp.app">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <permission android:name="dev.swingrdp.permission.EMBED_INPUT" android:protectionLevel="signature" />
@@ -17,6 +21,8 @@
         <provider android:name="dev.swingrdp.integration.RuntimeApkProvider"
             android:authorities="dev.swingrdp.app.runtime-apk" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name="dev.swingrdp.integration.InputCatalogActivity" android:exported="false" />
+        <service android:name="dev.swingrdp.integration.RdpSessionService"
+            android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name="dev.swingrdp.integration.DisplayActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

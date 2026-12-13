@@ -25,6 +25,8 @@ final class RdpController implements FreerdpSession.Listener {
     private final ExecutorService serial = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private Consumer<String> observer;
+    private Consumer<Boolean> lifetimeObserver;
+    private long transportId;
     private String status = "Disconnected";
     private Address lastAddress = new Address("", 3389, "", "");
     private Attempt lastAttempt;
@@ -82,7 +84,22 @@ final class RdpController implements FreerdpSession.Listener {
     float desktopAspect() { return (float)desktopWidth / desktopHeight; }
     void observe(Consumer<String> listener) { observer = listener; listener.accept(status); }
     void unobserve(Consumer<String> listener) { if (observer == listener) observer = null; }
-    private void show(String value) { status = value; if (observer != null) observer.accept(value); }
+    void observeLifetime(Consumer<Boolean> listener) {
+        lifetimeObserver = listener;
+        listener.accept(isActive());
+    }
+    void unobserveLifetime(Consumer<Boolean> listener) {
+        if (lifetimeObserver == listener) lifetimeObserver = null;
+    }
+    private void show(String value) {
+        status = value;
+        if (lifetimeObserver != null) lifetimeObserver.accept(isActive());
+        if (observer != null) observer.accept(value);
+    }
+
+    void trace(String event) {
+        android.util.Log.i("SWingRdpLifecycle", event + " transport=" + transportId + " active=" + isActive());
+    }
 
     void attach(Object owner, Surface target) { output.attach(owner, target, this::renderTo); }
     void detach(Object owner) { output.detach(owner, this::renderTo); }
@@ -126,6 +143,8 @@ final class RdpController implements FreerdpSession.Listener {
         }
         var session = new FreerdpSession(this);
         current = session;
+        transportId++;
+        trace("start");
         pointerBitmap = null;
         hotX = hotY = pointerX = pointerY = 0;
         pointerVisible = true;
@@ -147,6 +166,7 @@ final class RdpController implements FreerdpSession.Listener {
         var session = current;
         if (session == null || stopping) return;
         stopping = true;
+        trace("explicit-stop");
         ready = false;
         dispatcher.setSink(null);
         show("Disconnecting…");
@@ -164,6 +184,7 @@ final class RdpController implements FreerdpSession.Listener {
             sink = new NativeSink(session, desktopWidth, desktopHeight, pointerX, pointerY);
             dispatcher.setSink(sink);
             ready = true;
+            trace("authenticated");
             if (certificateRetry != null && certificateExceptionUsed) {
                 lastAttempt = certificateRetry;
                 lastAddress = certificateRetry.address();
@@ -178,6 +199,7 @@ final class RdpController implements FreerdpSession.Listener {
     @Override public void disconnected(FreerdpSession session, String reason) {
         main.post(() -> {
             if (session != current) return;
+            trace(stopping ? "closed-by-client" : "closed-by-engine");
             dispatcher.setSink(null);
             current = null;
             sink = null;

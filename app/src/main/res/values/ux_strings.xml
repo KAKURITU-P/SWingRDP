@@ -56,4 +56,6 @@
     <string name="ux_connection_screen">Connection screen</string>
     <string name="ux_reconnect">Reconnect</string>
     <string name="ux_disconnect">Disconnect</string>
+    <string name="ux_session_notification">SWingRDP session</string>
+    <string name="ux_background_unavailable">Android could not enable background session service</string>
 </resources>

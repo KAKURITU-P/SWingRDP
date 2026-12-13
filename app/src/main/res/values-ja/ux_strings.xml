@@ -56,4 +56,6 @@
     <string name="ux_connection_screen">接続画面</string>
     <string name="ux_reconnect">再接続</string>
     <string name="ux_disconnect">切断</string>
+    <string name="ux_session_notification">SWingRDPの接続</string>
+    <string name="ux_background_unavailable">バックグラウンドで接続を維持するサービスを開始できませんでした</string>
 </resources>

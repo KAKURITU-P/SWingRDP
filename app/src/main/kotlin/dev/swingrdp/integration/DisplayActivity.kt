@@ -32,6 +32,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private var profileStoreAvailable = true
     private var showingProfiles = false
     private var hidePanel = false
+    private var resumed = false
     private var ratio = 47
     private var certificateDialog: AlertDialog? = null
     private lateinit var root: LinearLayout
@@ -192,7 +193,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             } else controller.show(WindowInsets.Type.systemBars())
         }
         profilePage.visibility = if (session) View.GONE else View.VISIBLE
-        workspace.visibility = if (session) View.VISIBLE else View.GONE
+        val workspaceVisibility = if (session) View.VISIBLE else View.GONE
+        if (workspace.visibility != workspaceVisibility) {
+            workspace.visibility = workspaceVisibility
+            updateSurface()
+        }
         input.connected(rdp.isConnected)
         InputUiState.connected(rdp.isConnected)
         renderInputStatus()
@@ -224,7 +229,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             .setTitle(if (previous.isEmpty()) "サーバー証明書を確認" else "証明書の変更を確認")
             .setMessage(note)
             .setNegativeButton("キャンセル") { _, _ -> rdp.dismissCertificate(fingerprint) }
-            .setPositiveButton("照合済み・接続") { _, _ -> rdp.retryWithCertificate(address, fingerprint) }
+            .setPositiveButton("照合済み・接続") { _, _ ->
+                startSessionService()
+                rdp.retryWithCertificate(address, fingerprint)
+            }
             .setOnCancelListener { rdp.dismissCertificate(fingerprint) }
             .create()
         certificateDialog = dialog
@@ -286,7 +294,20 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val widthHint = if (side && !hidePanel) (root.width * (1 - inputWeight)).toInt() else root.width
         val heightHint = if (!side && !hidePanel) (root.height * (1 - inputWeight)).toInt() else root.height
         val (width, height) = DesktopSize.request(profile.resolution, widthHint, heightHint)
+        startSessionService()
         rdp.start(profile.address(), password, width, height, filesDir.absolutePath)
+    }
+
+    private fun startSessionService() {
+        if (!RdpSessionService.start(this)) {
+            android.widget.Toast.makeText(this, R.string.ux_background_unavailable, android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !uiPrefs.getBoolean("requestedSessionNotification", false)) {
+            uiPrefs.edit().putBoolean("requestedSessionNotification", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     private fun showWorkspace() { showingProfiles = false; rdp.observe(observer) }
@@ -313,6 +334,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        HostRuntime.resumeInput(this)
+        rdp.trace("activity-resumed")
+        updateSurface()
         InputUiState.restore(this)
         runtimePane.refresh()
         profilePage.showInput(inputSelection.currentTitle())
@@ -467,9 +492,24 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         form.addView(label(getString(R.string.ux_legacy_explanation), 12f, R.color.text_muted))
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {}
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = rdp.attach(screen, holder.surface)
-    override fun surfaceDestroyed(holder: SurfaceHolder) = rdp.detach(screen)
+    private fun updateSurface() {
+        val target = screen.holder.surface
+        if (resumed && workspace.isShown && target.isValid) rdp.attach(screen, target)
+        else rdp.detach(screen)
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) { updateSurface() }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { updateSurface() }
+    override fun surfaceDestroyed(holder: SurfaceHolder) { rdp.detach(screen) }
+
+    override fun onPause() {
+        resumed = false
+        HostRuntime.pauseInput(this)
+        input.release()
+        rdp.detach(screen)
+        rdp.trace("activity-paused")
+        super.onPause()
+    }
 
     override fun onStart() { super.onStart(); foldObserver.start() }
     override fun onStop() { inputSelection.dismiss(); foldObserver.stop(); input.release(); super.onStop() }
