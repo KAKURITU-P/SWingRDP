@@ -27,6 +27,23 @@ WSAの旧記録には、描画面がないWindow、描画済みでも背面に�
 
 実験候補は、HostとRuntimeを別UIDに保ったまま、Activity EmbeddingでRuntime所有のActivityを同一タスクのInput側に配置する方式。まず既存の一般試験Activityを利用し、正規の状態管理・Window・フォーカスが残るかを実機で確認する。互換性の条件は端末のWindow Extensions対応、Runtime側のHost署名指定、承認済みゲストのActivityをそのタスク内に連続して起動できること。あわせて、RDP領域へのはみ出し、既存のヒンジ配置、Activityの切替とセッション寿命を検証する。 [AndroidのクロスアプリActivity Embedding](https://developer.android.com/develop/ui/views/layout/activity-embedding#cross-app)
 
-Surfaceだけを個別に増やす案では、元のActivityが停止してFragmentを操作できない問題が残る。Activityの状態保存を無効化する変更、内部の状態フラグの書き換え、またはRuntimeタスクの強制前面化を製品の通常導線に組み込む判断はしていない。
+Surfaceだけを個別に増やす案では、元のActivityが停止してFragmentを操作できない問題が残る。Activityの状態保存を無効化する変更、内部の状態フラグの書き換え、またはRuntimeタスクの強制前面化は製品の通常導線に組み込まない。
 
-受け入れに必要なVN／FXの作成・編集・保存・キャンセル・再選択、LG WING／Android 13、IME、戻る、サイズ変更、Input切替、新しいWindow経路での認証済みRDP接続、署名・チケット等のセキュリティ回帰はいずれも未完了。
+## 正規Activityの比較試験
+
+製品と独立した試験用Hostと、同じ汎用Activityを持つ試験用ゲストを、AndroidX WindowManager 1.3.0と公開APIでビルドした。署名指定した別UIDペアを同じタスクの上下に配置するルールを登録した。Android 16の同じA142でHost UID 10466、ゲストUID 10465。Jetpackは `SplitSupportStatus: UNAVAILABLE`、ActivityTaskManagerは `isEmbedded=false` を返した。両アプリは同一タスクにいたが、ゲストが1084×2223 pxの全画面に展開し、Hostには表示可能なSurfaceが付かなかった。従ってこの端末とライブラリの組み合わせでは、Activity Embeddingを必須の製品経路にできない。Window ExtensionsとSidecarのライブラリ名自体は端末に登録されており、端末全体での未サポートや別バージョンでも同じ結果になることまでは確認していない。
+
+全画面の正規Activityでは、DialogFragment、入力欄とソフトウェアキーボード、入れ子のAlertDialog、戻る操作、保存ボタン、PopupWindow、ドロップダウンからBetaを選択して表示するところまで確認した。入力欄への文字送信にはADBを使用した。これは試験Activity自体の対照結果であり、Input領域内での合格には含めない。
+
+試験コードは `experiments/production-guest-windows/task-embedding` にある。JDK 17、SDK 35、Build Tools 34.0.0、Gradle 8.9と既存のアプリ検証用デバッグ鍵を使用する。試験用ゲストの `trusted_probe_certificate` を使用するデバッグ鍵の証明書SHA-256に合わせる。製品の署名は不要。
+
+```powershell
+gradle --project-dir experiments/production-guest-windows/task-embedding "-PfixtureDebugKeystore=$TestKeystore" "-PfixtureSource=$FixtureSource" :host:assembleDebug :guest:assembleDebug
+.\experiments\production-guest-windows\Invoke-TaskEmbedding.ps1 -Device $AdbSerial -Output $EvidenceDirectory
+```
+
+試験APKのSHA-256はHostが `d83201c825ce5819fe9e130530f468b38e6b6c22b9438193e2724e8efed1e291`、ゲストが `4b05c01d022ff1cacc01c43704124e74ab95f25d0d84ddf55b6968693973db92`。試験用署名と独立したアプリIDを使用した。
+
+製品への統合前に、現在の `SurfaceControlViewHost` で既知の親に属するWindowだけを収容する方式を、Activity状態保存の対策と分けて検証する。別タスクの強制表示やAndroidのアクセス制御を前提にした解決策は不要。
+
+製品Runtimeの受け入れに必要なVN／FXの作成・編集・保存・キャンセル・再選択、LG WING／Android 13、収容中のIME、戻る、サイズ変更、Input切替、新しいWindow経路での認証済みRDP接続、署名・チケット等のセキュリティ回帰はいずれも未完了。

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.swingrdp.taskwindow.guest.LAUNCH_FIXTURE" android:protectionLevel="signature" />
+    <application android:label="SWingRDP guest window fixture" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.swingrdp.compatfixture.FixtureActivity" android:exported="true"
+            android:permission="dev.swingrdp.taskwindow.guest.LAUNCH_FIXTURE"
+            android:knownActivityEmbeddingCerts="@string/trusted_probe_certificate" android:resizeableActivity="true" />
+    </application>
+</manifest>
