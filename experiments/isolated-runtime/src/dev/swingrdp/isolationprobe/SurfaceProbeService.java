@@ -3,6 +3,10 @@ package dev.swingrdp.isolationprobe;
 
 import android.app.Service;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,20 +26,62 @@ public final class SurfaceProbeService extends Service {
     static final int READY = 4;
     static final int CLICK = 5;
     static final int ERROR = 6;
+    static final int DRAW_SOFTWARE = 7;
+    static final int FRAME = 8;
+    static final int TAP = 9;
+    static final int WIDTH = 224;
+    static final int HEIGHT = 80;
 
     private SurfaceControlViewHost viewHost;
     private boolean used;
+    private Messenger softwareHost;
+    private String softwareNonce;
 
     @Override public IBinder onBind(Intent intent) {
         int owner = intent.getIntExtra(ProbeService.OWNER, -1);
         if (owner <= 0 || owner == Process.myUid()) return null;
         return new Messenger(new Handler(Looper.getMainLooper(), request -> {
-            if (!used && request.sendingUid == owner && request.what == CREATE && request.replyTo != null) {
+            if (request.sendingUid != owner) return true;
+            if (!used && request.replyTo != null && (request.what == CREATE || request.what == DRAW_SOFTWARE)) {
                 used = true;
-                createSurface(request);
+                if (request.what == CREATE) createSurface(request);
+                else {
+                    try { createSoftwareFrame(request); }
+                    catch (RuntimeException error) {
+                        var result = new Bundle();
+                        result.putString("error", error.getClass().getSimpleName());
+                        reply(request.replyTo, ERROR, request.getData().getString("nonce"), result);
+                    }
+                }
+            } else if (request.what == TAP && softwareHost != null && softwareNonce.equals(request.getData().getString("nonce"))) {
+                int x = request.getData().getInt("x", -1);
+                int y = request.getData().getInt("y", -1);
+                if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) reply(softwareHost, CLICK, softwareNonce, new Bundle());
             }
             return true;
         })).getBinder();
+    }
+
+    private void createSoftwareFrame(Message request) {
+        String nonce = request.getData().getString("nonce");
+        if (nonce == null) return;
+        Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        try {
+            var canvas = new Canvas(bitmap);
+            canvas.drawColor(0xff1565c0);
+            var paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(17);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("Isolated software view", WIDTH / 2f, 46, paint);
+            int[] pixels = new int[WIDTH * HEIGHT];
+            bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            var result = new Bundle();
+            result.putIntArray("pixels", pixels);
+            softwareHost = request.replyTo;
+            softwareNonce = nonce;
+            reply(softwareHost, FRAME, softwareNonce, result);
+        } finally { bitmap.recycle(); }
     }
 
     @SuppressWarnings("deprecation")

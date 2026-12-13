@@ -35,6 +35,7 @@ public final class ProbeActivity extends Activity {
     private final Runnable timeout = () -> finishProbe("TIMEOUT: no valid isolated Binder response");
     private Button run;
     private Button surface;
+    private Button software;
     private TextView output;
     private Path scratch;
     private String nonce;
@@ -68,10 +69,15 @@ public final class ProbeActivity extends Activity {
         surface.setText("Open surface probe");
         surface.setEnabled(false);
         surface.setOnClickListener(view -> startActivity(new Intent(this, SurfaceProbeActivity.class)));
+        software = new Button(this);
+        software.setText("Open software probe");
+        software.setEnabled(false);
+        software.setOnClickListener(view -> startActivity(new Intent(this, SoftwareProbeActivity.class)));
         output = new TextView(this);
         output.setTextIsSelectable(true);
         panel.addView(run);
         panel.addView(surface);
+        panel.addView(software);
         panel.addView(output);
         var scroll = new ScrollView(this);
         scroll.addView(panel);
@@ -81,6 +87,7 @@ public final class ProbeActivity extends Activity {
     private void startProbe() {
         run.setEnabled(false);
         surface.setEnabled(false);
+        software.setEnabled(false);
         output.setText("Waiting for isolated Binder response");
         nonce = UUID.randomUUID().toString();
         try {
@@ -140,6 +147,7 @@ public final class ProbeActivity extends Activity {
         boolean passed = !result.containsKey("failure") && !result.getBoolean("internet", true) && denied &&
             ("isolated-dex:" + nonce).equals(result.getString("payload"));
         surface.setEnabled(passed);
+        software.setEnabled(passed);
         finishProbe((passed ? "PASS" : "FAIL") + ": isolated Binder, DEX execution, and canary isolation\n" +
             "Host UID " + Process.myUid() + " · worker Binder UID " + message.sendingUid + " · PID " + result.getInt("pid") + "\n" +
             "Synthetic Host file: read " + read + ", write " + write + "\n" +

@@ -24,6 +24,19 @@ This test executes a synthetic DEX method. The reused `Compatibility-Fixture.apk
 
 After experiment 1 passed on the same A142, a second isolated service tried to create a `SurfaceControlViewHost` with the token of a Host-owned `SurfaceView`. At 18:08:16, it returned `OutOfResourcesException`; the worker's system log reported `waitForService for SurfaceFlingerAIDL: Status(-1, EX_SECURITY): 'SELinux denied for service.'`. No package or input channel reached the Host, so no direct wrapped rendering or touch was verified. This is a measured restriction on the tested Android 16 device. [SurfaceControlViewHost API](https://developer.android.com/reference/android/view/SurfaceControlViewHost)
 
+## Experiment 3 — software pixels and bounded touch coordinates
+
+The isolated service rendered a 224 × 80 software bitmap and returned precisely one pixel array. The Host checked the exact size and rendered it with its own `ImageView`. The only reverse UI operation was an in-bounds tap coordinate tied to that one binding. On A142 the software image appeared, and a tap was handled by the same isolated Binder UID that supplied the image:
+
+```text
+18:11:54 PASS: isolated Binder, DEX execution, and canary isolation
+18:11:54 Host UID 10394 · worker Binder UID 99281 · PID 492
+18:11:56 SOFTWARE FRAME READY: Host UID 10394 · worker Binder UID 99282
+18:11:58 SOFTWARE TOUCH PASS: coordinate handled by isolated UID 99282
+```
+
+The software experiment exercises one frame and one tap. It does not implement a guest Activity, stream arbitrary Windows, grant compositor access, or inject Android input events. The baseline checks also passed again on this build. No JVM simulation or WSA result was used as physical-device evidence. ADB showed one `base.apk` for the probe package. Production packages did not participate in the experiment.
+
 ## Findings from source inspection
 
 | Layer | Existing NEXTVM-derived path | Isolated service suitability |
@@ -34,6 +47,8 @@ After experiment 1 passed on the same A142, a second isolated service tried to c
 | Persistent storage and rollback | Guest-specific directories, virtual Context, package registry and `GuestUpdateJournal` | Worker UID is ephemeral, and it cannot open the Host's application-private paths. Keep journal and persistent data on the trusted side. Test a guest-scoped typed storage interface or exact authorized guest-file descriptors; never pass arbitrary paths, directory access or a generic read/write Binder. Compatibility with `SharedPreferences`, SQLite, rename and file locking remains open. |
 | Network and legacy Input | Unmodified VN／FX use the Host's loopback Input protocol | The worker could not create an IPv4 socket on the measured phone. Direct loopback therefore cannot serve as the legacy transport in this configuration. A future typed Input channel can carry approved events, but bytes or sockets must not be exposed generically, and legacy compatibility has not been established. |
 | JNI and native code | NEXTVM guest APK library extraction and `LoadedApk` library path configuration | The DEX-only result says nothing about loading guest `.so` files. Android linker namespace, architecture and available read/execute mappings are separate checks. |
+
+The archived VN 1.0.1, FX 1.0.1, and legacy WingRDP Input 1.2.10 APKs each declare a launcher Activity and `INTERNET`. APK inspection found no `lib/*.so` payload in these three copies. The immediate compatibility gaps for these samples are their Activity/context and loopback dependencies. The file and networking probes do not establish a persistent guest backend or a compatible bridge for their unchanged code.
 
 Android documents `android:isolatedProcess` as a service with no permissions of its own. AOSP also applies the `isolated_app` security domain and blocks direct opens of app data paths. The public `bindIsolatedService` API permits separate instances for disjoint guest lifecycles. [Android service manifest](https://developer.android.com/guide/topics/manifest/service-element#isolated) [Context API](https://developer.android.com/reference/android/content/Context) [Android SELinux](https://source.android.com/docs/security/features/selinux/concepts) [AOSP Activity launch checks](https://android.googlesource.com/platform/frameworks/base/+/a113e9971a714f56e8d187742cc432add19b7d93/services/core/java/com/android/server/wm/ActivityTaskManagerService.java#1115)
 
@@ -52,4 +67,4 @@ adb -s $Serial install $ProbeApk
 adb -s $Serial logcat -s SwingIsolationProbe:I
 ```
 
-Check the APK independently of the JVM or Android results. It contains a non-exported isolated service, a separate DEX asset for the payload, and a DEX asset from the compatibility fixture when supplied. There are no embedded APK files. The first device run used the debug-signed `isolated-runtime-probe.apk` SHA-256 `6ba2eddbab646477f1b3db92ed3315f4114fce1941dd9939d50f0851124377d0`.
+The APK contains non-exported isolated services, a separate DEX asset for the payload, and a DEX asset from the compatibility fixture when supplied. There are no embedded APK files. The first device run used SHA-256 `6ba2eddbab646477f1b3db92ed3315f4114fce1941dd9939d50f0851124377d0`. The final debug-signed `0.3-experiment` build used SHA-256 `c41056a63103ed58b7f274e1c933f473ded792e90f62b0bc25659c5d4943f68e`. After **Run isolation probe**, use **Open surface probe** for the direct compositor experiment or **Open software probe** for the frame and tap test.
