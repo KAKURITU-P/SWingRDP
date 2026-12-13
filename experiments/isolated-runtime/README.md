@@ -37,6 +37,26 @@ The isolated service rendered a 224 × 80 software bitmap and returned precisely
 
 The software experiment exercises one frame and one tap. It does not implement a guest Activity, stream arbitrary Windows, grant compositor access, or inject Android input events. The baseline checks also passed again on this build. No JVM simulation or WSA result was used as physical-device evidence. ADB showed one `base.apk` for the probe package. Production packages did not participate in the experiment.
 
+## Experiment 4 — unchanged Activity and native windows
+
+The probe reads the launcher class from the archived compatibility APK's manifest and gives the isolated worker only the original primary DEX. The fixture APK SHA-256 is `5e1dca2205580ac20ae3bdc586ef89095e5b7938b0ac7f5ea4c967bb1b70d9cb`. No changes were made to the fixture APK. This checks Activity creation and attachment before any attempt at complete guest APK resources or lifecycle integration.
+
+On A142 / Android 16 on 2026-12-13 at 18:27:40 JST, Host UID 10394 and worker UID 99286 repeated the UID, Binder, DEX, file and IPv4 socket checks. The Activity and window probes returned:
+
+| Experiment | Observed result |
+| --- | --- |
+| Public system launch of a declared probe Activity | `NullPointerException` in `Instrumentation.execStartActivity` |
+| Archived guest Activity constructor | Constructed with no Window |
+| Public instrumentation test attachment using the local Service context | `SecurityException` identifying the isolated caller, before guest `onCreate` |
+| Framework `TextView` constructed in the Service context | `NullPointerException` in `ViewConfiguration` |
+| Android framework XML layout inflation | `InflateException` |
+| Simple native `Dialog` | `SecurityException` identifying the isolated caller |
+| PopupWindow and IME | Both failed during framework View construction, before a valid anchor or IME target could be tested |
+
+The system start exception describes the measured probe route. Independently, AOSP rejects an isolated caller in ActivityTaskManager's start path. The public `Instrumentation.newActivity` context overload is designed for testing and does not give the instance system Activity ownership. Nested windows, modal stacking, focused IME delivery and guest-specific Android resources remain unverified. [Instrumentation API](https://developer.android.com/reference/android/app/Instrumentation) [AOSP Activity start](https://android.googlesource.com/platform/frameworks/base/+/a113e9971a714f56e8d187742cc432add19b7d93/services/core/java/com/android/server/wm/ActivityTaskManagerService.java#1115)
+
+An intermediate build disconnected when an asynchronously posted callback accessed a recycled `Message.replyTo`. The fixed probe captures the Messenger before posting. The final signed test-only `0.4-experiment` APK SHA-256 was `2ed171b329865c2ff02171eda49e34261b96ec95ea4b511c1f208a0e11f05580`.
+
 ## Findings from source inspection
 
 | Layer | Existing NEXTVM-derived path | Isolated service suitability |

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.swingrdp.isolationprobe"
-    android:versionCode="3" android:versionName="0.3-experiment">
+    android:versionCode="4" android:versionName="0.4-experiment">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:allowBackup="false" android:label="SWingRDP Isolation Probe"
@@ -13,6 +13,7 @@
         </activity>
         <activity android:name=".SurfaceProbeActivity" android:exported="false" />
         <activity android:name=".SoftwareProbeActivity" android:exported="false" />
+        <activity android:name=".GuestActivityProbe$LaunchCanary" android:exported="false" />
         <service android:name=".ProbeService" android:exported="false"
             android:isolatedProcess="true" android:process=":isolated_probe" />
         <service android:name=".SurfaceProbeService" android:exported="false"

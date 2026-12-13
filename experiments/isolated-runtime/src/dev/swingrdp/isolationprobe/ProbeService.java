@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.ParcelFileDescriptor;
@@ -27,7 +28,6 @@ public final class ProbeService extends Service {
     static final int RESULT = 2;
     static final String OWNER = "probe.owner";
     static final String PAYLOAD_CLASS = "dev.swingrdp.isolationpayload.ProbePayload";
-    static final String FIXTURE_CLASS = "dev.swingrdp.compatfixture.FixtureActivity";
     static final int MAX_DEX_BYTES = 1024 * 1024;
 
     private HandlerThread worker;
@@ -49,6 +49,7 @@ public final class ProbeService extends Service {
         response.putString("nonce", data.getString("nonce"));
         response.putInt("uid", Process.myUid());
         response.putInt("pid", Process.myPid());
+        Class<?> fixtureClass = null;
         try (ParcelFileDescriptor payload = data.getParcelable("payload", ParcelFileDescriptor.class);
              ParcelFileDescriptor fixture = data.getParcelable("fixture", ParcelFileDescriptor.class)) {
             response.putString("read", openCanary(data.getString("canary"), OsConstants.O_RDONLY));
@@ -59,7 +60,8 @@ public final class ProbeService extends Service {
             response.putString("payload", (String) code.getMethod("respond", String.class).invoke(null, data.getString("nonce")));
             if (fixture != null) {
                 try {
-                    response.putString("fixture", load(fixture, FIXTURE_CLASS).getName());
+                    fixtureClass = load(fixture, data.getString("fixture-entry"));
+                    response.putString("fixture", fixtureClass.getName());
                 } catch (ReflectiveOperationException | IOException | LinkageError | RuntimeException error) {
                     response.putString("fixture", error.getClass().getSimpleName());
                 }
@@ -67,10 +69,15 @@ public final class ProbeService extends Service {
         } catch (ReflectiveOperationException | IOException | LinkageError | RuntimeException error) {
             response.putString("failure", error.getClass().getSimpleName());
         }
-        Message reply = Message.obtain(null, RESULT);
-        reply.setData(response);
-        try { request.replyTo.send(reply); }
-        catch (RemoteException ignored) { /* The Host stopped waiting. */ }
+        Class<?> loaded = fixtureClass;
+        Messenger receiver = request.replyTo;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (loaded != null) GuestActivityProbe.run(this, loaded, response);
+            Message reply = Message.obtain(null, RESULT);
+            reply.setData(response);
+            try { receiver.send(reply); }
+            catch (RemoteException ignored) { /* The Host stopped waiting. */ }
+        });
         return true;
     }
 

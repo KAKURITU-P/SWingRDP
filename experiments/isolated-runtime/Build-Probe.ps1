@@ -35,13 +35,18 @@ Move-Item -LiteralPath "$out/assets/classes.dex" -Destination "$out/assets/probe
 $assets = @('-C', $out, 'assets/probe-payload.dex')
 if ($CompatibilityFixture) {
     $fixture = (Resolve-Path -LiteralPath $CompatibilityFixture).Path
+    $badging = & "$tools/aapt2.exe" dump badging $fixture
+    Assert-ToolExit 'Fixture metadata inspection'
+    $launcher = [regex]::Match(($badging -join "`n"), "(?m)^launchable-activity: name='([A-Za-z_][A-Za-z0-9_.$]+)'").Groups[1].Value
+    if (!$launcher) { throw 'The compatibility fixture needs a declared launcher Activity.' }
+    [IO.File]::WriteAllText("$out/assets/compatibility-fixture-entry.txt", $launcher)
     $zip = [IO.Compression.ZipFile]::OpenRead($fixture)
     try {
         $dex = $zip.GetEntry('classes.dex')
         if (!$dex -or $dex.Length -lt 1 -or $dex.Length -gt 1MB) { throw 'Expected a small primary DEX in the compatibility fixture.' }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($dex, "$out/assets/compatibility-fixture.dex")
     } finally { $zip.Dispose() }
-    $assets += @('-C', $out, 'assets/compatibility-fixture.dex')
+    $assets += @('-C', $out, 'assets/compatibility-fixture.dex', '-C', $out, 'assets/compatibility-fixture-entry.txt')
 }
 
 & "$tools/aapt2.exe" link -I $android --manifest "$PSScriptRoot/AndroidManifest.xml" -o "$out/base.apk"

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -17,12 +18,14 @@ import android.os.RemoteException;
 import android.system.OsConstants;
 import android.util.Log;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 public final class ProbeActivity extends Activity {
@@ -37,6 +40,7 @@ public final class ProbeActivity extends Activity {
     private Button surface;
     private Button software;
     private TextView output;
+    private ImageView fixtureView;
     private Path scratch;
     private String nonce;
     private String hostSocket;
@@ -79,6 +83,8 @@ public final class ProbeActivity extends Activity {
         panel.addView(surface);
         panel.addView(software);
         panel.addView(output);
+        fixtureView = new ImageView(this);
+        panel.addView(fixtureView);
         var scroll = new ScrollView(this);
         scroll.addView(panel);
         setContentView(scroll);
@@ -89,6 +95,7 @@ public final class ProbeActivity extends Activity {
         surface.setEnabled(false);
         software.setEnabled(false);
         output.setText("Waiting for isolated Binder response");
+        fixtureView.setImageDrawable(null);
         nonce = UUID.randomUUID().toString();
         try {
             scratch = Files.createTempDirectory(getNoBackupFilesDir().toPath(), "isolation-");
@@ -128,6 +135,11 @@ public final class ProbeActivity extends Activity {
             data.putString("canary", scratch.resolve(CANARY).toString());
             data.putParcelable("payload", payload);
             data.putParcelable("fixture", fixture);
+            if (hasFixture) {
+                try (var input = getAssets().open("compatibility-fixture-entry.txt")) {
+                    data.putString("fixture-entry", new String(input.readNBytes(256), StandardCharsets.UTF_8));
+                }
+            }
             Message request = Message.obtain(null, ProbeService.RUN);
             request.replyTo = replies;
             request.setData(data);
@@ -148,12 +160,23 @@ public final class ProbeActivity extends Activity {
             ("isolated-dex:" + nonce).equals(result.getString("payload"));
         surface.setEnabled(passed);
         software.setEnabled(passed);
+        int[] frame = result.getIntArray("activity-frame");
+        if (frame != null && frame.length == GuestActivityProbe.WIDTH * GuestActivityProbe.HEIGHT) {
+            fixtureView.setImageBitmap(Bitmap.createBitmap(frame, GuestActivityProbe.WIDTH, GuestActivityProbe.HEIGHT, Bitmap.Config.ARGB_8888));
+        }
         finishProbe((passed ? "PASS" : "FAIL") + ": isolated Binder, DEX execution, and canary isolation\n" +
             "Host UID " + Process.myUid() + " · worker Binder UID " + message.sendingUid + " · PID " + result.getInt("pid") + "\n" +
             "Synthetic Host file: read " + read + ", write " + write + "\n" +
             "INTERNET permission: " + result.getBoolean("internet", true) + "\n" +
             "AF_INET socket only: Host " + hostSocket + ", worker " + result.getString("socket", "unavailable") + "\n" +
-            "Compatibility fixture (class loading only): " + result.getString("fixture", "not included") + "\n" +
+            "Compatibility fixture class: " + result.getString("fixture", "not included") + "\n" +
+            "System Activity start: " + result.getString("system-activity", "not tested") + "\n" +
+            "Detached Activity object: " + result.getString("detached-activity", "not tested") + "\n" +
+            "Local Activity object: " + result.getString("local-activity", "not tested") + "\n" +
+            "Framework View: " + result.getString("framework-view", "not tested") + "\n" +
+            "Framework XML layout: " + result.getString("layout-inflate", "not tested") + "\n" +
+            "Local Dialog: " + result.getString("local-dialog", "not tested") + " · PopupWindow: " + result.getString("local-popup", "not tested") + "\n" +
+            "Local IME: " + result.getString("local-ime", "not tested") + "\n" +
             "Worker error: " + result.getString("failure", "none"));
         return true;
     }
