@@ -76,6 +76,10 @@ public final class LocalSmoke extends Instrumentation {
             }
             var recreated = addMonitor("dev.swingrdp.integration.DisplayActivity", null, false);
             testTransport(activity, owner, controller, listener);
+            if ("ux".equals(suite)) {
+                finish(Activity.RESULT_OK, stream("PASS: inline Input selector suite"));
+                return;
+            }
             if ("guest-update".equals(suite)) {
                 finish(Activity.RESULT_OK, stream("PASS: guest version update suite"));
                 return;
@@ -389,6 +393,10 @@ public final class LocalSmoke extends Instrumentation {
                     sendStatus(0, stream("PASS: original pending RDP transport survived rollback and commit"));
                     return;
                 }
+                if ("ux".equals(suite)) {
+                    testSelector(activity, listener, first);
+                    return;
+                }
                 if (!"core".equals(suite)) RuntimeSmoke.switchInputs(this, activity);
                 if ("panes".equals(suite)) return;
                 testInputHandoff(owner, listener);
@@ -415,6 +423,49 @@ public final class LocalSmoke extends Instrumentation {
             } finally {
                 invokeMain(method(type, "stop"), controller);
             }
+        }
+    }
+
+    private void testSelector(Activity activity, Object listener, Socket rdpPeer) throws Exception {
+        var selectorField = activity.getClass().getDeclaredField("inputSelection");
+        var workspaceField = activity.getClass().getDeclaredField("workspace");
+        var screenField = activity.getClass().getDeclaredField("screen");
+        for (var field : java.util.List.of(selectorField, workspaceField, screenField)) field.setAccessible(true);
+        var selector = selectorField.get(activity);
+        var workspace = (android.view.View) workspaceField.get(activity);
+        var screen = (android.view.SurfaceView) screenField.get(activity);
+        var popupField = selector.getClass().getDeclaredField("popup");
+        popupField.setAccessible(true);
+        var show = method(selector.getClass(), "show", android.view.View.class, android.graphics.Rect.class);
+        var dismiss = method(selector.getClass(), "dismiss");
+        var area = method(workspace.getClass(), "inputSelectorRegion");
+        var initialSize = new android.util.Size(screen.getWidth(), screen.getHeight());
+        var initialSurface = screen.getHolder().getSurface().getGenerationId();
+        method(listener.getClass(), "start").invoke(listener);
+        try (var peer = new Socket("127.0.0.1", 3390)) {
+            peer.setSoTimeout(1500);
+            assertConfig(peer);
+            peer.getOutputStream().write("{\"t\":\"hello\"}\n".getBytes(StandardCharsets.UTF_8));
+            runOnMainSync(() -> {
+                try { show.invoke(selector, workspace, area.invoke(workspace)); }
+                catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+            });
+            var popup = (android.widget.PopupWindow) popupField.get(selector);
+            if (popup == null || !popup.isShowing()) throw new AssertionError("No inline Input selector");
+            invokeMain(dismiss, selector);
+            if (popup.isShowing()) throw new AssertionError("Input selector did not dismiss");
+            if (!screen.getHolder().getSurface().isValid() ||
+                screen.getHolder().getSurface().getGenerationId() != initialSurface ||
+                !initialSize.equals(new android.util.Size(screen.getWidth(), screen.getHeight())))
+                throw new AssertionError("Input selector disturbed the RDP display");
+            for (var socket : java.util.List.of(peer, rdpPeer)) {
+                socket.setSoTimeout(400);
+                try { socket.getInputStream().read(); throw new AssertionError("Unexpected traffic or disconnect"); }
+                catch (SocketTimeoutException stillOpen) {}
+            }
+            sendStatus(0, stream("PASS: Input selector open/cancel preserved Display Surface, TCP peer and pending RDP transport"));
+        } finally {
+            method(listener.getClass(), "close").invoke(listener);
         }
     }
 

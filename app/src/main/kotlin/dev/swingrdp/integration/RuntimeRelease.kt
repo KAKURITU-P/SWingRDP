@@ -12,12 +12,13 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** The two Runtime revisions that implement this Host's catalog and surface protocol. */
+/** Runtime revisions supported by this Host's catalog and surface protocol. */
 internal object RuntimeRelease {
     const val PACKAGE = "dev.swingrdp.input.runtime"
-    const val CURRENT_CODE = 9L
-    const val CURRENT_VERSION = "0.3.0"
-    const val ASSET = "SWingRDP（InputRuntime）.apk"
+    const val CURRENT_CODE = 10L
+    private const val FIRST_TRIAL_CODE = 9L
+    const val CURRENT_VERSION = "0.3.1"
+    const val ASSET = "SWingRDP.InputRuntime.apk"
     private const val PREVIOUS_CODE = 3L
     private const val SIGNER = "7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d"
 
@@ -28,8 +29,8 @@ internal object RuntimeRelease {
         .buildUpon().appendPath(TAG).appendPath(ASSET).build()
 
     enum class State { MISSING, OLD, COMPATIBLE, CURRENT, NEWER, UNUSABLE }
-    data class Installed(val state: State, val version: String? = null, val uid: Int = -1) {
-        val supportsVersionTrial: Boolean get() = state == State.CURRENT
+    data class Installed(val state: State, val version: String? = null, val uid: Int = -1, val code: Long = 0) {
+        val supportsVersionTrial: Boolean get() = uid >= 0 && code >= FIRST_TRIAL_CODE
         val offersDownload: Boolean
             get() = state == State.MISSING || state == State.OLD || state == State.COMPATIBLE
     }
@@ -57,7 +58,7 @@ internal object RuntimeRelease {
             State.UNUSABLE
         } else preliminary
         val uid = if (state == State.COMPATIBLE || state == State.CURRENT) app!!.uid else -1
-        return Installed(state, info.versionName ?: code.toString(), uid)
+        return Installed(state, info.versionName ?: code.toString(), uid, code)
     }
 
     fun file(context: Context) = File(File(context.cacheDir, "runtime-release"), ASSET)

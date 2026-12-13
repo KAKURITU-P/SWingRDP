@@ -36,7 +36,7 @@ function Sign-ReleaseApk($source, $destination) {
     Confirm-ReleaseSigner $destination
 }
 
-$runtime = Join-Path $dir 'SWingRDP（InputRuntime）.apk'
+$runtime = Join-Path $dir 'SWingRDP.InputRuntime.apk'
 if ($PSCmdlet.ParameterSetName -eq 'Runtime') {
     Sign-ReleaseApk $UnsignedRuntime $runtime
     return
@@ -58,6 +58,6 @@ if ($staged -ne $runtime) { Copy-Item -LiteralPath $staged -Destination $runtime
 $hostApk = Join-Path $dir 'SWingRDP.apk'
 Sign-ReleaseApk $UnsignedHost $hostApk
 $hostHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $hostApk).Hash.ToLowerInvariant()
-$checksums = @("$hostHash  SWingRDP.apk", "$runtimeHash  SWingRDP（InputRuntime）.apk")
+$checksums = @("$hostHash  SWingRDP.apk", "$runtimeHash  SWingRDP.InputRuntime.apk")
 [IO.File]::WriteAllLines((Join-Path $dir 'SHA256SUMS'), $checksums, [Text.UTF8Encoding]::new($false))
 $checksums

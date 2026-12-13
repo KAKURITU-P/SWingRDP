@@ -43,11 +43,18 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
         next.input?.let { getChildAt(1).layout(it.left, it.top, it.right, it.bottom) }
     }
 
-    private fun geometry(width: Int, height: Int): Regions {
+    fun inputSelectorRegion(): Rect? {
+        val split = geometry(width, height, showInput = true)
+        val area = if (getChildAt(1).visibility == View.GONE && split.hingeUsed && split.input == regions?.display)
+            split.display else split.input
+        return area?.takeUnless(Rect::isEmpty)
+    }
+
+    private fun geometry(width: Int, height: Int, showInput: Boolean = getChildAt(1).visibility != View.GONE): Regions {
         getLocationInWindow(origin)
         val localFolds = folding.map { fold -> Fold(Rect(fold.bounds).apply { offset(-origin[0], -origin[1]) }, fold.vertical) }
         return resolve(width, height, context.dp(6), context.dp(32), placement, splitPercent,
-            desktopAspect, regions?.sideBySide, getChildAt(1).visibility != View.GONE, localFolds)
+            desktopAspect, regions?.sideBySide, showInput, localFolds)
     }
 
     private fun measureChildren(next: Regions) {

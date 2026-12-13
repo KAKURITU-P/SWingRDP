@@ -347,10 +347,9 @@ final class RuntimeSmoke {
                     testedTicket = true;
                 }
                 approvals.edit().putBoolean(hash, true).commit();
-                var catalogIntent = new Intent().setClassName(activity, "dev.swingrdp.integration.InputCatalogActivity");
-                var screen = test.startActivitySync(catalogIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                var launch = method(screen.getClass(), "launch", entry.getClass());
-                test.runOnMainSync(() -> invoke(launch, screen, entry));
+                var selector = field(activity.getClass(), "inputSelection").get(activity);
+                var launch = method(selector.getClass(), "launch", entry.getClass());
+                test.runOnMainSync(() -> invoke(launch, selector, entry));
                 boolean found = false;
                 long deadline = SystemClock.uptimeMillis() + 18000;
                 while (SystemClock.uptimeMillis() < deadline) {
@@ -363,7 +362,6 @@ final class RuntimeSmoke {
                 }
                 if (!found) {
                     android.util.Log.w("SWingRdpCapture", "unavailable " + name);
-                    test.runOnMainSync(screen::finish);
                     continue;
                 }
 

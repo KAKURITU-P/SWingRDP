@@ -181,7 +181,8 @@ internal object RuntimeDownload {
             val assets = release.getJSONArray("assets")
             (0 until assets.length()).mapNotNull {
                 val asset = assets.optJSONObject(it) ?: return@mapNotNull null
-                if (asset.optString("digest") != "sha256:$pin" || !asset.optString("name").endsWith(".apk")) return@mapNotNull null
+                if (asset.optString("digest") != "sha256:$pin" ||
+                    asset.optString("name") != RuntimeRelease.ASSET) return@mapNotNull null
                 URL(asset.getString("browser_download_url")).takeIf { url ->
                     trustedDownloadUrl(url) && url.host == "github.com" && url.path.startsWith(RuntimeRelease.GITHUB_PATH)
                 }

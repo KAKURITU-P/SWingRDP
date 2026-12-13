@@ -31,16 +31,17 @@ final class RuntimeInstallSmoke {
         if (!expected.isEmpty() && !expected.equals(installedState))
             throw new AssertionError("Expected Runtime " + expected + ", found " + installedState);
         for (var item : new Object[][] {
-            {2L, true, "OLD"}, {3L, true, "COMPATIBLE"}, {4L, true, "COMPATIBLE"}, {5L, true, "COMPATIBLE"}, {6L, true, "COMPATIBLE"}, {7L, true, "COMPATIBLE"}, {8L, true, "COMPATIBLE"}, {9L, true, "CURRENT"},
-            {10L, true, "NEWER"}, {4L, false, "UNUSABLE"}
+            {2L, true, "OLD"}, {3L, true, "COMPATIBLE"}, {4L, true, "COMPATIBLE"}, {5L, true, "COMPATIBLE"},
+            {6L, true, "COMPATIBLE"}, {7L, true, "COMPATIBLE"}, {8L, true, "COMPATIBLE"}, {9L, true, "COMPATIBLE"},
+            {10L, true, "CURRENT"}, {11L, true, "NEWER"}, {4L, false, "UNUSABLE"}
         }) {
             var state = method(releaseType, "classify", long.class, boolean.class).invoke(release, item[0], item[1]);
             if (!item[2].equals(state.toString())) throw new AssertionError("Runtime compatibility " + state);
         }
         var url = method(releaseType, "getUrl").invoke(release).toString();
-        if (!url.equals("https://github.com/KAKURITU-P/SWingRDP/releases/download/v0.3.0/SWingRDP%EF%BC%88InputRuntime%EF%BC%89.apk"))
+        if (!url.equals("https://github.com/KAKURITU-P/SWingRDP/releases/download/v0.3.1/SWingRDP.InputRuntime.apk"))
             throw new AssertionError("Unexpected Runtime download URL: " + url);
-        send(test, "PASS: installed Runtime " + installedState + ", compatibility and fixed v0.3.0 URL");
+        send(test, "PASS: installed Runtime " + installedState + ", compatibility and canonical v0.3.1 URL");
 
         var downloadType = loader.loadClass("dev.swingrdp.integration.RuntimeDownload");
         var download = downloadType.getField("INSTANCE").get(null);
@@ -101,14 +102,15 @@ final class RuntimeInstallSmoke {
             throw new AssertionError("Download redirect rules failed");
         var find = method(type, "assetForPin", String.class, String.class);
         var pin = "a".repeat(64);
-        var renamed = "https://github.com/KAKURITU-P/SWingRDP/releases/download/v0.3.0/SWingRDP.InputRuntime..apk";
-        var asset = new org.json.JSONObject().put("name", "SWingRDP.InputRuntime..apk")
-            .put("digest", "sha256:" + pin).put("browser_download_url", renamed);
-        var metadata = new org.json.JSONObject().put("tag_name", "v0.3.0")
+        var canonical = "https://github.com/KAKURITU-P/SWingRDP/releases/download/v0.3.1/SWingRDP.InputRuntime.apk";
+        var asset = new org.json.JSONObject().put("name", "SWingRDP.InputRuntime.apk")
+            .put("digest", "sha256:" + pin).put("browser_download_url", canonical);
+        var metadata = new org.json.JSONObject().put("tag_name", "v0.3.1")
             .put("assets", new org.json.JSONArray().put(asset));
-        if (!renamed.equals(find.invoke(target, metadata.toString(), pin).toString()))
-            throw new AssertionError("Normalized Runtime filename did not resolve by digest");
+        if (!canonical.equals(find.invoke(target, metadata.toString(), pin).toString()))
+            throw new AssertionError("Canonical Runtime filename did not resolve by digest");
         requireRejected(find, target, metadata.toString(), "f".repeat(64));
+        requireRejected(find, target, metadata.toString().replace("SWingRDP.InputRuntime.apk", "SWingRDP.apk"), pin);
         requireRejected(find, target, metadata.put("tag_name", "v9.9.9").toString(), pin);
 
         var f0 = loader.loadClass("kotlin.jvm.functions.Function0");

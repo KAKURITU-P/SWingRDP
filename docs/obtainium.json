@@ -12,7 +12,7 @@
       "id": "dev.swingrdp.input.runtime",
       "url": "https://github.com/KAKURITU-P/SWingRDP",
       "author": "KAKURITU-P",
-      "name": "SWingRDP（InputRuntime）",
+      "name": "SWingRDP Input Runtime",
       "allowIdChange": false,
       "additionalSettings": "{\"apkFilterRegEx\":\"(?:^|/)SWingRDP(?:（InputRuntime）|%[Ee][Ff]%[Bb][Cc]%88InputRuntime%[Ee][Ff]%[Bb][Cc]%89|[._-]+InputRuntime[._-]*|-InputRuntime-v0\\\\.2\\\\.0)\\\\.apk$\",\"includePrereleases\":true}"
     }

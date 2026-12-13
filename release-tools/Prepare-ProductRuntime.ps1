@@ -12,8 +12,8 @@ function Update-Source([string]$relative, [scriptblock]$edit) {
 }
 
 Update-Source 'app/build.gradle.kts' { param($source)
-    $source = $source.Replace('versionCode = 2','versionCode = 9')
-    $source = $source.Replace('versionName = "0.1.3-preview"','versionName = "0.3.0"')
+    $source = $source.Replace('versionCode = 2','versionCode = 10')
+    $source = $source.Replace('versionName = "0.1.3-preview"','versionName = "0.3.1"')
     $source = $source.Replace('minSdk = 26','minSdk = 33')
     $source = $source.Replace('isMinifyEnabled = true', 'isDebuggable = false' + "`n" + '            isMinifyEnabled = false')
     $source = $source.Replace('isShrinkResources = true','isShrinkResources = false')
