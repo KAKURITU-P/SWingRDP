@@ -22,6 +22,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import dev.swingrdp.integration.BrokerProbeActivity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,6 +83,10 @@ public final class ProbeActivity extends Activity {
         panel.addView(run);
         panel.addView(surface);
         panel.addView(software);
+        var broker = new Button(this);
+        broker.setText("Open broker probe");
+        broker.setOnClickListener(view -> startActivity(new Intent(this, BrokerProbeActivity.class)));
+        panel.addView(broker);
         panel.addView(output);
         fixtureView = new ImageView(this);
         panel.addView(fixtureView);

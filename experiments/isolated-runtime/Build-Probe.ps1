@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$AndroidSdk,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$CompatibilityFixture,
-    [string]$DebugKeystore
+    [string]$DebugKeystore,
+    [string]$ProductInputSources = (Join-Path $PSScriptRoot '../../app/src/main/java/dev/swingrdp/integration')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,8 @@ function Assert-ToolExit([string]$Step) {
 }
 
 $appSources = @(Get-ChildItem "$PSScriptRoot/src" -Recurse -File -Filter '*.java' | Select-Object -ExpandProperty FullName)
+$appSources += (Resolve-Path -LiteralPath (Join-Path $ProductInputSources 'InputFrames.java')).Path
+$appSources += (Resolve-Path -LiteralPath (Join-Path $ProductInputSources 'InputDispatcher.java')).Path
 $payloadSources = @(Get-ChildItem "$PSScriptRoot/payload" -Recurse -File -Filter '*.java' | Select-Object -ExpandProperty FullName)
 & javac -encoding UTF-8 -classpath $android -d "$out/app" @appSources
 Assert-ToolExit 'App compilation'
