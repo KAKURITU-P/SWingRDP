@@ -1,0 +1,21 @@
+{
+  "apps": [
+    {
+      "id": "dev.swingrdp.app",
+      "url": "https://github.com/KAKURITU-P/SWingRDP",
+      "author": "KAKURITU-P",
+      "name": "SWingRDP",
+      "allowIdChange": false,
+      "additionalSettings": "{\"apkFilterRegEx\":\"(?:^|/)SWingRDP(?:-v0\\\\.2\\\\.0-arm64-v8a)?\\\\.apk$\",\"includePrereleases\":true}"
+    },
+    {
+      "id": "dev.swingrdp.input.runtime",
+      "url": "https://github.com/KAKURITU-P/SWingRDP",
+      "author": "KAKURITU-P",
+      "name": "SWingRDP（InputRuntime）",
+      "allowIdChange": false,
+      "additionalSettings": "{\"apkFilterRegEx\":\"(?:^|/)SWingRDP(?:（InputRuntime）|%[Ee][Ff]%[Bb][Cc]%88InputRuntime%[Ee][Ff]%[Bb][Cc]%89|[._-]+InputRuntime[._-]*|-InputRuntime-v0\\\\.2\\\\.0)\\\\.apk$\",\"includePrereleases\":true}"
+    }
+  ],
+  "settings": null
+}

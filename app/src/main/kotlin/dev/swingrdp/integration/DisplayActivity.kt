@@ -8,7 +8,6 @@ package dev.swingrdp.integration
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -40,11 +39,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: LinearLayout
     private lateinit var profilesList: LinearLayout
     private lateinit var profilePage: ScrollView
-    private lateinit var workspace: LinearLayout
+    private lateinit var workspace: WorkspacePanes
+    private lateinit var foldObserver: FoldWindowObserver
+    private var expandedViewport = false
     private lateinit var input: InputPane
     private lateinit var inputArea: LinearLayout
     private lateinit var runtimePane: RuntimePane
-    private var activeGuest: String? = null
+    private var displayedTarget: InputUiState.Target? = null
+    private lateinit var inputStatus: TextView
     private lateinit var display: FrameLayout
     private lateinit var screen: SurfaceView
     private lateinit var cursor: CursorOverlay
@@ -53,15 +55,19 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var subtitle: TextView
     private lateinit var menuButton: View
     private lateinit var homeHeader: View
+    private lateinit var homeNavigation: View
     private var immersive = false
     private val selectionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "selected_input_slot" || key == "selected_input_hash") applySelectedInput()
+        if (key == null || key == "selected_input_slot" || key == "selected_input_hash" || key == "selected_input_package")
+            InputUiState.restore(this)
     }
     private val observer = Consumer<String> { message -> renderState(message) }
+    private val inputObserver: () -> Unit = ::renderInputState
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        ratio = uiPrefs.getInt("inputPercent", 47).coerceIn(25, 65)
+        expandedViewport = resources.configuration.screenWidthDp >= 600
+        ratio = readSplitRatio()
         showingProfiles = state?.getBoolean("profiles") ?: false
         hidePanel = state?.getBoolean("fullDisplay") ?: false
         try { profiles = ProfileStore.load(this) }
@@ -101,7 +107,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         profilePage = ScrollView(this).apply { addView(profilesList, FrameLayout.LayoutParams(-1, -2)) }
         root.addView(profilePage, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        workspace = LinearLayout(this)
+        workspace = WorkspacePanes(this).apply {
+            placement = WorkspacePanes.Placement.entries.firstOrNull { it.name == uiPrefs.getString("inputPlacement", null) }
+                ?: WorkspacePanes.Placement.AUTO
+        }
+        foldObserver = FoldWindowObserver(this) { folding -> workspace.folding = folding }
         display = FrameLayout(this).apply { setBackgroundColor(0xff0d141b.toInt()) }
         screen = SurfaceView(this)
         screen.holder.addCallback(this)
@@ -110,15 +120,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         cursor.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         display.addView(cursor, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         screen.setOnTouchListener { view, event ->
-            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         screen.setOnHoverListener { view, event ->
-            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         display.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitDisplay() }
         input = InputPane(this)
         screen.setOnGenericMotionListener { view, event ->
-            activeGuest == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         val workspaceMenu = action("⋮") { showMenu(it) }.apply {
             contentDescription = "接続メニューとInput切替"
@@ -127,7 +137,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
-        runtimePane = RuntimePane(this)
+        runtimePane = RuntimePane(this).apply { visibility = View.GONE }
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(input, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -138,18 +148,32 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             if (right > left && bottom > top) RuntimePane.reportViewport(this, right - left, bottom - top)
         }
         root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        // Reflow for resized windows as well as for Activity recreation on rotation.
-        workspace.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            val oldSide = or - ol > ob - ot
-            val side = r - l > b - t
-            if (oldSide != side && r > l && b > t) workspace.post { applySplit(side) }
+        inputStatus = label("", 12f, R.color.text_muted).apply { visibility = View.GONE }
+        root.addView(inputStatus)
+        homeNavigation = LinearLayout(this).apply {
+            addWeighted(action("接続先", true) { profilePage.smoothScrollTo(0, 0) })
+            addWeighted(action("Input") { openCatalog() })
+            addWeighted(action("設定") { showSettingsMenu() })
         }
-        applySplit(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        root.addView(homeNavigation)
+
+        workspace.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val width = right - left
+            val expanded = width >= dp(600)
+            if (width > 0 && expanded != expandedViewport) {
+                expandedViewport = expanded
+                ratio = readSplitRatio()
+                workspace.post { applySplit() }
+            }
+        }
+        applySplit()
         setContentView(root)
         renderProfiles()
         rdp.observe(observer)
         rdp.observePointer(cursorObserver)
+        InputUiState.restore(this)
+        InputUiState.useRenderer(runtimePane)
+        InputUiState.observe(inputObserver)
         uiPrefs.registerOnSharedPreferenceChangeListener(selectionListener)
     }
 
@@ -176,6 +200,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             else -> message
         }
         homeHeader.visibility = if (session) View.GONE else View.VISIBLE
+        homeNavigation.visibility = if (session) View.GONE else View.VISIBLE
         status.visibility = if (status.text.isEmpty() || (session && rdp.isConnected)) View.GONE else View.VISIBLE
         window.insetsController?.let { controller ->
             if (session && immersive) {
@@ -186,6 +211,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         profilePage.visibility = if (session) View.GONE else View.VISIBLE
         workspace.visibility = if (session) View.VISIBLE else View.GONE
         input.connected(rdp.isConnected)
+        InputUiState.connected(rdp.isConnected)
+        renderInputStatus()
         fitDisplay()
         if (!session) input.release()
         rdp.takeCertificateToSave()?.let { approved ->
@@ -223,17 +250,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
     }
 
-    private fun applySplit(sideBySide: Boolean = workspace.width > workspace.height) {
-        workspace.orientation = if (sideBySide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        val inputWeight = if (ratio == 47) 27f / 58f else ratio / 100f
-        display.layoutParams = if (sideBySide) LinearLayout.LayoutParams(0, -1, 1f - inputWeight)
-            else LinearLayout.LayoutParams(-1, 0, 1f - inputWeight)
-        inputArea.layoutParams = (if (sideBySide) LinearLayout.LayoutParams(0, -1, inputWeight)
-            else LinearLayout.LayoutParams(-1, 0, inputWeight)).apply {
-            if (sideBySide) marginStart = dp(6) else topMargin = dp(6)
-        }
+    private fun ratioKey() = if (expandedViewport) "inputPercentExpanded" else "inputPercentCompact"
+    private fun readSplitRatio() = uiPrefs.getInt(ratioKey(), uiPrefs.getInt("inputPercent", 47)).coerceIn(25, 65)
+
+    private fun applySplit() {
+        workspace.splitPercent = ratio
         inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
         if (hidePanel) input.release()
+        if (::inputStatus.isInitialized) renderInputStatus()
     }
 
     private fun fitDisplay() {
@@ -241,6 +265,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val height = display.height
         if (width == 0 || height == 0) return
         val aspect = rdp.desktopAspect()
+        workspace.desktopAspect = aspect
         val w = minOf(width, (height * aspect).toInt()).coerceAtLeast(1)
         val h = minOf(height, (width / aspect).toInt()).coerceAtLeast(1)
         val params = screen.layoutParams
@@ -427,8 +452,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             } else {
                 menu.add("前回の接続に再接続").setOnMenuItemClickListener { rdp.reconnect(); true }
             }
-            menu.add("Inputを切替・管理").setOnMenuItemClickListener { openCatalog(); true }
-            menu.add("設定").setOnMenuItemClickListener { showSettings(); true }
+            menu.add("Input切替").setOnMenuItemClickListener { openCatalog(); true }
+            menu.add(if (rdp.isActive) "Display設定" else "設定").setOnMenuItemClickListener {
+                if (rdp.isActive) showSettings() else showSettingsMenu()
+                true
+            }
             show()
         }
     }
@@ -440,20 +468,41 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
-        applySelectedInput()
+        InputUiState.restore(this)
+        runtimePane.refresh()
     }
 
-    private fun applySelectedInput() {
-        val (_, guest) = RuntimePane.selection(this)
-        if (guest != activeGuest) {
+    private fun renderInputState() {
+        val state = InputUiState.snapshot()
+        val target = state.target?.takeIf { state.showGuest }
+        if (target != displayedTarget) {
             input.release()
-            HostRuntime.replaceInput()
+            displayedTarget = target
+            runtimePane.onPicture = target?.let { selected ->
+                { picture, reason -> InputUiState.frame(this, runtimePane, selected, picture, reason) }
+            }
+            runtimePane.select(target?.packageName, target?.slot ?: -1, stopPrevious = !state.updating)
         }
-        activeGuest = guest
-        input.visibility = if (guest == null) View.VISIBLE else View.GONE
-        runtimePane.visibility = if (guest == null) View.GONE else View.VISIBLE
-        runtimePane.select(guest, RuntimePane.selectedSlot(this))
-        runtimePane.refresh()
+        input.visibility = if (target == null) View.VISIBLE else View.GONE
+        runtimePane.visibility = if (target == null) View.GONE else View.VISIBLE
+        renderInputStatus()
+    }
+
+    private fun renderInputStatus() {
+        val state = InputUiState.snapshot()
+        inputStatus.visibility = if (workspace.visibility == View.VISIBLE && !hidePanel &&
+            (state.target != null || state.tcp != LoopbackInputServer.Connection.OFF)) View.VISIBLE else View.GONE
+        inputStatus.text = state.failure ?: "${state.effective()} · ${state.route()}"
+    }
+
+    private fun showSettingsMenu() {
+        AlertDialog.Builder(this).setTitle("設定").setItems(arrayOf("Display", "Input", "Runtime管理")) { _, index ->
+            when (index) {
+                0 -> showSettings()
+                1 -> showInputSettings()
+                2 -> startActivity(InputCatalogActivity.runtimeIntent(this))
+            }
+        }.setNegativeButton("閉じる", null).show()
     }
 
     private fun showSettings() {
@@ -461,7 +510,23 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(8))
         }
-        val value = label("表示と入力の面積")
+        val placements = WorkspacePanes.Placement.entries
+        form.addView(label("表示とInputの配置"))
+        val placement = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@DisplayActivity, android.R.layout.simple_spinner_dropdown_item,
+                placements.map { it.label })
+            setSelection(placements.indexOf(workspace.placement))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, index: Int, id: Long) {
+                    workspace.placement = placements[index]
+                    uiPrefs.edit().putString("inputPlacement", placements[index].name).apply()
+                }
+            }
+        }
+        form.addView(placement)
+        if (workspace.inHingeLayout) form.addView(label("現在はヒンジを避ける配置が優先されます。", 12f, R.color.text_muted))
+        val value = label(if (expandedViewport) "広いウィンドウでの面積" else "コンパクトなウィンドウでの面積")
         form.addView(value)
         val ratioText = label("")
         form.addView(ratioText)
@@ -472,15 +537,26 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val slider = SeekBar(this).apply { max = 40; progress = ratio - 25 }
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar: SeekBar) {}
-            override fun onStopTrackingTouch(bar: SeekBar) { uiPrefs.edit().putInt("inputPercent", ratio).apply() }
+            override fun onStopTrackingTouch(bar: SeekBar) { uiPrefs.edit().putInt(ratioKey(), ratio).apply() }
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 ratio = progress + 25; ratioLabel(); applySplit()
             }
         })
         form.addView(slider)
         form.addView(action("初期比率に戻す") {
-            slider.progress = 22; uiPrefs.edit().putInt("inputPercent", 47).apply()
+            slider.progress = 22; uiPrefs.edit().putInt(ratioKey(), 47).apply()
         })
+        form.addView(label("RDPの要求解像度は接続先の編集画面で設定し、次回接続から反映します。", 12f, R.color.text_muted))
+        form.addView(action("システムバーを表示／非表示") { immersive = !immersive; rdp.observe(observer) })
+        form.addView(action("Input領域を表示／非表示") { hidePanel = !hidePanel; applySplit() })
+        AlertDialog.Builder(this).setTitle("Display設定").setView(ScrollView(this).apply { addView(form) }).setPositiveButton("閉じる", null).show()
+    }
+
+    private fun showInputSettings() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
         form.addView(action("内蔵Input設定") { input.showSettings() })
         val legacy = Switch(this).apply {
             text = "外部Inputを許可（ローカルTCP）"
@@ -497,16 +573,20 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         form.addView(legacy)
         form.addView(label("同じ端末のアプリから 127.0.0.1:3390 に認証なしで接続できます。外部Inputを使う間だけ有効にしてください。", 12f, R.color.text_muted))
-        AlertDialog.Builder(this).setTitle("設定").setView(ScrollView(this).apply { addView(form) }).setPositiveButton("閉じる", null).show()
+        AlertDialog.Builder(this).setTitle("Input設定").setView(ScrollView(this).apply { addView(form) }).setPositiveButton("閉じる", null).show()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = rdp.attach(screen, holder.surface)
     override fun surfaceDestroyed(holder: SurfaceHolder) = rdp.detach(screen)
 
-    override fun onStop() { input.release(); super.onStop() }
+    override fun onStart() { super.onStart(); foldObserver.start() }
+    override fun onStop() { foldObserver.stop(); input.release(); super.onStop() }
     override fun onDestroy() {
         certificateDialog?.dismiss()
+        InputUiState.unobserve(inputObserver)
+        InputUiState.forgetRenderer(runtimePane)
+        runtimePane.onPicture = null
         runtimePane.clear()
         rdp.detach(screen)
         rdp.unobserve(observer)

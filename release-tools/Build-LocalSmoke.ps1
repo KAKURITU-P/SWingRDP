@@ -3,7 +3,8 @@ param(
  [Parameter(Mandatory)][string]$SigningKeystore,
  [Parameter(Mandatory)][string]$SigningPasswordFile,
  [Parameter(Mandatory)][string]$WorkDirectory,
- [string]$InputApksDirectory
+ [string]$InputApksDirectory,
+ [string]$RuntimeCandidate
 )
 $ErrorActionPreference='Stop'
 $dir=(New-Item -ItemType Directory -Force $WorkDirectory).FullName
@@ -11,7 +12,7 @@ $test=Join-Path $PSScriptRoot '../app/src/test-device'
 $android=Join-Path $AndroidSdk 'platforms/android-35/android.jar'
 $t=Join-Path $AndroidSdk 'build-tools/34.0.0'
 New-Item -ItemType Directory -Force "$dir/classes","$dir/dex" | Out-Null
-javac -encoding UTF-8 -classpath $android -d "$dir/classes" "$test/LocalSmoke.java" "$test/RuntimeSmoke.java"
+javac -encoding UTF-8 -classpath $android -d "$dir/classes" "$test/LocalSmoke.java" "$test/RuntimeSmoke.java" "$test/RuntimeInstallSmoke.java" "$test/GuestUpdateSmoke.java" "$test/WorkspaceSmoke.java"
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 jar --create --file "$dir/classes.jar" -C "$dir/classes" .
 & "$t/d8.bat" --min-api 33 --lib $android --output "$dir/dex" "$dir/classes.jar"
@@ -26,11 +27,15 @@ if (!(Test-Path "$assets/loopback-tls.p12")) {
 $jarArguments = @('--update', '--file', "$dir/base.apk", '-C', "$dir/dex", 'classes.dex',
     '-C', "$dir", 'assets/loopback-tls.p12')
 if ($InputApksDirectory) {
-    foreach ($name in @('WingRDPad-VN.apk', 'WingRDPad-FX.apk', 'WingRDP-Input-v1.2.10.apk', 'Compatibility-Fixture.apk')) {
+    foreach ($name in @('WingRDPad-VN.apk', 'WingRDPad-FX.apk', 'WingRDP-Input-v1.2.10.apk', 'Compatibility-Fixture.apk','Guest-Update-v1.apk','Guest-Update-v2.apk','Guest-Update-v3.apk')) {
         if (!(Test-Path (Join-Path $InputApksDirectory $name))) { continue }
         Copy-Item -LiteralPath (Join-Path $InputApksDirectory $name) -Destination $assets
         $jarArguments += @('-C', $dir, "assets/$name")
     }
+}
+if ($RuntimeCandidate) {
+    Copy-Item -LiteralPath $RuntimeCandidate -Destination "$assets/Runtime-Candidate.apk"
+    $jarArguments += @('-C', $dir, 'assets/Runtime-Candidate.apk')
 }
 jar @jarArguments
 & "$t/zipalign.exe" -f 4 "$dir/base.apk" "$dir/aligned.apk"

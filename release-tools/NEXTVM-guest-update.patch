@@ -1,0 +1,309 @@
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
+index 05bb3d3..bbb16ca 100644
+--- a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualEngine.kt
+@@ -265,6 +265,13 @@ class VirtualEngine @Inject constructor(
+             }
+ 
+             // Step 16: Load previously installed apps from disk
++            if (android.app.Application.getProcessName() == context.packageName) {
++                val journal = GuestUpdateJournal(virtualRoot)
++                journal.pending()?.let { update ->
++                    killGuestSlot(update.candidateSlot)
++                    journal.recover(update)
++                }
++            }
+             loadInstalledApps()
+ 
+             _status.value = EngineStatus.READY
+@@ -282,7 +289,7 @@ class VirtualEngine @Inject constructor(
+     /**
+      * Install an APK into the virtual environment.
+      */
+-    fun installApp(apkPath: String): VmResult<VirtualApp> {
++    fun installApp(apkPath: String, reservedInstance: String? = null): VmResult<VirtualApp> {
+         ensureInitialized()
+ 
+         Timber.tag(TAG).i("Installing APK: $apkPath")
+@@ -304,7 +311,7 @@ class VirtualEngine @Inject constructor(
+             Timber.tag(TAG).d("Parsed APK: $packageName ($appName)")
+ 
+             // 2. Generate unique instance ID
+-            val instanceId = "${packageName}_${System.currentTimeMillis()}"
++            val instanceId = reservedInstance ?: "${packageName}_${System.currentTimeMillis()}"
+ 
+             // 3. Copy APK to virtual storage
+             val virtualApkPath = copyApkToVirtualStorage(apkPath, instanceId, packageName)
+@@ -457,7 +464,7 @@ class VirtualEngine @Inject constructor(
+     /**
+      * Launch a virtual app by its instance ID.
+      */
+-    fun launchApp(instanceId: String, swingRdpPane: Boolean = false, exercisePane: Boolean = false, remoteGuest: Boolean = false, guestViewport: IntArray? = null): VmResult<Unit> {
++    fun launchApp(instanceId: String, swingRdpPane: Boolean = false, exercisePane: Boolean = false, remoteGuest: Boolean = false, guestViewport: IntArray? = null, returnToCaller: Boolean = false): VmResult<Unit> {
+         ensureInitialized()
+ 
+         val app = findApp(instanceId)
+@@ -502,8 +509,11 @@ class VirtualEngine @Inject constructor(
+                     putExtra(RemoteGuestContent.EXTRA, true)
+                     putExtra(RemoteGuestContent.PACKAGE, app.packageName)
+                     putExtra(GuestViewport.EXTRA, guestViewport)
++                    putExtra(RemoteGuestContent.RETURN_TO_CALLER, returnToCaller)
+                 }
+                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++                // A retired guest's stub task can outlive its process. Reusing it can resurrect its old launch Intent.
++                if (remoteGuest) addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+             }
+ 
+             // 5. Create ClassLoader for guest app (if not cached)
+@@ -567,12 +577,12 @@ class VirtualEngine @Inject constructor(
+     /**
+      * Stop a running virtual app.
+      */
+-    fun stopApp(instanceId: String): VmResult<Unit> {
++    fun stopApp(instanceId: String, releaseSlot: Boolean = true): VmResult<Unit> {
+         val slot = runningApps.remove(instanceId)
+         if (slot != null) {
+             // Kill process in VAMS (takes instanceId, not slot)
+             serviceManager.activityManager.killProcess(instanceId)
+-            processManager.releaseSlot(slot)
++            if (releaseSlot) processManager.releaseSlotForInstance(instanceId)
+             classLoaders.remove(instanceId)
+             val pkg = findApp(instanceId)?.packageName ?: instanceId.substringBefore('_')
+             GuestClassLoaderRegistry.unregister(pkg, instanceId)
+@@ -596,6 +606,90 @@ class VirtualEngine @Inject constructor(
+     /**
+      * Uninstall a virtual app.
+      */
++    fun hasGuestUpdate(): Boolean = GuestUpdateJournal(virtualRoot).pending() != null
++
++    @Synchronized
++    fun beginGuestUpdate(previous: VirtualApp, apkPath: String): VirtualApp {
++        ensureInitialized()
++        val journal = GuestUpdateJournal(virtualRoot)
++        check(journal.pending() == null) { "別のInput更新が進行中です" }
++        check(findApp(previous.instanceId)?.packageName == previous.packageName)
++        check(processManager.getSlotForInstance(previous.instanceId) == previous.processSlot)
++        val candidate = "${previous.packageName}_${java.util.UUID.randomUUID()}"
++        val slot = processManager.allocateSlot(candidate)
++        check(slot in 0..7) { "新版を試すための空き実行枠がありません" }
++        val update = GuestUpdateJournal.Pending(previous.instanceId, candidate, previous.processSlot, slot)
++        try {
++            journal.begin(update)
++            retireForUpdate(previous, keepSlot = true)
++            return when (val installed = installApp(apkPath, candidate)) {
++                is VmResult.Success -> installed.data
++                else -> error("新版の導入に失敗しました")
++            }
++        } catch (error: Exception) {
++            if (journal.pending() == update) rollbackGuestUpdate(candidate)
++            else processManager.releaseSlotForInstance(candidate)
++            throw error
++        }
++    }
++
++    @Synchronized
++    fun commitGuestUpdate(candidate: String) {
++        val journal = GuestUpdateJournal(virtualRoot)
++        val update = checkNotNull(journal.pending())
++        check(update.candidate == candidate && findApp(candidate) != null)
++        journal.commit(update)
++        processManager.releaseSlotForInstance(update.previous)
++    }
++
++    @Synchronized
++    fun rollbackGuestUpdate(candidate: String) {
++        val journal = GuestUpdateJournal(virtualRoot)
++        val update = checkNotNull(journal.pending())
++        check(update.candidate == candidate)
++        val candidateApp = findApp(candidate)
++        if (candidateApp != null) retireForUpdate(candidateApp, keepSlot = false)
++        else killGuestSlot(update.candidateSlot)
++        journal.recover(update)
++        processManager.releaseSlotForInstance(candidate)
++        if (findApp(update.previous) != null) return
++        val previous = checkNotNull(parseAppJson(File(virtualRoot, "apps/${update.previous}.json").readText()))
++        check(File(previous.apkPath).isFile)
++        check(processManager.reserveSavedSlot(previous.instanceId, previous.processSlot))
++        serviceManager.packageManager.registerPackageFromDisk(previous)
++        serviceManager.permissionManager.initializePermissions(
++            previous.packageName, previous.requestedPermissions, previous.permissionOverrides)
++        serviceManager.permissionManager.grantAllPermissions(previous.packageName)
++        binderProxyManager.registerVirtualApp(previous)
++        virtualEnvironmentHook.registerInstance(previous.instanceId, previous.packageName)
++        systemServiceProxyManager.registerVirtualSdcard(
++            previous.instanceId, sandboxManager.getExternalStorageDir(previous.instanceId).absolutePath)
++        _installedApps.value = _installedApps.value + previous.copy(isRunning = false)
++    }
++
++    private fun retireForUpdate(app: VirtualApp, keepSlot: Boolean) {
++        killGuestSlot(app.processSlot)
++        stopApp(app.instanceId, releaseSlot = !keepSlot)
++        serviceManager.packageManager.unregisterPackage(app.packageName)
++        binderProxyManager.unregisterVirtualApp(app.packageName)
++        virtualEnvironmentHook.unregisterInstance(app.instanceId)
++        _installedApps.value = _installedApps.value.filterNot { it.instanceId == app.instanceId }
++    }
++
++    private fun killGuestSlot(slot: Int) {
++        check(slot in 0..7)
++        val manager = checkNotNull(context.getSystemService(android.app.ActivityManager::class.java))
++        val name = "${context.packageName}:p$slot"
++        fun currentPid(): Int? = manager.runningAppProcesses?.firstOrNull {
++            it.processName == name && it.uid == android.os.Process.myUid()
++        }?.pid
++        val pid = currentPid() ?: return
++        android.os.Process.killProcess(pid)
++        val deadline = android.os.SystemClock.elapsedRealtime() + 1500
++        while (currentPid() == pid && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(25)
++        check(currentPid() != pid) { "Inputの旧プロセスを停止できませんでした" }
++    }
++
+     fun uninstallApp(instanceId: String): VmResult<Unit> {
+         ensureInitialized()
+ 
+@@ -1007,8 +1101,8 @@ class VirtualEngine @Inject constructor(
+                         saveVirtualApp(appWithIcon)
+                     }
+ 
++                    check(processManager.reserveSavedSlot(appWithIcon.instanceId, appWithIcon.processSlot))
+                     apps.add(appWithIcon)
+-                    processManager.allocateSlot(appWithIcon.instanceId)
+ 
+                     // Re-register in VPMS on load (lightweight, from disk)
+                     serviceManager.packageManager.registerPackageFromDisk(appWithIcon)
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualProcessManager.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualProcessManager.kt
+index 9d27ed4..d3d0bb5 100644
+--- a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualProcessManager.kt
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/VirtualProcessManager.kt
+@@ -82,6 +82,14 @@ class VirtualProcessManager(
+     /**
+      * Get the slot index for an instance ID.
+      */
++    fun reserveSavedSlot(instanceId: String, slot: Int): Boolean {
++        if (slot !in slots.indices) return false
++        if (slots[slot].isOccupied) return slots[slot].assignedInstanceId == instanceId
++        if (getSlotForInstance(instanceId) >= 0) return false
++        slots[slot] = slots[slot].copy(assignedInstanceId = instanceId, isOccupied = true)
++        return true
++    }
++
+     fun getSlotForInstance(instanceId: String): Int =
+         slots.indexOfFirst { it.assignedInstanceId == instanceId }
+ 
+diff --git a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt
+index acff489..664daae 100644
+--- a/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt
++++ b/core/virtualization/src/main/java/com/nextvm/core/virtualization/engine/RemoteGuestSurfaceService.kt
+@@ -59,17 +59,25 @@ open class RemoteGuestSurfaceService : Service() {
+         val token = data.getBinder("hostToken")
+         val display = getSystemService(DisplayManager::class.java)?.getDisplay(data.getInt("displayId"))
+         val article = RemoteGuestContent.current()
++        val instance = data.getString("instance")
+         if (width !in 1..8192 || height !in 1..8192 ||
+-            token == null || display == null || article == null || article.activity.intent.getStringExtra(RemoteGuestContent.PACKAGE) != data.getString("guest")) {
++            token == null || display == null || article == null || article.activity.intent.getStringExtra(RemoteGuestContent.PACKAGE) != data.getString("guest") ||
++            (instance != null && article.activity.intent.getStringExtra(com.nextvm.core.model.VirtualIntentExtras.INSTANCE_ID) != instance)) {
+             reply(message, FAILED, Bundle().apply { putString("reason", "guest or surface unavailable") })
+             return true
+         }
+         release()
+         try {
+-            message.replyTo.binder.linkToDeath(clientDeath, 0)
+-            client = message.replyTo
++            val replyChannel = message.replyTo
++            val generation = message.arg1
++            replyChannel.binder.linkToDeath(clientDeath, 0)
++            client = replyChannel
+             GuestViewport.apply(article.activity.resources, intArrayOf(width, height, data.getInt("density")))
+-            val root = ObservedContent(article.activity).apply {
++            val root = ObservedContent(article.activity) { root ->
++                if (instance != null && container === root && client?.binder == replyChannel.binder) {
++                    reply(replyChannel, generation, DRAWN, Bundle().apply { putString("instance", instance) })
++                }
++            }.apply {
+                 setOnApplyWindowInsetsListener { _, _ -> android.view.WindowInsets.CONSUMED }
+             }
+             container = root
+@@ -80,7 +88,8 @@ open class RemoteGuestSurfaceService : Service() {
+             }
+             attach(article)
+             val listener: (RemoteGuestContent.Article) -> Unit = { changed ->
+-                if (changed.activity.intent.getStringExtra(RemoteGuestContent.PACKAGE) == data.getString("guest")) attach(changed)
++                if (changed.activity.intent.getStringExtra(RemoteGuestContent.PACKAGE) == data.getString("guest") &&
++                    (instance == null || changed.activity.intent.getStringExtra(com.nextvm.core.model.VirtualIntentExtras.INSTANCE_ID) == instance)) attach(changed)
+             }
+             onGuestChanged = listener
+             RemoteGuestContent.listener = listener
+@@ -104,10 +113,12 @@ open class RemoteGuestSurfaceService : Service() {
+         return true
+     }
+ 
+-    private fun reply(request: Message, what: Int, data: Bundle) {
++    private fun reply(request: Message, what: Int, data: Bundle) = reply(request.replyTo, request.arg1, what, data)
++
++    private fun reply(receiver: Messenger, generation: Int, what: Int, data: Bundle) {
+         try {
+-            request.replyTo.send(Message.obtain(null, what).apply {
+-                arg1 = request.arg1
++            receiver.send(Message.obtain(null, what).apply {
++                arg1 = generation
+                 setData(data)
+             })
+         } catch (_: RemoteException) {
+@@ -139,13 +150,14 @@ open class RemoteGuestSurfaceService : Service() {
+         super.onDestroy()
+     }
+ 
+-    private class ObservedContent(context: Context) : FrameLayout(context) {
++    private class ObservedContent(context: Context, private val onDrawn: (ObservedContent) -> Unit) : FrameLayout(context) {
+         private var firstDraw = true
+         private var moveCount = 0
+         override fun dispatchDraw(canvas: Canvas) {
+             super.dispatchDraw(canvas)
+             if (firstDraw && width > 0 && height > 0) {
+                 firstDraw = false
++                onDrawn(this)
+                 Log.i(TAG, "guest draw uid=${Process.myUid()} pane=${width}x$height")
+             }
+         }
+@@ -169,6 +181,7 @@ open class RemoteGuestSurfaceService : Service() {
+         const val READY = 3
+         const val FAILED = 4
+         const val STOP = 5
++        const val DRAWN = 6
+     }
+ }
+ 
+@@ -184,6 +197,7 @@ class RemoteGuestSurfaceServiceSlot7 : RemoteGuestSurfaceService()
+ internal object RemoteGuestContent {
+     const val EXTRA = "dev.swingrdp.phase4.REMOTE_GUEST"
+     const val PACKAGE = "dev.swingrdp.input.GUEST_PACKAGE"
++    const val RETURN_TO_CALLER = "dev.swingrdp.input.RETURN_TO_CALLER"
+     data class Article(val activity: Activity, val view: View)
+     private var currentArticle: Article? = null
+     var listener: ((Article) -> Unit)? = null
+@@ -194,6 +208,7 @@ internal object RemoteGuestContent {
+         if (next.hasExtra(EXTRA) || guestPackage != previous.getStringExtra(PACKAGE)) return
+         next.putExtra(EXTRA, true)
+         next.putExtra(PACKAGE, guestPackage)
++        next.putExtra(RETURN_TO_CALLER, previous.getBooleanExtra(RETURN_TO_CALLER, false))
+         next.putExtra(GuestViewport.EXTRA, previous.getIntArrayExtra(GuestViewport.EXTRA))
+     }
+ 
+@@ -210,10 +225,12 @@ internal object RemoteGuestContent {
+         listener?.invoke(article)
+         activity.window.decorView.post {
+             if (!activity.isFinishing) {
+-                activity.startActivity(
+-                    Intent().setClassName("dev.swingrdp.app", "dev.swingrdp.integration.DisplayActivity")
+-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+-                )
++                if (!activity.intent.getBooleanExtra(RETURN_TO_CALLER, false)) {
++                    activity.startActivity(
++                        Intent().setClassName("dev.swingrdp.app", "dev.swingrdp.integration.DisplayActivity")
++                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
++                    )
++                }
+                 activity.moveTaskToBack(true)
+             }
+         }

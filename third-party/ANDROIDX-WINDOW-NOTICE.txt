@@ -1,0 +1,28 @@
+SWingRDP Host uses the following Apache License 2.0 components.
+The license text is supplied in SWingRDP-LICENSE in the same APK assets.
+
+AndroidX, Android Open Source Project
+  androidx.window:window:1.3.0
+  androidx.window.extensions.core:core:1.0.0
+  androidx.annotation:annotation-jvm:1.6.0
+  androidx.annotation:annotation-experimental:1.1.0
+  androidx.collection:collection:1.1.0
+  androidx.core:core:1.8.0
+  androidx.concurrent:concurrent-futures:1.0.0
+  androidx.lifecycle:lifecycle-runtime:2.3.1
+  androidx.lifecycle:lifecycle-common:2.3.1
+  androidx.arch.core:core-runtime:2.1.0
+  androidx.arch.core:core-common:2.1.0
+  androidx.versionedparcelable:versionedparcelable:1.1.1
+  https://android.googlesource.com/platform/frameworks/support/
+
+JetBrains and contributors
+  org.jetbrains.kotlin:kotlin-stdlib:2.0.21
+  org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20
+  org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.20
+  org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
+  org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+  org.jetbrains:annotations:23.0.0
+  https://github.com/JetBrains/kotlin
+  https://github.com/Kotlin/kotlinx.coroutines
+  https://github.com/JetBrains/java-annotations

@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -30,6 +29,10 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
     private var link: Link? = null
     private var slot = -1
     private var guest: String? = null
+    private var trialInstance: String? = null
+    var onTrialDraw: (() -> Unit)? = null
+    var isTrialDrawn = false
+        private set
     private var runtimeUid = -1
     private var generation = 0
     private var valid = false
@@ -38,6 +41,13 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
     private var paneWidth = 0
     private var paneHeight = 0
     private val request = Runnable { sendOpen() }
+    var onPicture: ((InputUiState.Picture, String?) -> Unit)? = null
+
+    private fun reportPicture(picture: InputUiState.Picture, reason: String? = null) {
+        val callback = onPicture ?: return
+        val frame = generation
+        main.post { if (frame == generation && onPicture === callback) callback(picture, reason) }
+    }
 
     init {
         addView(status, LayoutParams(-1, -1, Gravity.CENTER))
@@ -54,9 +64,10 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
         }
     }
 
-    fun select(packageName: String?, processSlot: Int) {
-        if (packageName == guest && processSlot == slot) return
-        clear(stop = true)
+    fun select(packageName: String?, processSlot: Int, trialInstance: String? = null, stopPrevious: Boolean = true) {
+        if (packageName == guest && processSlot == slot && trialInstance == this.trialInstance) return
+        clear(stop = stopPrevious)
+        this.trialInstance = trialInstance
         guest = packageName
         slot = processSlot
         if (packageName == null) return
@@ -70,21 +81,24 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
         val intent = Intent().setComponent(ComponentName(PACKAGE, service))
         try { connection.bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
         catch (_: SecurityException) { connection.bound = false }
-        if (!connection.bound) status.text = "Input Runtime に接続できません"
-        refresh()
+        if (!connection.bound) reportPicture(InputUiState.Picture.FAILED, "Input Runtime に接続できません")
+        else refresh()
     }
+
     fun refresh() {
-        if (guest == null || !valid || attached) return
+        if (!canAttach() || main.hasCallbacks(request)) return
         retries = 20
-        main.removeCallbacks(request)
         sendOpen()
     }
+
+    private fun canAttach() = guest != null && valid && !attached && surface.isShown
 
     fun clear(stop: Boolean = false) {
         invalidateSurface(stop)
         link?.let { if (it.bound) context.unbindService(it) }
         link = null
         guest = null
+        trialInstance = null
         slot = -1
     }
 
@@ -92,7 +106,9 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
         main.removeCallbacks(request)
         generation++
         attached = false
+        isTrialDrawn = false
         status.visibility = View.VISIBLE
+        reportPicture(InputUiState.Picture.WAITING)
         val target = guest
         if (stop && target != null) link?.send(5, Bundle().apply { putString("guest", target) })
         else link?.send(2)
@@ -100,32 +116,45 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
 
     @Suppress("DEPRECATION")
     private fun sendOpen() {
-        val target = guest ?: return
-        val token = surface.hostToken ?: return
-        val displayId = surface.display?.displayId ?: return
-        if (!valid || attached || paneWidth == 0 || link?.remote == null) return
-        val data = Bundle().apply {
-            putBinder("hostToken", token)
-            putInt("displayId", displayId)
-            putInt("width", paneWidth)
-            putInt("height", paneHeight)
-            putInt("density", resources.displayMetrics.densityDpi)
-            putString("guest", target)
+        if (!canAttach()) return
+        if (retries-- == 0) {
+            reportPicture(InputUiState.Picture.FAILED, "Input を表示できません。カタログからもう一度適用してください。")
+            return
         }
-        generation++
-        link?.send(1, data)
-        if (retries-- > 0) main.postDelayed(request, 350)
-        else status.text = "Input を表示できません。カタログからもう一度適用してください。"
+
+        val token = surface.hostToken
+        val displayId = surface.display?.displayId
+        if (token != null && displayId != null && paneWidth > 0 && paneHeight > 0) {
+            link?.send(1, Bundle().apply {
+                putBinder("hostToken", token)
+                putInt("displayId", displayId)
+                putInt("width", paneWidth)
+                putInt("height", paneHeight)
+                putInt("density", resources.displayMetrics.densityDpi)
+                putString("guest", guest)
+                putString("instance", trialInstance)
+            })
+        }
+        main.postDelayed(request, 350)
     }
 
     private fun receive(message: Message): Boolean {
-        if (message.sendingUid != runtimeUid || message.what != 3) return true
+        if (message.sendingUid != runtimeUid) return true
+        if (message.what == 6 && message.arg1 == generation && valid && attached &&
+            trialInstance != null && message.data.getString("instance") == trialInstance) {
+            isTrialDrawn = true
+            onTrialDraw?.invoke()
+            return true
+        }
+        if (message.what != 3) return true
         val child = message.data.getParcelable("surface", SurfaceControlViewHost.SurfacePackage::class.java)
             ?: return true
         try {
             if (message.arg1 != generation || !valid || attached || message.data.getString("guest") != guest) return true
+            if (!surface.isShown) return true
             surface.setChildSurfacePackage(child)
             attached = true
+            reportPicture(InputUiState.Picture.VISIBLE)
             main.removeCallbacks(request)
             status.visibility = View.GONE
             android.util.Log.i("SWingRdpRuntimePane", "attached " + guest + " uid=" + runtimeUid +
@@ -146,11 +175,19 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
         var remote: Messenger? = null
         override fun onServiceConnected(name: ComponentName, binder: IBinder) { if (link === this) { remote = Messenger(binder); refresh() } }
         override fun onServiceDisconnected(name: ComponentName) {
+            if (link !== this) return
             remote = null
-            attached = false
-            status.text = "Input Runtime との接続が切れました"
-            status.visibility = View.VISIBLE
+            invalidateSurface()
+            status.text = "Input Runtime との接続を待っています"
             refresh()
+        }
+        override fun onBindingDied(name: ComponentName) {
+            if (link !== this) return
+            invalidateSurface()
+            reportPicture(InputUiState.Picture.FAILED, "Input Runtime が更新されました。再適用してください。")
+        }
+        override fun onNullBinding(name: ComponentName) {
+            if (link === this) reportPicture(InputUiState.Picture.FAILED, "Input Runtime に接続できません")
         }
         fun send(what: Int, payload: Bundle = Bundle()) {
             try {
@@ -164,7 +201,7 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
     }
 
     companion object {
-        private const val PACKAGE = "dev.swingrdp.input.runtime"
+        private const val PACKAGE = RuntimeRelease.PACKAGE
         private const val SERVICE = "com.nextvm.core.virtualization.engine.RemoteGuestSurfaceService"
         private const val SELECTED = "selected_input_hash"
         private const val GUEST = "selected_input_package"
@@ -193,22 +230,19 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
 
         fun selectedSlot(context: Context): Int = context.getSharedPreferences("interface", 0).getInt("selected_input_slot", -1)
 
+        fun clearSavedSlot(context: Context) {
+            context.getSharedPreferences("interface", 0).edit().putInt("selected_input_slot", -1).apply()
+        }
+
         fun remember(context: Context, entry: InputCatalog.Entry?, slot: Int) {
             context.getSharedPreferences("interface", 0).edit()
                 .putString(SELECTED, entry?.sha256()).putString(GUEST, entry?.packageName())
                 .putInt("selected_input_slot", slot).apply()
         }
-        fun matchingUid(context: Context): Int = try {
-            val manager = context.packageManager
-            val uid = manager.getPackageUid(PACKAGE, 0)
-            if (uid != android.os.Process.myUid() &&
-                manager.checkSignatures(context.packageName, PACKAGE) == PackageManager.SIGNATURE_MATCH &&
-                manager.getPackageInfo(PACKAGE, 0).longVersionCode >= 3 &&
-                manager.getApplicationInfo(PACKAGE, 0).flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0
-            ) uid else -1
-        } catch (_: PackageManager.NameNotFoundException) { -1 }
+        fun matchingUid(context: Context): Int = RuntimeRelease.installed(context).uid
 
-        fun launch(activity: Activity, entry: InputCatalog.Entry, viewport: IntArray, result: android.os.ResultReceiver) {
+        fun launch(activity: Activity, entry: InputCatalog.Entry, viewport: IntArray, result: android.os.ResultReceiver,
+            replaceOriginal: String? = null, returnToCaller: Boolean = false) {
             val uid = matchingUid(activity)
             check(uid >= 0)
             val uri = CatalogApkProvider.issue(activity, entry.sha256(), uid)
@@ -221,6 +255,8 @@ internal class RuntimePane(context: Context) : FrameLayout(context), SurfaceHold
             val intent = Intent().setClassName(PACKAGE, "com.nextvm.app.SwingRdpStageOneActivity")
                 .setData(uri).putExtra("guest", entry.packageName()).putExtra("viewport", viewport).putExtra("result", resultToken)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (replaceOriginal != null) intent.putExtra("replaceOriginal", replaceOriginal)
+            if (returnToCaller) intent.putExtra("returnToCaller", true)
             try {
                 activity.startActivity(intent)
             } catch (error: RuntimeException) {

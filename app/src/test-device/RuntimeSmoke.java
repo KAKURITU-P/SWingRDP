@@ -9,6 +9,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import java.lang.reflect.Method;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
@@ -366,6 +371,8 @@ final class RuntimeSmoke {
                 status.putString("stream", "PASS: Embedded " + expected + " from Runtime UID " + uid.getInt(pane) + "\n");
                 test.sendStatus(0, status);
                 android.util.Log.i("SWingRdpCapture", "ready " + name);
+                if ("Compatibility-Fixture.apk".equals(name))
+                    verifyGuestReattach(test, activity, expected, hash);
                 SystemClock.sleep(1100);
             }
         } finally {
@@ -382,8 +389,61 @@ final class RuntimeSmoke {
                 else editor.remove(key);
             }
             editor.commit();
-            var resume = method(activity.getClass(), "onResume");
-            test.runOnMainSync(() -> invoke(resume, activity));
+            test.waitForIdleSync();
+        }
+    }
+
+    private static void verifyGuestReattach(Instrumentation test, Activity activity, String guest, String hash)
+            throws Exception {
+        var loader = activity.getClassLoader();
+        var runtime = loader.loadClass("dev.swingrdp.integration.HostRuntime");
+        Object listener = field(runtime, "legacy").get(null);
+        var type = listener.getClass();
+        var ui = loader.loadClass("dev.swingrdp.integration.InputUiState");
+        Object uiState = field(ui, "INSTANCE").get(null);
+        var builtIn = method(ui, "builtIn", Context.class);
+        method(type, "start").invoke(listener);
+        try (var peer = new Socket("127.0.0.1", 3390)) {
+            peer.setSoTimeout(2000);
+            var response = new BufferedReader(new InputStreamReader(peer.getInputStream(), StandardCharsets.UTF_8));
+            var firstLine = response.readLine();
+            if (firstLine == null || !"config".equals(new org.json.JSONObject(firstLine).getString("t")))
+                throw new AssertionError("Input TCP peer did not receive config");
+            peer.getOutputStream().write("{\"t\":\"mouse\",\"dx\":1}\n".getBytes(StandardCharsets.UTF_8));
+            var monitor = test.addMonitor(activity.getClass().getName(), null, false);
+            test.runOnMainSync(activity::recreate);
+            Activity recreated = test.waitForMonitorWithTimeout(monitor, 5000);
+            test.removeMonitor(monitor);
+            if (recreated == null) throw new AssertionError("Selected Input host did not recreate");
+            Object pane = field(recreated.getClass(), "runtimePane").get(recreated);
+            var attached = field(pane.getClass(), "attached");
+            var selected = field(pane.getClass(), "guest");
+            var uid = field(pane.getClass(), "runtimeUid");
+            var prefs = recreated.getSharedPreferences("interface", 0);
+            long limit = SystemClock.uptimeMillis() + 9000;
+            test.waitForIdleSync();
+            while (!attached.getBoolean(pane) && SystemClock.uptimeMillis() < limit) {
+                SystemClock.sleep(100);
+                test.waitForIdleSync();
+            }
+            if (!attached.getBoolean(pane) || !guest.equals(selected.get(pane)) || uid.getInt(pane) <= 0 ||
+                uid.getInt(pane) == android.os.Process.myUid() || !hash.equals(prefs.getString("selected_input_hash", null)))
+                throw new AssertionError("Selected guest did not attach again with the same approval target and a separate UID");
+            peer.setSoTimeout(400);
+            try {
+                peer.getInputStream().read();
+                throw new AssertionError("Existing Input TCP peer closed during Activity recreation");
+            } catch (SocketTimeoutException stillOpen) {}
+            peer.setSoTimeout(1500);
+            test.runOnMainSync(() -> invoke(builtIn, uiState, recreated));
+            try {
+                if (peer.getInputStream().read() != -1) throw new AssertionError("The old Input peer remained active");
+            } catch (java.net.SocketException closed) {}
+            var status = new Bundle();
+            status.putString("stream", "PASS: same guest/UID and TCP peer after Activity recreation; deliberate Input switch disconnected peer\n");
+            test.sendStatus(0, status);
+        } finally {
+            method(type, "close").invoke(listener);
         }
     }
 

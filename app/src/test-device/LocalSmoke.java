@@ -17,9 +17,11 @@ import java.nio.charset.StandardCharsets;
 public final class LocalSmoke extends Instrumentation {
     private boolean captureScreenshots;
     private String suite = "";
+    private Bundle options;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        options = arguments == null ? new Bundle() : arguments;
         captureScreenshots = arguments != null && "true".equals(arguments.getString("screenshots"));
         if (arguments != null) suite = arguments.getString("suite", "");
         start();
@@ -29,6 +31,12 @@ public final class LocalSmoke extends Instrumentation {
         var result = new Bundle();
         try {
             var app = getTargetContext();
+            if ("runtime-install".equals(suite)) {
+                RuntimeInstallSmoke.run(this, app, options.getString("expected", ""),
+                    "true".equals(options.getString("network")), "true".equals(options.getString("stage")));
+                finish(Activity.RESULT_OK, stream("PASS: Runtime installation suite"));
+                return;
+            }
             if ("standard".equals(suite)) {
                 RuntimeSmoke.standardPad(this, app);
                 finish(Activity.RESULT_OK, stream("PASS: Standard Input suite"));
@@ -37,6 +45,11 @@ public final class LocalSmoke extends Instrumentation {
             var display = new Intent().setClassName(app, "dev.swingrdp.integration.DisplayActivity");
             var activity = startActivitySync(display.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
+            if ("fold".equals(suite)) {
+                WorkspaceSmoke.run(this, activity);
+                finish(Activity.RESULT_OK, stream("PASS: Fold geometry suite"));
+                return;
+            }
             if ("haptics".equals(suite)) {
                 RuntimeSmoke.haptics(this, activity);
                 finish(Activity.RESULT_OK, stream("PASS: Haptics controls and keyboard taps"));
@@ -63,6 +76,10 @@ public final class LocalSmoke extends Instrumentation {
             }
             var recreated = addMonitor("dev.swingrdp.integration.DisplayActivity", null, false);
             testTransport(activity, owner, controller, listener);
+            if ("guest-update".equals(suite)) {
+                finish(Activity.RESULT_OK, stream("PASS: guest version update suite"));
+                return;
+            }
             if ("panes".equals(suite)) {
                 finish(Activity.RESULT_OK, stream("Finished APK pane suite. See per-package results."));
                 return;
@@ -272,7 +289,7 @@ public final class LocalSmoke extends Instrumentation {
         var entry = loader.loadClass("dev.swingrdp.integration.InputCatalog$Entry");
         var installed = loader.loadClass("dev.swingrdp.integration.InstalledInput");
         var constructor = entry.getDeclaredConstructor(String.class, String.class, String.class,
-            String.class, java.util.List.class);
+            long.class, String.class, java.util.List.class);
         constructor.setAccessible(true);
         var verify = method(installed, "verifiedLaunch", android.content.Context.class, entry);
         String[] names = { "com.kakuritu.wingrdpad.vn", "com.kakuritu.wingrdpad.vol2" };
@@ -293,7 +310,7 @@ public final class LocalSmoke extends Instrumentation {
                 for (int count; (count = input.read(buffer)) != -1;) digest.update(buffer, 0, count);
             }
             String actual = String.format("%064x", new java.math.BigInteger(1, digest.digest()));
-            Object reference = constructor.newInstance(name, name, "1.0.1", hashes[i], java.util.List.of());
+            Object reference = constructor.newInstance(name, name, "1.0.1", 3L, hashes[i], java.util.List.of());
             try {
                 var intent = (Intent) verify.invoke(null, app, reference);
                 if (!actual.equals(hashes[i]) || intent == null || info.uid == android.os.Process.myUid())
@@ -358,6 +375,20 @@ public final class LocalSmoke extends Instrumentation {
                 waitForIdleSync();
                 android.os.SystemClock.sleep(250);
                 capture(activity.getWindow(), "workspace");
+                if ("guest-update".equals(suite)) {
+                    GuestUpdateSmoke.run(this, activity);
+                    first.setSoTimeout(450);
+                    try {
+                        first.getInputStream().read();
+                        throw new AssertionError("Original RDP transport changed during guest update");
+                    } catch (SocketTimeoutException stillOpen) {}
+                    server.setSoTimeout(350);
+                    try (var duplicate = server.accept()) {
+                        throw new AssertionError("Guest update opened another RDP transport");
+                    } catch (SocketTimeoutException noNewSocket) {}
+                    sendStatus(0, stream("PASS: original pending RDP transport survived rollback and commit"));
+                    return;
+                }
                 if (!"core".equals(suite)) RuntimeSmoke.switchInputs(this, activity);
                 if ("panes".equals(suite)) return;
                 testInputHandoff(owner, listener);

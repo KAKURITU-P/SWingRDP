@@ -12,8 +12,8 @@ function Update-Source([string]$relative, [scriptblock]$edit) {
 }
 
 Update-Source 'app/build.gradle.kts' { param($source)
-    $source = $source.Replace('versionCode = 2','versionCode = 3')
-    $source = $source.Replace('versionName = "0.1.3-preview"','versionName = "0.2.0"')
+    $source = $source.Replace('versionCode = 2','versionCode = 9')
+    $source = $source.Replace('versionName = "0.1.3-preview"','versionName = "0.3.0"')
     $source = $source.Replace('minSdk = 26','minSdk = 33')
     $source = $source.Replace('isMinifyEnabled = true', 'isDebuggable = false' + "`n" + '            isMinifyEnabled = false')
     $source = $source.Replace('isShrinkResources = true','isShrinkResources = false')
@@ -37,8 +37,15 @@ $debug = Join-Path $root 'app/src/debug/AndroidManifest.xml'
 $release = Join-Path $root 'app/src/release'
 New-Item -ItemType Directory -Force -Path "$release/java/com/nextvm/app" | Out-Null
 Move-Item -LiteralPath $debug -Destination "$release/AndroidManifest.xml"
+Update-Source 'app/src/release/AndroidManifest.xml' { param($source)
+    $source.Replace('    <application>', @'
+    <application>
+        <service android:name=".RuntimeGuestUpdateService" android:exported="true"
+            android:permission="dev.swingrdp.permission.OPEN_INPUT" />
+'@.TrimEnd())
+}
 Remove-Item -LiteralPath (Join-Path $root 'app/src/debug/java/com/nextvm/app/SwingRdpStageOneActivity.kt')
-Copy-Item -LiteralPath "$repo/runtime-preview/SwingRdpStageOneActivity.kt" -Destination "$release/java/com/nextvm/app/"
+Copy-Item -LiteralPath "$repo/runtime-preview/SwingRdpStageOneActivity.kt","$repo/runtime-preview/RuntimeGuestTrial.kt" -Destination "$release/java/com/nextvm/app/"
 Remove-Item -LiteralPath (Join-Path $root 'app/src/main/java/com/nextvm/app/MainActivity.kt')
 foreach ($source in @('NextVmFcmService.kt', 'NextVmC2dmReceiver.kt')) {
     Remove-Item -LiteralPath (Join-Path $root "app/src/main/java/com/nextvm/app/fcm/$source")
@@ -63,6 +70,10 @@ Update-Source 'core/binder/src/main/java/com/nextvm/core/binder/proxy/SystemServ
 "@
     $source.Replace($start, $inputProxies + "`n" + $start)
 }
+
+& git -C $root apply --whitespace=nowarn "$repo/release-tools/NEXTVM-guest-update.patch"
+if ($LASTEXITCODE -ne 0) { throw "Could not apply the guest update integration patch" }
+Copy-Item -LiteralPath "$repo/runtime-preview/GuestUpdateJournal.kt" -Destination (Join-Path $root $engine)
 
 $licenses = Join-Path $release 'assets/licenses'
 New-Item -ItemType Directory -Force -Path $licenses | Out-Null

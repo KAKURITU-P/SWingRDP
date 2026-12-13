@@ -17,7 +17,7 @@ import java.util.List;
 final class InputCatalog {
     private final Context context;
     private final File directory;
-    record Entry(String title, String packageName, String version, String sha256, List<String> signers) {}
+    record Entry(String title, String packageName, String version, long versionCode, String sha256, List<String> signers) {}
 
     InputCatalog(Context context) {
         this.context = context.getApplicationContext();
@@ -105,7 +105,7 @@ final class InputCatalog {
         info.applicationInfo.sourceDir = apk.getPath();
         info.applicationInfo.publicSourceDir = apk.getPath();
         return new Entry(manager.getApplicationLabel(info.applicationInfo).toString(), info.packageName,
-            info.versionName + " (" + info.getLongVersionCode() + ")", hash, List.copyOf(signers));
+            info.versionName + " (" + info.getLongVersionCode() + ")", info.getLongVersionCode(), hash, List.copyOf(signers));
     }
 
     static String hash(java.nio.file.Path path) throws IOException {
@@ -122,7 +122,7 @@ final class InputCatalog {
         catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
-    private static String hex(byte[] bytes) {
+    static String hex(byte[] bytes) {
         var value = new StringBuilder(bytes.length * 2);
         for (byte item : bytes) {
             value.append(Character.forDigit((item >>> 4) & 15, 16));

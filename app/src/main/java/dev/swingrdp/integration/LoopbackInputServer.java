@@ -17,6 +17,30 @@ final class LoopbackInputServer implements AutoCloseable {
     private ServerSocket listener;
     private Socket client;
     private InputDispatcher.Source clientSource;
+    private boolean clientSentInput;
+    private boolean trialPaused;
+    enum Connection { OFF, LISTENING, CONNECTED, ACTIVE, PAUSED }
+
+    synchronized void setTrialPaused(boolean paused) {
+        trialPaused = paused;
+        if (paused) disconnectPeer();
+        else connectionChanged();
+    }
+    private volatile Runnable connectionObserver;
+
+    synchronized Connection connection() {
+        if (listener == null) return Connection.OFF;
+        if (trialPaused) return Connection.PAUSED;
+        if (client == null) return Connection.LISTENING;
+        return clientSentInput ? Connection.ACTIVE : Connection.CONNECTED;
+    }
+
+    void setConnectionObserver(Runnable observer) { connectionObserver = observer; }
+
+    private void connectionChanged() {
+        var observer = connectionObserver;
+        if (observer != null) observer.run();
+    }
 
     LoopbackInputServer(InputDispatcher dispatcher) { this.dispatcher = dispatcher; }
 
@@ -27,6 +51,7 @@ final class LoopbackInputServer implements AutoCloseable {
         closeQuietly(client);
         client = null;
         clientSource = null;
+        connectionChanged();
     }
 
     synchronized void start() throws IOException {
@@ -42,6 +67,7 @@ final class LoopbackInputServer implements AutoCloseable {
         listener = socket;
         new Thread(() -> accept(socket), "wing-input-listener").start();
         Log.i(TAG, "legacy enabled on 127.0.0.1:3390");
+        connectionChanged();
     }
 
     private void accept(ServerSocket socket) {
@@ -49,13 +75,15 @@ final class LoopbackInputServer implements AutoCloseable {
             while (!socket.isClosed()) {
                 Socket peer = socket.accept();
                 synchronized (this) {
-                    InputDispatcher.Source source = listener == socket && client == null ? dispatcher.tryAcquire() : null;
+                    InputDispatcher.Source source = listener == socket && client == null && !trialPaused ? dispatcher.tryAcquire() : null;
                     if (source == null) {
                         closeQuietly(peer);
                         continue;
                     }
                     client = peer;
                     clientSource = source;
+                    clientSentInput = false;
+                    connectionChanged();
                     new Thread(() -> receive(peer, source), "wing-input-peer").start();
                 }
             }
@@ -89,15 +117,31 @@ final class LoopbackInputServer implements AutoCloseable {
                 if (line == null) break;
                 rate.accept(System.nanoTime());
                 if (!InputFrames.isFlatObject(line)) continue;
-                try { established |= dispatch(source, new JSONObject(line)); }
-                catch (JSONException malformed) { /* Skip a malformed frame. */ }
+                try {
+                    var message = new JSONObject(line);
+                    if (dispatch(source, message)) {
+                        established = true;
+                        if (!"hello".equals(message.optString("t"))) {
+                            synchronized (this) {
+                                if (client == peer && !clientSentInput) {
+                                    clientSentInput = true;
+                                    connectionChanged();
+                                }
+                            }
+                        }
+                    }
+                } catch (JSONException malformed) { /* Skip a malformed frame. */ }
             }
         } catch (IOException error) {
             Log.i(TAG, "peer disconnected: " + error.getClass().getSimpleName());
         } finally {
             source.close();
             synchronized (this) {
-                if (client == peer) { client = null; clientSource = null; }
+                if (client == peer) {
+                    client = null;
+                    clientSource = null;
+                    connectionChanged();
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.swingrdp.app">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <permission android:name="dev.swingrdp.permission.EMBED_INPUT" android:protectionLevel="signature" />
     <uses-permission android:name="dev.swingrdp.permission.OPEN_INPUT" />
     <uses-permission android:name="dev.swingrdp.permission.EMBED_INPUT" />
@@ -13,6 +14,8 @@
         android:theme="@style/SwingRdpTheme">
         <provider android:name="dev.swingrdp.integration.CatalogApkProvider"
             android:authorities="dev.swingrdp.app.input" android:exported="false" android:grantUriPermissions="true" />
+        <provider android:name="dev.swingrdp.integration.RuntimeApkProvider"
+            android:authorities="dev.swingrdp.app.runtime-apk" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name="dev.swingrdp.integration.InputCatalogActivity" android:exported="false" />
         <activity android:name="dev.swingrdp.integration.DisplayActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter>

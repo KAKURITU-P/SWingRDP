@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$AndroidSdk,
     [Parameter(Mandatory)][string]$NativeLibrary,
+    [Parameter(Mandatory)][string]$SignedRuntime,
     [Parameter(Mandatory)][string]$FreeRdpLibraries,
     [Parameter(Mandatory)][string]$SigningKeystore,
     [Parameter(Mandatory)][string]$SigningPasswordFile,
@@ -12,11 +13,10 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
 $work = (New-Item -ItemType Directory -Force $WorkDirectory).FullName
 $tools = Join-Path $AndroidSdk 'build-tools/34.0.0'
-$android = Join-Path $AndroidSdk 'platforms/android-35/android.jar'
 $input = "$repo/app/src/main"
 $lib = "$work/package/lib/arm64-v8a"
 $licenses = "$work/package/assets/licenses"
-New-Item -ItemType Directory -Force "$work/classes","$work/kotlin","$work/generated","$work/dex",$lib,$licenses | Out-Null
+New-Item -ItemType Directory -Force $lib,$licenses | Out-Null
 $sums = @{
     'libfreerdp-client3.so' = 'd816d2b10b33108bd57ffdca4865fa07d34642ea5cda62daed9fa41f7251e672'
     'libfreerdp3.so' = 'f59b98e97c8a7b8ebb3eb689edda93133ffd17f3c734ba07bd5d5f3093e8221a'
@@ -30,47 +30,34 @@ foreach ($name in $sums.Keys) {
 Copy-Item -LiteralPath $NativeLibrary -Destination "$lib/libwingrdp.so"
 Copy-Item -LiteralPath "$repo/LICENSE" -Destination "$licenses/SWingRDP-LICENSE"
 Get-ChildItem -LiteralPath "$repo/third-party" -File | Copy-Item -Destination $licenses
-
-function KotlinJar([string]$group, [string]$artifact, [string]$version) {
-    $base = Join-Path $KotlinCache "$group/$artifact/$version"
-    $jar = Get-ChildItem -LiteralPath $base -Recurse -File -Filter "$artifact-$version.jar" | Select-Object -First 1
-    if (-not $jar) { throw "Missing Kotlin artifact: $artifact $version" }
-    $jar.FullName
+$runtime = (Resolve-Path -LiteralPath $SignedRuntime).Path
+$metadata = & "$tools/aapt2.exe" dump badging $runtime
+if ($LASTEXITCODE -ne 0 -or !($metadata -match "name='dev\.swingrdp\.input\.runtime' versionCode='9' versionName='0\.3\.0'") -or
+    ($metadata -match '^application-debuggable')) { throw 'Unsupported Runtime APK for the v0.3.0 Host' }
+$signers = & "$tools/apksigner.bat" verify --min-sdk-version 33 --print-certs $runtime
+if ($LASTEXITCODE -ne 0 -or !($signers -match 'Signer #1 certificate SHA-256 digest: 7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d')) {
+    throw 'Runtime is not signed with the WingRDP release certificate'
 }
-$compilerStdlib = KotlinJar org.jetbrains.kotlin kotlin-stdlib 2.0.21
-$stdlib = KotlinJar org.jetbrains.kotlin kotlin-stdlib 1.9.23
-$annotations = KotlinJar org.jetbrains annotations 13.0
-$compiler = @(
-    (KotlinJar org.jetbrains.kotlin kotlin-compiler-embeddable 2.0.21)
-    $compilerStdlib
-    (KotlinJar org.jetbrains.kotlin kotlin-script-runtime 2.0.21)
-    (KotlinJar org.jetbrains.kotlin kotlin-reflect 1.6.10)
-    (KotlinJar org.jetbrains.kotlin kotlin-daemon-embeddable 2.0.21)
-    (KotlinJar org.jetbrains.intellij.deps trove4j 1.0.20200330)
-    (KotlinJar org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.6.4)
-    $annotations
-) -join ';'
+(Get-FileHash -Algorithm SHA256 -LiteralPath $runtime).Hash.ToLowerInvariant() |
+    Set-Content -LiteralPath "$work/package/assets/runtime-release.sha256" -Encoding ascii
 
-& "$tools/aapt2.exe" compile --dir "$input/res" -o "$work/resources.zip"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/aapt2.exe" link -I $android --manifest "$input/AndroidManifest.xml" --java "$work/generated" --min-sdk-version 33 --target-sdk-version 34 --version-code 8 --version-name 0.2.0 -o "$work/base.apk" "$work/resources.zip"
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$sources = Get-ChildItem -LiteralPath "$input/java","$work/generated" -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName
-& "$env:JAVA_HOME/bin/javac.exe" -encoding UTF-8 -classpath $android -d "$work/classes" $sources
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$kotlin = Get-ChildItem -LiteralPath "$input/kotlin" -Recurse -Filter '*.kt' | Select-Object -ExpandProperty FullName
-& "$env:JAVA_HOME/bin/java.exe" -cp $compiler org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-reflect -no-stdlib -language-version 1.9 -api-version 1.9 -jvm-target 17 -classpath "$android;$stdlib;$annotations;$work/classes" -d "$work/kotlin" $kotlin
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$env:JAVA_HOME/bin/jar.exe" --create --file "$work/classes.jar" -C "$work/classes" . -C "$work/kotlin" .
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/d8.bat" --release --min-api 33 --lib $android --output "$work/dex" "$work/classes.jar" $stdlib
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$env:JAVA_HOME/bin/jar.exe" --update --file "$work/base.apk" -C "$work/dex" . -C "$work/package" lib -C "$work/package" assets
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-& "$tools/zipalign.exe" -f 4 "$work/base.apk" "$work/aligned.apk"
+$gradleProject = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName
+Get-ChildItem -LiteralPath "$repo/release-tools/host-gradle" -File | Copy-Item -Destination $gradleProject
+$manifest = [IO.File]::ReadAllText("$input/AndroidManifest.xml") -replace ' package="dev\.swingrdp\.app"', ''
+[IO.File]::WriteAllText("$gradleProject/AndroidManifest.xml", $manifest)
+$env:ANDROID_HOME = (Resolve-Path -LiteralPath $AndroidSdk).Path
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:GRADLE_USER_HOME = (Resolve-Path -LiteralPath (Join-Path $KotlinCache "../../..")).Path
+$gradle = Get-ChildItem -LiteralPath "$env:GRADLE_USER_HOME/wrapper/dists/gradle-8.9-bin" -Recurse -File -Filter gradle.bat | Select-Object -First 1
+if (!$gradle) { throw "Gradle 8.9 is required in the existing Android build cache" }
+& $gradle.FullName -p $gradleProject --max-workers 3 :assembleRelease "-PswingHostSource=$input" "-PswingHostPackage=$work/package"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$apk = "$work/SWingRDP-v0.2.0-arm64-v8a.apk"
+$unsigned = Get-ChildItem -LiteralPath "$gradleProject/build/outputs/apk/release" -Filter "*-release-unsigned.apk" -File | Select-Object -First 1
+if (!$unsigned) { throw "Gradle did not create the unsigned Host APK" }
+& "$tools/zipalign.exe" -f 4 $unsigned.FullName "$work/aligned.apk"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$apk = "$work/SWingRDP.apk"
 & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" --out $apk "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & "$tools/apksigner.bat" verify --verbose --print-certs $apk

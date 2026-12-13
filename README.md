@@ -2,6 +2,20 @@
 
 SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、既存TCP Input Protocolでキー・マウス操作を受け取ります。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
 
+## v0.3.0 Pre-release
+
+- **接続先**で登録・接続します。**Input**から内蔵Inputまたは登録済みの外部Inputを選び、**Input管理**からAPKの追加・版の差し替えを行います。**Runtime管理**で別UIDのRuntimeを導入・更新します。
+- 同一パッケージ・同一署名の上位版は、確認画面で新版のSHA-256を承認して試行します。旧版と保存済みデータを保持し、試行中の起動失敗は旧版へ戻します。新版は新しいデータ領域で開始します。
+- **設定 → Display** で自動・上下・左右を選べます。初期比率はInput対RDP表示が27:31です。Jetpack WindowManagerがヒンジの分離・遮蔽を報告する場合は、その境界を避けて配置します。接続先ごとのRDPデスクトップ解像度は接続先の編集画面で設定します。
+
+Android 13以降のARM64向けです。Host APKから使い始め、外部Inputを利用するときにRuntimeを導入できます。Fold実機の開閉、Obtainiumによる実更新、認証済み実RDPでの描画・Input切替は未検証です。
+
+[v0.3.0配布ページ](https://github.com/KAKURITU-P/SWingRDP/releases/tag/v0.3.0) · [Release Notes](docs/release-v0.3.0.md) · [Obtainiumインポート設定](docs/obtainium.json) · [v0.3.0統合検証](docs/v0.3.0-integration.md) · [既知の制限](docs/known-limitations.md)
+
+## v0.2.1 変更内容
+
+初回はAndroid 13以降のARM64端末へ `SWingRDP.apk` を入れると、内蔵Inputを利用できます。外部Inputを画面内で使う場合は、**メニュー → Inputを切替・管理** から互換Runtimeを取得し、Androidのインストーラーで導入します。HostとRuntimeはObtainiumでも個別に追跡できます。 [導入・更新と構成](docs/release-v0.2.1.md) · [Obtainiumインポート設定](docs/obtainium.json)
+
 ## v0.2.0 プレリリース
 
 Android 13以降のARM64端末向けです。NEXTVMを基盤に、Hostと別UIDのInput Runtimeを用意します。［[Host・Runtime APKとSHA-256](https://github.com/KAKURITU-P/SWingRDP/releases/tag/v0.2.0)］導入・更新、署名、動作範囲は［[製品Runtimeの手順と検証](docs/product-runtime-v0.2.0.md)］に記載しています。
@@ -51,10 +65,10 @@ ARM64・Android 13以降向けの署名済み検証APKです。認証済みRDP�
 
 ## ビルド
 
-JDK 17、Android SDK 35、Build Tools 34.0.0、Android NDK 29.0.14206865、CMake 3.22.1、Ninja、Kotlinコンパイラー2.0.21（言語・API 1.9）と標準ライブラリ1.9.23を使用しました。Kotlinの解決済み依存ファイルを含むGradleキャッシュの modules-2/files-2.1 を用意してください。WingRDPの固定コミット `f2656aa0c01b873eceffe755f3270c03134f9019` に含まれるARM64用のFreeRDP 3.34.2、WinPR、対応するFreeRDPインストールプレフィックスが必要です。[再利用元](https://github.com/KAKURITU-P/WingRDP/tree/f2656aa0c01b873eceffe755f3270c03134f9019)
+JDK 17、Android SDK 35、Build Tools 34.0.0、Android NDK 29.0.14206865、CMake 3.22.1、Ninja、Gradle 8.9、Android Gradle Plugin 8.7.3、Kotlin 2.0.21を使用します。Gradle 8.9の配布物と依存の解決に使うGradleキャッシュの modules-2/files-2.1 を `-KotlinCache` に渡してください。Hostは環境に応じたFold情報の取得にJetpack WindowManager 1.3.0を使用します。WingRDPの固定コミット `f2656aa0c01b873eceffe755f3270c03134f9019` に含まれるARM64用のFreeRDP 3.34.2、WinPR、対応するFreeRDPインストールプレフィックスが必要です。[再利用元](https://github.com/KAKURITU-P/WingRDP/tree/f2656aa0c01b873eceffe755f3270c03134f9019)
 
 ```powershell
-# $ndk、$ninja、$freerdpPrefix、$sdk、$keystore、$passwordFile はローカルのパス
+# $ndk、$ninja、$freerdpPrefix、$sdk、$signedRuntime、$keystore、$passwordFile はローカルのパス
 cmake -S app/src/main/cpp -B build/native -G Ninja `
   "-DCMAKE_MAKE_PROGRAM=$ninja" `
   "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" `
@@ -62,7 +76,7 @@ cmake -S app/src/main/cpp -B build/native -G Ninja `
   "-DFREERDP_INSTALL_ROOT=$freerdpPrefix"
 cmake --build build/native
 .\release-tools\Build-Apk.ps1 -AndroidSdk $sdk -NativeLibrary build/native/libwingrdp.so `
-  -FreeRdpLibraries "$freerdpPrefix/lib" -SigningKeystore $keystore `
+  -FreeRdpLibraries "$freerdpPrefix/lib" -SignedRuntime $signedRuntime -SigningKeystore $keystore `
   -SigningPasswordFile $passwordFile -KotlinCache $kotlinCache -WorkDirectory build/apk
 ```
 

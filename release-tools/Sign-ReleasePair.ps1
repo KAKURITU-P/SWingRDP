@@ -1,7 +1,9 @@
+﻿[CmdletBinding(DefaultParameterSetName = 'Runtime')]
 param(
     [Parameter(Mandatory)][string]$ApkSigner,
-    [Parameter(Mandatory)][string]$UnsignedHost,
-    [Parameter(Mandatory)][string]$UnsignedRuntime,
+    [Parameter(Mandatory, ParameterSetName = 'Runtime')][string]$UnsignedRuntime,
+    [Parameter(Mandatory, ParameterSetName = 'Pair')][string]$UnsignedHost,
+    [Parameter(Mandatory, ParameterSetName = 'Pair')][string]$SignedRuntime,
     [Parameter(Mandatory)][string]$Lineage,
     [Parameter(Mandatory)][string]$PreviousKeystore,
     [Parameter(Mandatory)][string]$PreviousAlias,
@@ -21,20 +23,41 @@ if ($env:SWINGRDP_CURRENT_KEYPASS) { $new += @('--key-pass', 'env:SWINGRDP_CURRE
 if ($env:SWINGRDP_PREVIOUS_KEYPASS) { $old += @('--key-pass', 'env:SWINGRDP_PREVIOUS_KEYPASS') }
 $dir = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 $expectedSigner = '7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d'
-$artifacts = @(
-    @{ Source = $UnsignedHost; Name = 'SWingRDP-v0.2.0-arm64-v8a.apk' },
-    @{ Source = $UnsignedRuntime; Name = 'SWingRDP-InputRuntime-v0.2.0.apk' }
-)
-$checksums = foreach ($artifact in $artifacts) {
-    $file = Join-Path $dir $artifact.Name
-    & $ApkSigner sign @old --next-signer @new --lineage $Lineage --rotation-min-sdk-version 33 --out $file $artifact.Source
-    if ($LASTEXITCODE -ne 0) { throw "APK signing failed: $($artifact.Name)" }
+
+function Confirm-ReleaseSigner($file) {
     $verification = & $ApkSigner verify --min-sdk-version 33 --print-certs $file
     if ($LASTEXITCODE -ne 0 -or !($verification | Select-String "^Signer #1 certificate SHA-256 digest: $expectedSigner$")) {
-        throw "Unexpected APK signer: $($artifact.Name)"
+        throw "Unexpected APK signer: $file"
     }
-    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $($artifact.Name)"
 }
-$checksums | Set-Content -LiteralPath (Join-Path $dir 'SHA256SUMS') -Encoding ascii
+function Sign-ReleaseApk($source, $destination) {
+    & $ApkSigner sign @old --next-signer @new --lineage $Lineage --rotation-min-sdk-version 33 --out $destination $source
+    if ($LASTEXITCODE -ne 0) { throw "APK signing failed: $destination" }
+    Confirm-ReleaseSigner $destination
+}
+
+$runtime = Join-Path $dir 'SWingRDP（InputRuntime）.apk'
+if ($PSCmdlet.ParameterSetName -eq 'Runtime') {
+    Sign-ReleaseApk $UnsignedRuntime $runtime
+    return
+}
+
+$staged = (Resolve-Path -LiteralPath $SignedRuntime).Path
+Confirm-ReleaseSigner $staged
+$runtimeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $staged).Hash.ToLowerInvariant()
+$zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $UnsignedHost).Path)
+try {
+    $entry = $zip.GetEntry('assets/runtime-release.sha256')
+    if (!$entry) { throw 'Host is missing its Runtime pin' }
+    $reader = [IO.StreamReader]::new($entry.Open())
+    try { $pin = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
+    if ($pin -cne $runtimeHash) { throw 'The Host pins a different signed Runtime APK' }
+} finally { $zip.Dispose() }
+
+if ($staged -ne $runtime) { Copy-Item -LiteralPath $staged -Destination $runtime -Force }
+$hostApk = Join-Path $dir 'SWingRDP.apk'
+Sign-ReleaseApk $UnsignedHost $hostApk
+$hostHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $hostApk).Hash.ToLowerInvariant()
+$checksums = @("$hostHash  SWingRDP.apk", "$runtimeHash  SWingRDP（InputRuntime）.apk")
+[IO.File]::WriteAllLines((Join-Path $dir 'SHA256SUMS'), $checksums, [Text.UTF8Encoding]::new($false))
 $checksums
