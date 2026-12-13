@@ -135,7 +135,10 @@ internal class ConnectionPage(
             setPadding(activity.dp(20), 0, activity.dp(20), activity.dp(8))
         }
         val domainField = field(R.string.ux_domain).apply { setText(domain) }
-        val pin = field(R.string.ux_certificate_fingerprint).apply { setText(fingerprint) }
+        val pinApplies = draftAddress()?.let(::pinMatches) ?: (fingerprintEndpoint == null)
+        val pin = field(R.string.ux_certificate_fingerprint).apply {
+            setText(fingerprint.takeIf { pinApplies }.orEmpty())
+        }
         fields.addView(domainField)
         fields.addView(pin)
         fields.addView(activity.label(activity.getString(R.string.ux_certificate_explanation), 12f, R.color.text_muted))
@@ -196,6 +199,10 @@ internal class ConnectionPage(
         ConnectionFields.parse(host.text.toString(), port.text.toString(), user.text.toString(), domain)
     }.getOrNull()
 
+    private fun pinMatches(address: RdpController.Address): Boolean = fingerprintEndpoint?.let { (host, port) ->
+        address.host().equals(host, true) && address.port() == port
+    } ?: true
+
     private fun collect(): ProfileStore.Profile? {
         val address = try { ConnectionFields.parse(host.text.toString(), port.text.toString(), user.text.toString(), domain) }
         catch (error: IllegalArgumentException) { host.error = error.message; host.requestFocus(); return null }
@@ -207,12 +214,9 @@ internal class ConnectionPage(
             custom.requestFocus()
             return null
         }
-        val sameEndpoint = fingerprintEndpoint?.let { (host, port) ->
-            address.host().equals(host, true) && address.port() == port
-        } ?: true
         return ProfileStore.Profile(name.text.toString().trim().ifEmpty { address.host() }, address.host(), address.user(),
             if (remember.isChecked) password.text.toString() else "", address.port(), address.domain(), normalized,
-            if (sameEndpoint) fingerprint else "")
+            if (pinMatches(address)) fingerprint else "")
     }
 
     private fun savePreset() {
