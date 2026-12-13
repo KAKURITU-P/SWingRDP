@@ -3,8 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.0.21"
 }
 
-val sourceDir = file(providers.gradleProperty("swingHostSource").get())
-val packageDir = file(providers.gradleProperty("swingHostPackage").get())
+val sourceDir = file(providers.gradleProperty("swingHostSource").getOrElse(rootProject.file("app/src/main").absolutePath))
+val packageDir = file(providers.gradleProperty("swingHostPackage").getOrElse(rootProject.file("build/host-package").absolutePath))
+providers.gradleProperty("swingHostOutput").orNull?.let { layout.buildDirectory.set(file(it)) }
 
 android {
     namespace = "dev.swingrdp.app"
@@ -18,7 +19,7 @@ android {
         ndk.abiFilters += "arm64-v8a"
     }
     sourceSets.named("main") {
-        manifest.srcFile("AndroidManifest.xml")
+        manifest.srcFile(sourceDir.resolve("AndroidManifest.xml"))
         java.srcDirs(sourceDir.resolve("java"), sourceDir.resolve("kotlin"))
         res.srcDir(sourceDir.resolve("res"))
         jniLibs.srcDir(packageDir.resolve("lib"))
@@ -40,4 +41,11 @@ kotlin {
 
 dependencies {
     implementation("androidx.window:window:1.3.0")
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        check(packageDir.resolve("assets/runtime-release.sha256").isFile) { "Run release-tools/Build-Apk.ps1 with the signed Runtime first." }
+        check(packageDir.resolve("lib/arm64-v8a/libwingrdp.so").isFile) { "The packaged FreeRDP JNI library is missing." }
+    }
 }

@@ -13,7 +13,6 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
 $work = (New-Item -ItemType Directory -Force $WorkDirectory).FullName
 $tools = Join-Path $AndroidSdk 'build-tools/34.0.0'
-$input = "$repo/app/src/main"
 $lib = "$work/package/lib/arm64-v8a"
 $licenses = "$work/package/assets/licenses"
 New-Item -ItemType Directory -Force $lib,$licenses | Out-Null
@@ -42,18 +41,15 @@ if ($LASTEXITCODE -ne 0 -or !($signers -match 'Signer #1 certificate SHA-256 dig
     Set-Content -LiteralPath "$work/package/assets/runtime-release.sha256" -Encoding ascii
 
 
-$gradleProject = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName
-Get-ChildItem -LiteralPath "$repo/release-tools/host-gradle" -File | Copy-Item -Destination $gradleProject
-$manifest = [IO.File]::ReadAllText("$input/AndroidManifest.xml") -replace ' package="dev\.swingrdp\.app"', ''
-[IO.File]::WriteAllText("$gradleProject/AndroidManifest.xml", $manifest)
+$gradleOutput = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName
 $env:ANDROID_HOME = (Resolve-Path -LiteralPath $AndroidSdk).Path
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:GRADLE_USER_HOME = (Resolve-Path -LiteralPath (Join-Path $KotlinCache "../../..")).Path
 $gradle = Get-ChildItem -LiteralPath "$env:GRADLE_USER_HOME/wrapper/dists/gradle-8.9-bin" -Recurse -File -Filter gradle.bat | Select-Object -First 1
 if (!$gradle) { throw "Gradle 8.9 is required in the existing Android build cache" }
-& $gradle.FullName -p $gradleProject --max-workers 3 :assembleRelease "-PswingHostSource=$input" "-PswingHostPackage=$work/package"
+& $gradle.FullName -p $repo --max-workers 3 :host:assembleRelease "-PswingHostPackage=$work/package" "-PswingHostOutput=$gradleOutput"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-$unsigned = Get-ChildItem -LiteralPath "$gradleProject/build/outputs/apk/release" -Filter "*-release-unsigned.apk" -File | Select-Object -First 1
+$unsigned = Get-ChildItem -LiteralPath "$gradleOutput/outputs/apk/release" -Filter "*-release-unsigned.apk" -File | Select-Object -First 1
 if (!$unsigned) { throw "Gradle did not create the unsigned Host APK" }
 & "$tools/zipalign.exe" -f 4 $unsigned.FullName "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.swingrdp.permission.OPEN_INPUT" android:protectionLevel="signature" />
+    <queries><package android:name="dev.swingrdp.app" /></queries>
+    <application>
+        <service android:name=".RuntimeGuestUpdateService" android:exported="true"
+            android:permission="dev.swingrdp.permission.OPEN_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceService"
+            android:process=":p0" android:exported="true"
+            android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot1"
+            android:process=":p1" android:exported="true"
+            android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot2" android:process=":p2" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot3" android:process=":p3" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot4" android:process=":p4" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot5" android:process=":p5" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot6" android:process=":p6" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <service android:name="com.nextvm.core.virtualization.engine.RemoteGuestSurfaceServiceSlot7" android:process=":p7" android:exported="true" android:permission="dev.swingrdp.permission.EMBED_INPUT" />
+        <activity
+            android:name=".SwingRdpStageOneActivity"
+            android:exported="true"
+            android:permission="dev.swingrdp.permission.OPEN_INPUT" />
+    </application>
+</manifest>

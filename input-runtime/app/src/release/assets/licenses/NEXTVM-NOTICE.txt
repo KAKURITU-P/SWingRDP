@@ -1,0 +1,10 @@
+SWingRDP Input Runtime uses NEXTVM, modified by the SWingRDP project.
+NEXTVM: Copyright 2024-2026 Tanvir Hossain. Apache License, Version 2.0.
+Pinned upstream: https://github.com/TanvirHossain2/NEXTVM/tree/f581a6642596db396a6fe606addd735979403b6b
+Modifications: separate runtime app, catalog-only import, pane surfaces, input resource bounds,
+restricted manifest and initialization, and release packaging.
+See NEXTVM-LICENSE and SWingRDP-LICENSE.
+
+Android Hidden API Bypass: Copyright 2021-2025 LSPosed. Apache License, Version 2.0.
+https://github.com/LSPosed/AndroidHiddenApiBypass
+Version 6.1: https://repo.maven.apache.org/maven2/org/lsposed/hiddenapibypass/hiddenapibypass/6.1/hiddenapibypass-6.1.pom
