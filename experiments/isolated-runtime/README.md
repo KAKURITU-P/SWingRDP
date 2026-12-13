@@ -20,6 +20,10 @@ Worker error: none
 
 This test executes a synthetic DEX method. The reused `Compatibility-Fixture.apk` contributes its original primary DEX. The experiment resolves `FixtureActivity` through the new class loader without initializing or launching it. VN, FX and the legacy WingRDP Input were not run in the isolated service. An existing Android debug certificate signs the test APK. It does not use production credentials or the release signing lineage.
 
+## Experiment 2 — direct cross-UID SurfacePackage
+
+After experiment 1 passed on the same A142, a second isolated service tried to create a `SurfaceControlViewHost` with the token of a Host-owned `SurfaceView`. At 18:08:16, it returned `OutOfResourcesException`; the worker's system log reported `waitForService for SurfaceFlingerAIDL: Status(-1, EX_SECURITY): 'SELinux denied for service.'`. No package or input channel reached the Host, so no direct wrapped rendering or touch was verified. This is a measured restriction on the tested Android 16 device. [SurfaceControlViewHost API](https://developer.android.com/reference/android/view/SurfaceControlViewHost)
+
 ## Findings from source inspection
 
 | Layer | Existing NEXTVM-derived path | Isolated service suitability |

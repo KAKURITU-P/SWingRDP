@@ -34,6 +34,7 @@ public final class ProbeActivity extends Activity {
     private final Messenger replies = new Messenger(new Handler(Looper.getMainLooper(), this::receive));
     private final Runnable timeout = () -> finishProbe("TIMEOUT: no valid isolated Binder response");
     private Button run;
+    private Button surface;
     private TextView output;
     private Path scratch;
     private String nonce;
@@ -63,9 +64,14 @@ public final class ProbeActivity extends Activity {
         run = new Button(this);
         run.setText("Run isolation probe");
         run.setOnClickListener(view -> startProbe());
+        surface = new Button(this);
+        surface.setText("Open surface probe");
+        surface.setEnabled(false);
+        surface.setOnClickListener(view -> startActivity(new Intent(this, SurfaceProbeActivity.class)));
         output = new TextView(this);
         output.setTextIsSelectable(true);
         panel.addView(run);
+        panel.addView(surface);
         panel.addView(output);
         var scroll = new ScrollView(this);
         scroll.addView(panel);
@@ -74,6 +80,7 @@ public final class ProbeActivity extends Activity {
 
     private void startProbe() {
         run.setEnabled(false);
+        surface.setEnabled(false);
         output.setText("Waiting for isolated Binder response");
         nonce = UUID.randomUUID().toString();
         try {
@@ -132,6 +139,7 @@ public final class ProbeActivity extends Activity {
         boolean denied = deniedPath(read) && deniedPath(write);
         boolean passed = !result.containsKey("failure") && !result.getBoolean("internet", true) && denied &&
             ("isolated-dex:" + nonce).equals(result.getString("payload"));
+        surface.setEnabled(passed);
         finishProbe((passed ? "PASS" : "FAIL") + ": isolated Binder, DEX execution, and canary isolation\n" +
             "Host UID " + Process.myUid() + " · worker Binder UID " + message.sendingUid + " · PID " + result.getInt("pid") + "\n" +
             "Synthetic Host file: read " + read + ", write " + write + "\n" +
