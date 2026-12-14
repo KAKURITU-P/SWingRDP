@@ -37,6 +37,7 @@ data class W2inManifest(
     val name: String,
     val version: String,
     val entry: String,
+    val icon: String?,
     val description: String,
     val publisher: PublisherIdentity?,
     val developer: DeveloperInfo?,
@@ -74,10 +75,23 @@ fun sha256Hex(bytes: ByteArray): String =
 
 object ManifestParser {
     private val idRegex = Regex("^[a-z][a-z0-9]*([._-][a-z0-9]+)*$")
-    private val versionRegex = Regex("^[0-9]+\\.[0-9]+\\.[0-9]+([+-][A-Za-z0-9.-]+)?$")
     private val specVersionRegex = Regex("^0\\.1(\\.\\d+)?$")
 
     fun parse(bytes: ByteArray): W2inManifest {
+        return parse(bytes, allowInvalidVersion = false)
+    }
+
+    /**
+     * Reads a package that is already installed. Older W2IN versions accepted
+     * some version strings that are no longer valid SemVer; such an Input stays
+     * manageable but is classified as [PackageUpdateKind.INVALID_VERSION] instead
+     * of being compared lexicographically.
+     */
+    fun parseInstalled(bytes: ByteArray): W2inManifest {
+        return parse(bytes, allowInvalidVersion = true)
+    }
+
+    private fun parse(bytes: ByteArray, allowInvalidVersion: Boolean): W2inManifest {
         if (bytes.size > W2in.MAX_MANIFEST_BYTES) {
             throw PackageFormatException("manifest.json is too large")
         }
@@ -101,8 +115,10 @@ object ManifestParser {
             throw PackageFormatException("invalid package name")
         }
         val version = json.optString("version")
-        if (!versionRegex.matches(version)) {
-            throw PackageFormatException("invalid package version")
+        if (PackageVersion.parse(version) == null) {
+            if (!allowInvalidVersion || version.isBlank() || version.length > 64) {
+                throw PackageFormatException("invalid package version")
+            }
         }
         val entry = json.optString("entry")
         if (!isSafeRelativePath(entry) ||
@@ -113,6 +129,19 @@ object ManifestParser {
             entry.startsWith("__w2in/")
         ) {
             throw PackageFormatException("entry must be an HTML file inside the package")
+        }
+        val icon = json.optString("icon", "").takeIf { it.isNotBlank() }
+        if (icon != null) {
+            val ext = icon.substringAfterLast('.', "").lowercase()
+            if (!isSafeRelativePath(icon) ||
+                icon == "manifest.json" ||
+                icon.startsWith("META-INF/") ||
+                icon.startsWith(".w2in/") ||
+                icon.startsWith("__w2in/") ||
+                ext !in setOf("png", "jpg", "jpeg")
+            ) {
+                throw PackageFormatException("invalid icon path")
+            }
         }
         val description = json.optString("description", "").takeIf { it.isNotBlank() } ?: ""
         if (description.length > 280) throw PackageFormatException("description is too long")
@@ -199,6 +228,7 @@ object ManifestParser {
             name = name,
             version = version,
             entry = entry,
+            icon = icon,
             description = description,
             publisher = publisher,
             developer = developer,

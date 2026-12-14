@@ -24,6 +24,15 @@ Coreは `settings.gradle.kts` の `includeBuild("third-party/w2in")` で製品Gr
 
 Android側は制限済みWebView、パッケージ管理、権限承認、Inputペインの切替、管理画面まで接続済み。物理端末で独自Probeと公式VN/FX v0.2.2の起動、origin分離、保存データ維持、外部通信・遷移の拒否を確認した。RDP未接続時の入力は成功扱いせず `NOT_CONNECTED` として拒否される。詳細と未検証範囲は[W2IN Android Runtime](w2in-android-runtime.md)を参照。
 
+## W2IN beta.9 取り込み（2026-12-15）
+
+- 参照コミット: `2b0fed6`（`v0.1.0-beta.9`）。以前は `de9ecd26a6b9dea84ca8c585585655af4e243904`。
+- 上流の変更: Runtime Core の `Manifest.kt`、`PackageReader.kt`、`WebOriginPolicy.kt`、新規 `PackageUpdate.kt`・`PackageVersion.kt`、対応テスト、`schemas/manifest.schema.json`、参照用 `PackageStore.kt`・`PrefsPackageStorage.kt`。SDK、LICENSE、NOTICE、CoreのGradle定義は不変。
+- 取得方法: 上流を `2b0fed6` でチェックアウトし、`third-party/w2in/` と同じ相対パスだけをコピー。上流ソースは変更していない。
+- SWingRDP側: パッケージ管理を上流 `PackageStore` のSWingRDP向け適応に置き換えた（staging→承認→commit、信頼主体ごとの現行版、ジャーナル復旧、展開後再検証、保持版・ロールバック）。権限承認は `W2inApprovals` に分離し、`PackageUpdate.assess` の判定・権限差分を使う。信頼主体変更時の保存データ移行は `W2inPackageStorage.copyInto` で明示承認時のみ行う。既存の保存ルートと設定キーは維持した。
+- 互換性試験: W2IN Core 70テスト成功（JDK 17・Gradle 8.7の独立ビルドと製品composite build）、Host JVM 24テスト成功、`:host:assembleDebug` 成功。物理端末のProbeアプリを更新し、既存の導入済みパッケージと承認が新Storeから引き続き実行できることを確認した。更新・ロールバック・移行のUI操作はJVM試験までで、端末では未検証。
+- 上流要求: `PackageUpdate` の共有は完了。`PackageStore` のAndroid非依存部分のライブラリ化、パッケージアイコンの表示、権限の個別取消UIは引き続き上流・企画との調整事項。
+
 - FreeRDPセッションをActivity、描画Surface、Inputの寿命から分離する。Input切替やSurface再生成でRDPを再接続させない。
 - 既存の証明書検証、接続先に紐付く信頼記録、資格情報・プロファイルを維持する。WebViewやパッケージからこれらを読み取れるAPIを作らない。
 - 論理画面分割、Fold対応、内蔵Trackpadを維持する。リモート解像度とInputペインのviewportは独立に扱う。
@@ -51,7 +60,7 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 | 状態 | 範囲 |
 | --- | --- |
 | 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイルの配置と独立Gradle設定。`includeBuild`によるCore接続、`InternalInputTransport`、`InputDispatcher`の受理結果（`boolean`）と所有権照会。WebView Runtime、パッケージStore・Storage、権限承認、Inputペイン切替、管理Activity、Host Services |
-| 検証済み | 固定上流と23ファイルのGit blob一致、保全ブランチ・統合準備コミットのGitHub反映。W2IN Core 54テスト（独立Gradle 8.7および製品composite build）、Host JVM 19テスト、`:host:assembleDebug`。物理端末（Galaxy A142 / Android 16）でProbeと公式VN/FX v0.2.2の起動、origin配信・分離、viewport実寸、保存、更新・ダウングレード、外部通信・遷移拒否、RDP未接続時の入力拒否。詳細は[W2IN内部Input Transport](w2in-input-transport.md)と[W2IN Android Runtime](w2in-android-runtime.md) |
+| 検証済み | 固定上流と23ファイルのGit blob一致、保全ブランチ・統合準備コミットのGitHub反映。W2IN Core 70テスト（独立Gradle 8.7および製品composite build）、Host JVM 24テスト、`:host:assembleDebug`。物理端末（Galaxy A142 / Android 16）でProbeと公式VN/FX v0.2.2の起動、origin配信・分離、viewport実寸、保存、更新・ダウングレード、外部通信・遷移拒否、RDP未接続時の入力拒否。詳細は[W2IN内部Input Transport](w2in-input-transport.md)と[W2IN Android Runtime](w2in-android-runtime.md) |
 | 未検証 | 認証済みRDP接続先での実入力とセッション継続、WSA、IME・Back・回転・Activity再生成・Fold、WebView rendererクラッシュ復帰、Legacy TCPとの実機同時使用、パッケージアイコン、権限取消、複数版履歴UI、署名付き公式パッケージの信頼変更 |
 | 設計段階 | 旧カタログとゲストデータの扱い、署名変更・更新失敗時の再承認と復旧、上流Coreの共有配布方式 |
 

@@ -77,6 +77,37 @@ class W2inPackageStorage(
             Context.MODE_PRIVATE,
         ).all.isNotEmpty()
 
+        /**
+         * Copies private storage into another trust identity after explicit
+         * approval. The source is kept and an existing target is never overwritten.
+         */
+        fun copyInto(
+            context: Context,
+            fromPackageId: String,
+            fromSigner: String?,
+            fromInstallId: String?,
+            toPackageId: String,
+            toSigner: String?,
+            toInstallId: String?,
+        ): Int {
+            val from = namespace(fromPackageId, fromSigner, fromInstallId)
+            val to = namespace(toPackageId, toSigner, toInstallId)
+            if (from == to) return 0
+            val source = context.getSharedPreferences(from, Context.MODE_PRIVATE)
+            val target = context.getSharedPreferences(to, Context.MODE_PRIVATE)
+            check(target.all.isEmpty()) { "target storage already contains data" }
+            val editor = target.edit()
+            var count = 0
+            for ((key, value) in source.all) {
+                if (value is String) {
+                    editor.putString(key, value)
+                    count++
+                }
+            }
+            check(editor.commit()) { "saved data could not be written" }
+            return count
+        }
+
         /** Explicit user choice when deleting an Input. */
         fun delete(
             context: Context,

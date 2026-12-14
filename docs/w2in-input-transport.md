@@ -73,14 +73,14 @@ gradle -p third-party/w2in :runtime-core:assemble :runtime-core:test
 ./gradlew :host:assembleDebug
 ```
 
-2026-12-14 の実行結果:
+2026-12-15 の実行結果（W2IN `2b0fed6`）:
 
 | 対象 | 結果 |
 | --- | --- |
-| W2IN Core（独立 Gradle 8.7） | 54 テスト成功 |
-| W2IN Core（製品 composite build） | 54 テスト成功 |
+| W2IN Core（独立 Gradle 8.7） | 70 テスト成功 |
+| W2IN Core（製品 composite build） | 70 テスト成功 |
 | `InternalInputTransportTest` | 15 テスト成功 |
-| `W2inVersionTest` | 4 テスト成功 |
+| `W2inPackageStoreTest` | 9 テスト成功 |
 | `:host:assembleDebug` | 成功 |
 
 数値は固定コミット `de9ecd2` のスナップショットに対する記録。上流更新時は再実行する。

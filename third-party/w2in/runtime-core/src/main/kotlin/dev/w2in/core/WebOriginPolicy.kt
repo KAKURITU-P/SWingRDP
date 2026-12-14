@@ -21,8 +21,8 @@ object WebOriginPolicy {
 
     /**
      * Origin subject: package id plus signer public-key fingerprint.
-     * An unsigned package uses the literal "unsigned" and therefore does not
-     * share origin storage with a signed package of the same id.
+     * An unsigned package uses its install id, so separate unsigned installs
+     * and signed packages of the same id never share origin storage.
      */
     fun storageSubject(
         packageId: String,

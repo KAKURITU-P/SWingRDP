@@ -71,6 +71,7 @@ object PackageReader {
         if (!files.containsKey(manifest.entry)) {
             throw PackageFormatException("entry is missing: ${manifest.entry}")
         }
+        validateIcon(files, manifest)
 
         validateAllowedLayout(files)
         verifyIntegrity(files, manifest)
@@ -132,6 +133,61 @@ object PackageReader {
         }
         return entries
     }
+
+    private fun validateIcon(files: Map<String, ByteArray>, manifest: W2inManifest) {
+        val path = manifest.icon ?: return
+        val data = files[path] ?: throw PackageFormatException("icon is missing: $path")
+        if (data.size > MAX_ICON_BYTES) throw PackageFormatException("icon is too large")
+        val size = when {
+            isPng(data) -> readInt(data, 16) to readInt(data, 20)
+            isJpeg(data) -> jpegSize(data)
+            else -> throw PackageFormatException("icon must be PNG or JPEG")
+        }
+        val width = size.first
+        val height = size.second
+        if (width !in 1..MAX_ICON_DIMENSION || height !in 1..MAX_ICON_DIMENSION) {
+            throw PackageFormatException("icon dimensions are out of range")
+        }
+    }
+
+    private fun isPng(data: ByteArray): Boolean =
+        data.size >= 24 &&
+            data[0] == 0x89.toByte() && data[1] == 0x50.toByte() &&
+            data[2] == 0x4E.toByte() && data[3] == 0x47.toByte()
+
+    private fun isJpeg(data: ByteArray): Boolean =
+        data.size >= 4 && data[0] == 0xFF.toByte() && data[1] == 0xD8.toByte()
+
+    private fun readInt(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 0xFF) shl 24) or
+            ((data[offset + 1].toInt() and 0xFF) shl 16) or
+            ((data[offset + 2].toInt() and 0xFF) shl 8) or
+            (data[offset + 3].toInt() and 0xFF)
+
+    private fun jpegSize(data: ByteArray): Pair<Int, Int> {
+        var index = 2
+        while (index + 9 < data.size) {
+            if (data[index].toInt() and 0xFF != 0xFF) { index++; continue }
+            val marker = data[index + 1].toInt() and 0xFF
+            if (marker in 0xC0..0xC3 || marker in 0xC5..0xC7 ||
+                marker in 0xC9..0xCB || marker in 0xCD..0xCF
+            ) {
+                val height = ((data[index + 5].toInt() and 0xFF) shl 8) or
+                    (data[index + 6].toInt() and 0xFF)
+                val width = ((data[index + 7].toInt() and 0xFF) shl 8) or
+                    (data[index + 8].toInt() and 0xFF)
+                return width to height
+            }
+            val length = ((data[index + 2].toInt() and 0xFF) shl 8) or
+                (data[index + 3].toInt() and 0xFF)
+            if (length < 2) break
+            index += 2 + length
+        }
+        throw PackageFormatException("invalid JPEG icon")
+    }
+
+    private const val MAX_ICON_BYTES = 512 * 1024
+    private const val MAX_ICON_DIMENSION = 1024
 
     private fun validateAllowedLayout(files: Map<String, ByteArray>) {
         for (name in files.keys) {

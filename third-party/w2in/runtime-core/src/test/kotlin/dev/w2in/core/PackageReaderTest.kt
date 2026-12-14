@@ -187,6 +187,66 @@ class PackageReaderTest {
         assertThrows(PackageFormatException::class.java) { PackageReader.read(zip(entries)) }
     }
 
+    private fun pngHeader(width: Int, height: Int): ByteArray {
+        val data = ByteArray(24)
+        data[0] = 0x89.toByte(); data[1] = 0x50; data[2] = 0x4E; data[3] = 0x47
+        data[12] = 'I'.code.toByte(); data[13] = 'H'.code.toByte()
+        data[14] = 'D'.code.toByte(); data[15] = 'R'.code.toByte()
+        fun putInt(offset: Int, value: Int) {
+            data[offset] = (value ushr 24).toByte()
+            data[offset + 1] = (value ushr 16).toByte()
+            data[offset + 2] = (value ushr 8).toByte()
+            data[offset + 3] = value.toByte()
+        }
+        putInt(16, width)
+        putInt(20, height)
+        return data
+    }
+
+    private fun iconPackage(icon: ByteArray?): ByteArray {
+        val html = "<html>icon</html>".toByteArray(StandardCharsets.UTF_8)
+        val integrity = JSONObject().put("content/index.html", sha256Hex(html))
+        if (icon != null) integrity.put("content/icon.png", sha256Hex(icon))
+        val manifest = JSONObject()
+            .put("specVersion", "0.1")
+            .put("id", "dev.w2in.icon")
+            .put("name", "Icon Test")
+            .put("version", "1.0.0")
+            .put("entry", "content/index.html")
+            .put("protocol", JSONObject().put("min", 1).put("max", 1))
+            .put("integrity", JSONObject().put("algorithm", "sha256").put("files", integrity))
+        if (icon != null) manifest.put("icon", "content/icon.png")
+        val entries = LinkedHashMap<String, ByteArray>()
+        entries["manifest.json"] = manifest.toString().toByteArray(StandardCharsets.UTF_8)
+        entries["content/index.html"] = html
+        if (icon != null) entries["content/icon.png"] = icon
+        return zip(entries)
+    }
+
+    @Test
+    fun validatesDeclaredIcon() {
+        assertEquals("content/icon.png", PackageReader.read(iconPackage(pngHeader(256, 256))).manifest.icon)
+        assertThrows(PackageFormatException::class.java) {
+            PackageReader.read(iconPackage(pngHeader(2048, 256)))
+        }
+        assertThrows(PackageFormatException::class.java) {
+            PackageReader.read(iconPackage("not an image".toByteArray()))
+        }
+        assertThrows(PackageFormatException::class.java) {
+            val bytes = iconPackage(pngHeader(64, 64))
+            val manifest = JSONObject()
+                .put("specVersion", "0.1")
+                .put("id", "dev.w2in.icon")
+                .put("name", "Icon Test")
+                .put("version", "1.0.0")
+                .put("entry", "content/index.html")
+                .put("icon", "content/missing.png")
+                .put("protocol", JSONObject().put("min", 1).put("max", 1))
+            PackageReader.read(zip(mapOf("manifest.json" to manifest.toString().toByteArray(), "content/index.html" to "<html/>".toByteArray())))
+            bytes
+        }
+    }
+
     @Test
     fun rejectsTraversalEntries() {
         val bytes = zip(

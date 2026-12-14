@@ -41,6 +41,12 @@
       "pattern": "^(?!manifest\\.json$)(?!META-INF/)(?!\\.w2in/)(?!__w2in/)(?!.*(?:^|/)\\.\\.?(?:/|$))(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\\.html$",
       "description": "HTML entry point declared by the package. It may live at the root or in any safe subdirectory."
     },
+    "icon": {
+      "type": "string",
+      "maxLength": 180,
+      "pattern": "^(?!manifest\\.json$)(?!META-INF/)(?!\\.w2in/)(?!__w2in/)(?!.*(?:^|/)\\.\\.?(?:/|$))[^\\u0000]+\\.(png|jpg|jpeg)$",
+      "description": "Optional package-relative PNG/JPEG icon path."
+    },
     "description": {
       "type": "string",
       "maxLength": 280

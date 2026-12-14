@@ -16,7 +16,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import dev.w2in.core.PackageReader
+import dev.w2in.core.PackageTrustRelation
+import dev.w2in.core.PackageUpdateMode
 import dev.w2in.core.SecurityNotice
 import dev.w2in.core.TransportState
 import dev.w2in.core.Viewport
@@ -38,6 +39,7 @@ internal class W2inInputView(
     private val openTransport: (InternalInputTransport.Ownership) -> InternalInputTransport,
 ) : LinearLayout(activity) {
     private val store = W2inPackageStore(activity)
+    private val approvals = W2inApprovals(activity)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private lateinit var title: TextView
@@ -52,6 +54,7 @@ internal class W2inInputView(
     private var running: W2inPackageStore.Installed? = null
     private var generation = 0L
     private var suspended = false
+    private var recovered = false
     private var pendingOpen: Any? = null
     private var pendingSave: Pair<Any, String>? = null
 
@@ -116,6 +119,16 @@ internal class W2inInputView(
     }
 
     fun show() {
+        if (!recovered) {
+            recovered = true
+            val recovery = store.recover()
+            if (recovery.rolledBack.isNotEmpty() || recovery.completed.isNotEmpty()) {
+                Log.i(
+                    "SWingRdpW2in",
+                    "package recovery: completed=${recovery.completed.size} rolledBack=${recovery.rolledBack.size}",
+                )
+            }
+        }
         visibility = View.VISIBLE
         webView?.onResume()
         val current = session
@@ -190,58 +203,134 @@ internal class W2inInputView(
             alert("取り込めません", error.message ?: "ファイルを読み取れません")
             return
         }
-        val preview = try {
-            PackageReader.read(bytes)
+        val prepared = try {
+            store.prepare(bytes, "document:$uri")
+        } catch (_: W2inPackageStore.AmbiguousTarget) {
+            alert("取り込めません", "同じパッケージIDの未署名インストールが複数あります。先に整理してください。")
+            return
+        } catch (error: W2inPackageStore.AlreadyInstalled) {
+            alert(
+                "取り込み済み",
+                "同じ内容は ${error.installed.identity.version} として導入済みです。版の管理から切り替えてください。",
+            )
+            return
         } catch (error: Exception) {
             alert("取り込めません", "W2IN パッケージとして検証できません: ${error.message}")
             return
         }
-        val previous = store.activeOrLatest(preview.manifest.id)
-        val downgrade = previous != null &&
-            W2inPackageStore.compareVersions(preview.manifest.version, previous.manifest.version) < 0
-        fun doInstall() {
-            val result = try {
-                store.install(bytes, "document:${uri}")
-            } catch (error: Exception) {
-                alert("取り込めません", error.message ?: "展開に失敗しました")
-                return
+
+        val assessment = prepared.assessment
+        val message = buildString {
+            append(prepared.next.identity.name).append(' ').append(prepared.next.identity.version)
+            prepared.target?.let { append("\n現在: ").append(it.identity.version) }
+            append("\n判定: ").append(updateLabel(assessment.mode))
+            if (assessment.trust != PackageTrustRelation.SAME_SIGNER) {
+                append("\n信頼主体: ").append(trustLabel(assessment.trust))
+                append("\n権限・保存データ・WebView origin は引き継がれません。")
+            } else if (assessment.keepsStorageNamespace) {
+                append("\n保存データ: 維持")
             }
-            val installed = result.installed
-            val warning = when (result.change) {
-                W2inPackageStore.Change.SIGNER_CHANGED -> "署名鍵が変わりました。権限と保存データは引き継がれません。"
-                W2inPackageStore.Change.UNSIGNED_TO_SIGNED -> "未署名から署名付きになりました。権限は再承認が必要です。"
-                W2inPackageStore.Change.SIGNED_TO_UNSIGNED -> "署名付きから未署名になりました。権限は再承認が必要です。"
-                W2inPackageStore.Change.DOWNGRADE -> "古いバージョンへ戻しました。"
-                else -> null
+            if (assessment.addedPermissions.isNotEmpty()) {
+                append("\n新しい権限: ").append(assessment.addedPermissions.joinToString())
             }
-            if (warning != null) alert("確認", warning)
-            updateTitle()
-            approveAndRun(installed)
+            if (assessment.removedPermissions.isNotEmpty()) {
+                append("\n外れた権限: ").append(assessment.removedPermissions.joinToString())
+            }
+            if (assessment.sameContent) append("\n同じ内容が既にあります。")
+            if (assessment.mode == PackageUpdateMode.DOWNGRADE) {
+                append("\n古い版へ戻すため、明示的な確認が必要です。")
+            }
+            if (assessment.requiresDataMigrationDecision) {
+                append("\n保存データの移行は別途の承認が必要です。")
+            }
         }
-        if (downgrade) {
+        AlertDialog.Builder(activity)
+            .setTitle("W2IN Input の確認")
+            .setMessage(message)
+            .setPositiveButton(if (assessment.mode == PackageUpdateMode.INSTALL) "導入" else "適用") { _, _ ->
+                commitPrepared(prepared)
+            }
+            .setNegativeButton("取消") { _, _ -> store.discard(prepared) }
+            .setOnCancelListener { store.discard(prepared) }
+            .show()
+    }
+
+    private fun commitPrepared(prepared: W2inPackageStore.Prepared) {
+        val installed = try {
+            store.commit(prepared)
+        } catch (error: Exception) {
+            store.discard(prepared)
+            alert("適用できません", error.message ?: "更新に失敗しました。旧版は維持されています。")
+            return
+        }
+        updateTitle()
+        val previous = prepared.target
+        if (prepared.assessment.requiresDataMigrationDecision && previous != null &&
+            W2inPackageStorage.hasData(
+                activity,
+                previous.identity.id,
+                previous.identity.signerKeySha256,
+                previous.installId,
+            )
+        ) {
             AlertDialog.Builder(activity)
-                .setTitle("ダウングレード")
+                .setTitle("保存データの移行")
                 .setMessage(
-                    "${preview.manifest.name} ${preview.manifest.version} は現在の " +
-                        "${previous?.manifest?.version} より古い版です。保存データを維持したまま戻しますか？",
+                    "旧版の W2IN 専用保存データを新しい信頼主体へコピーできます。" +
+                        "元データは残ります。WebView の localStorage 等は移行されません。",
                 )
-                .setPositiveButton("戻す") { _, _ -> doInstall() }
-                .setNegativeButton("取消", null)
+                .setPositiveButton("移行する") { _, _ ->
+                    try {
+                        val count = W2inPackageStorage.copyInto(
+                            activity,
+                            previous.identity.id,
+                            previous.identity.signerKeySha256,
+                            previous.installId,
+                            installed.identity.id,
+                            installed.identity.signerKeySha256,
+                            installed.installId,
+                        )
+                        toast("${count} 件を移行しました")
+                    } catch (error: Exception) {
+                        alert("移行できません", error.message ?: "保存データを移行できません")
+                    }
+                    approveAndRun(installed)
+                }
+                .setNegativeButton("移行しない") { _, _ -> approveAndRun(installed) }
+                .setOnCancelListener { approveAndRun(installed) }
                 .show()
         } else {
-            doInstall()
+            approveAndRun(installed)
         }
     }
 
+    private fun updateLabel(mode: PackageUpdateMode): String = when (mode) {
+        PackageUpdateMode.INSTALL -> "新規導入"
+        PackageUpdateMode.UPDATE -> "更新"
+        PackageUpdateMode.REINSTALL -> "再導入（同一版または比較不能）"
+        PackageUpdateMode.DOWNGRADE -> "ダウングレード"
+        PackageUpdateMode.TRUST_CHANGE -> "信頼主体の変更（通常の更新ではありません）"
+    }
+
+    private fun trustLabel(relation: PackageTrustRelation): String = when (relation) {
+        PackageTrustRelation.SAME_SIGNER -> "同一署名鍵"
+        PackageTrustRelation.SIGNER_CHANGED -> "署名鍵が変更"
+        PackageTrustRelation.SIGNATURE_REMOVED -> "署名が削除"
+        PackageTrustRelation.SIGNATURE_ADDED -> "未署名から署名付き"
+        PackageTrustRelation.UNSIGNED_TO_UNSIGNED -> "未署名（同一インストールID）"
+        PackageTrustRelation.UNSIGNED_INSTALL_CHANGED -> "未署名のインストールIDが変更"
+    }
+
     private fun showPackages() {
-        val packages = store.latestPerId()
+        val packages = store.list()
         if (packages.isEmpty()) {
             toast("取り込んだ Input はありません")
             return
         }
+        val active = store.active()
         val labels = packages.map {
-            val active = store.active()?.directory == it.directory
-            (if (active) "● " else "") + it.identity.name + " " + it.identity.version +
+            (if (active?.directory == it.directory) "● " else "") +
+                it.identity.name + " " + it.identity.version +
                 (if (it.identity.signatureVerified) "（署名済み）" else "（未署名）")
         }.toTypedArray()
         AlertDialog.Builder(activity)
@@ -252,8 +341,7 @@ internal class W2inInputView(
     }
 
     private fun showPackage(installed: W2inPackageStore.Installed) {
-        val permissions = installed.manifest.permissionRequests
-        val approved = installed.approved
+        val approved = approvals.approved(installed)
         val details = buildString {
             append("ID: ").append(installed.identity.id).append('\n')
             append("版: ").append(installed.identity.version).append('\n')
@@ -262,10 +350,20 @@ internal class W2inInputView(
                 if (installed.identity.signatureVerified) "検証済み ${installed.identity.signerKeyId ?: ""}"
                 else if (installed.signature.present) "未検証" else "なし",
             ).append('\n')
-            append("保存データ: ").append(if (store.hasStorage(installed)) "あり" else "なし").append('\n')
-            if (permissions.isNotEmpty()) {
+            append("現行: ").append(if (store.isCurrent(installed)) "はい" else "いいえ（保持版）").append('\n')
+            append("版数: ").append(store.versionsOf(installed).size).append('\n')
+            append("保存データ: ").append(
+                if (W2inPackageStorage.hasData(
+                        activity,
+                        installed.identity.id,
+                        installed.identity.signerKeySha256,
+                        installed.installId,
+                    )
+                ) "あり" else "なし",
+            ).append('\n')
+            if (installed.manifest.permissionRequests.isNotEmpty()) {
                 append("権限:\n")
-                for (request in permissions) {
+                for (request in installed.manifest.permissionRequests) {
                     append(if (request.permission in approved) "  ✓ " else "  - ")
                     append(request.permission.wire)
                     append(if (request.required) "（必須）" else "（任意）")
@@ -278,31 +376,96 @@ internal class W2inInputView(
             .setTitle(installed.identity.name)
             .setMessage(details)
             .setPositiveButton("実行") { _, _ -> approveAndRun(installed) }
-            .setNeutralButton("削除") { _, _ -> confirmDelete(installed) }
-            .setNegativeButton("取消", null)
+            .setNeutralButton("版") { _, _ -> showVersions(installed) }
+            .setNegativeButton("削除") { _, _ -> confirmDelete(installed) }
+            .show()
+    }
+
+    private fun showVersions(installed: W2inPackageStore.Installed) {
+        val versions = store.versionsOf(installed)
+        val labels = versions.map {
+            it.identity.version +
+                (if (store.isCurrent(it)) "（現行）" else "") +
+                (if (running?.directory == it.directory) "（実行中）" else "")
+        }.toTypedArray()
+        AlertDialog.Builder(activity)
+            .setTitle("版の管理")
+            .setItems(labels) { _, index ->
+                val version = versions[index]
+                if (store.isCurrent(version)) {
+                    approveAndRun(version)
+                    return@setItems
+                }
+                AlertDialog.Builder(activity)
+                    .setTitle("ロールバック")
+                    .setMessage(
+                        "${version.identity.version} を現行に戻します。" +
+                            "保存データの互換性は保証されません。",
+                    )
+                    .setPositiveButton("切り替え") { _, _ ->
+                        if (running?.identity?.id == installed.identity.id) stopSession()
+                        store.rollback(version)
+                        approveAndRun(version)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            .setNegativeButton("閉じる", null)
             .show()
     }
 
     private fun confirmDelete(installed: W2inPackageStore.Installed) {
+        if (!store.isCurrent(installed)) {
+            AlertDialog.Builder(activity)
+                .setTitle("保持版を削除")
+                .setMessage(
+                    "${installed.identity.name} ${installed.identity.version} を削除します。保存データは残ります。",
+                )
+                .setPositiveButton("削除") { _, _ ->
+                    store.deleteVersion(installed)
+                    updateTitle()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+            return
+        }
+        val hasData = W2inPackageStorage.hasData(
+            activity,
+            installed.identity.id,
+            installed.identity.signerKeySha256,
+            installed.installId,
+        )
         AlertDialog.Builder(activity)
             .setTitle("Input を削除")
-            .setMessage(installed.identity.name + " " + installed.identity.version + " を削除します。保存データは保持できます。")
-            .setPositiveButton("Input のみ") { _, _ ->
-                if (running?.directory == installed.directory) stopSession()
-                store.delete(installed, deleteStorage = false)
-                updateTitle()
-            }
-            .setNeutralButton("データも削除") { _, _ ->
-                if (running?.directory == installed.directory) stopSession()
-                store.delete(installed, deleteStorage = true)
-                updateTitle()
+            .setMessage(
+                "${installed.identity.name} の全版と現行参照を削除します。" +
+                    "他の署名主体の版は別に残ります。",
+            )
+            .setPositiveButton("Input のみ") { _, _ -> deletePackage(installed, false) }
+            .setNeutralButton(if (hasData) "データも削除" else "データなし") { _, _ ->
+                if (hasData) deletePackage(installed, true)
             }
             .setNegativeButton("取消", null)
             .show()
     }
 
+    private fun deletePackage(installed: W2inPackageStore.Installed, deleteStorage: Boolean) {
+        if (running?.identity?.id == installed.identity.id) stopSession()
+        if (deleteStorage) {
+            W2inPackageStorage.delete(
+                activity,
+                installed.identity.id,
+                installed.identity.signerKeySha256,
+                installed.installId,
+            )
+        }
+        store.uninstall(installed)
+        approvals.revokeAll(installed)
+        updateTitle()
+    }
+
     private fun approveAndRun(installed: W2inPackageStore.Installed) {
-        val pending = installed.pendingPermissions()
+        val pending = approvals.pending(installed)
         if (pending.isEmpty()) {
             run(installed)
             return
@@ -324,12 +487,12 @@ internal class W2inInputView(
             .setTitle("Input の権限")
             .setMessage(message)
             .setPositiveButton("すべて許可") { _, _ ->
-                store.approve(installed, pending.toSet())
-                store.reload(installed)?.let { run(it) }
+                approvals.approve(installed, pending.toSet())
+                run(installed)
             }
             .setNeutralButton("必須のみ") { _, _ ->
-                store.approve(installed, requests.filter { it.required }.map { it.permission }.toSet())
-                store.reload(installed)?.let { run(it) }
+                approvals.approve(installed, requests.filter { it.required }.map { it.permission }.toSet())
+                run(installed)
             }
             .setNegativeButton("取消", null)
             .show()
@@ -366,7 +529,7 @@ internal class W2inInputView(
         val created = W2inSession(
             identity = installed.identity,
             declaredPermissions = installed.manifest.permissionRequests,
-            approvedPermissions = installed.approved,
+            approvedPermissions = approvals.approved(installed),
             transport = transport,
             storage = W2inPackageStorage(
                 activity,

@@ -64,6 +64,13 @@ class ManifestParserTest {
     }
 
     @Test
+    fun installedLegacyVersionIsReadableButNewImportIsRejected() {
+        val legacy = manifest(mapOf("version" to "01.0.0"))
+        assertThrows(PackageFormatException::class.java) { ManifestParser.parse(legacy) }
+        assertEquals("01.0.0", ManifestParser.parseInstalled(legacy).version)
+    }
+
+    @Test
     fun acceptsLegacyPermissionArrayAsRequired() {
         val parsed = ManifestParser.parse(
             manifest(mapOf("permissions" to JSONArray(listOf("input.keyboard", "input.pointer")))),

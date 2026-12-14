@@ -104,6 +104,6 @@ InputペインのCSS viewport・densityとInsets、RDP側の解像度を分け�
 
 Coreは当面 `includeBuild("third-party/w2in")` による固定ソース参照で製品Gradleに接続した（[内部Input Transport](w2in-input-transport.md)）。恒久的な共有配布方式とAndroid側共有境界は引き続き上流担当と調整する。他の未決事項は正式に固定するコミット、未署名・鍵変更・ロールバックの承認方針、非同期Host APIの初期公開範囲、Back/IMEと管理UI、旧カタログ・ゲストデータの扱い、既存TCP設定の移行。
 
-2026-12-15時点の実測はW2IN Core 54テスト、Host JVM 19テスト、`:host:assembleDebug`、物理端末（Galaxy A142 / Android 16）でのProbe・公式VN/FX v0.2.2起動、origin分離、保存データ維持、外部通信・遷移拒否、RDP未接続時の入力拒否まで。記録は[W2IN Android Runtime](w2in-android-runtime.md)。WSAと認証済みRDPでの実入力は未検証。
+2026-12-15時点の実測はW2IN Core 70テスト、Host JVM 24テスト、`:host:assembleDebug`、物理端末（Galaxy A142 / Android 16）でのProbe・公式VN/FX v0.2.2起動、origin分離、保存データ維持、外部通信・遷移拒否、RDP未接続時の入力拒否まで。記録は[W2IN Android Runtime](w2in-android-runtime.md)。WSAと認証済みRDPでの実入力は未検証。
 
 次回は **mainの既存 `InputDispatcher` とW2INの `InputTransport` を並べ、イベントと所有権の対応表を作り、JVMの最小直接Transport試験から開始**する。Coreの共有方式が決まるまでBoxのUI移植やA案コードの削除を先行させない。
