@@ -74,6 +74,7 @@ WingRDP本家 `main-client/.../MainActivity.kt` の接続フォームと比較�
   - applicationId `dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33、targetSdk 34
   - v3署名、署名者 `CN=WingRDP`（`7fbd1083…`）。v0.3.0公開APKと同一証明書で、versionCodeは既存インストールより大きい。
 - 製品APKを検査し、旧Runtimeのクラス・Provider・Activity・権限・Runtime APK資産が含まれないことを確認した。`classes.dex`／`classes2.dex` に NEXTVM／旧 Runtime のクラスなし。assets は W2IN SDK と現行ライセンスのみ。
+- Phase E 再構成後の署名済み検証APK（未公開）: `build/release-work/SWingRDP.apk`、22,239,285 バイト、SHA-256 `19fe73c5824f201b6111ac0abeb9cfa63f115220408266f448026fa2cec5b7b7`、v3署名 `CN=WingRDP`。代表者のUI確認後に新規Releaseを判断する。
 - GitHub Pre-release `v1.0.0-beta.1` を、単一の `SWingRDP.apk` と `SHA256SUMS.txt` だけで公開した（タグは `1ef672a`）。旧 Input Runtime APK は配布しない。公開後に再取得し、SHA-256 `1535bb17e47875b035d019726bad6d68cb17c6230ed3d9e7db5ca3ec3ef9dfd4`、署名者 `CN=WingRDP`（`7fbd1083…`）、`dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33 を再検証した。`gh` は環境にないため GitHub REST API で公開した。URL: https://github.com/KAKURITU-P/SWingRDP/releases/tag/v1.0.0-beta.1
 
 ### 公式VN/FX v0.2.3の検証（JVM）
