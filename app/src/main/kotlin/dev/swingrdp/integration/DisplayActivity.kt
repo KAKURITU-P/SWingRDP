@@ -23,6 +23,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import dev.swingrdp.app.R
+import dev.swingrdp.w2in.W2inInputView
 import java.util.function.Consumer
 
 class DisplayActivity : Activity(), SurfaceHolder.Callback {
@@ -44,6 +45,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var input: InputPane
     private lateinit var inputArea: LinearLayout
     private lateinit var runtimePane: RuntimePane
+    private lateinit var w2inInput: W2inInputView
+    private var w2inShown = false
     private var displayedTarget: InputUiState.Target? = null
     private lateinit var inputStatus: TextView
     private lateinit var display: FrameLayout
@@ -129,10 +132,16 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
         runtimePane = RuntimePane(this).apply { visibility = View.GONE }
+        w2inInput = W2inInputView(this) { ownership -> HostRuntime.openW2inInput(ownership) }.apply {
+            visibility = View.GONE
+            onClose = { closeW2in() }
+        }
+        input.onW2in = { openW2in() }
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(input, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(runtimePane, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(w2inInput, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         workspace.addView(inputArea)
         inputArea.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
@@ -340,6 +349,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         updateSurface()
         InputUiState.restore(this)
         runtimePane.refresh()
+        w2inInput.onResume()
         profilePage.showInput(inputSelection.currentTitle())
     }
 
@@ -354,10 +364,31 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             }
             runtimePane.select(target?.packageName, target?.slot ?: -1, stopPrevious = !state.updating)
         }
-        input.visibility = if (target == null) View.VISIBLE else View.GONE
-        runtimePane.visibility = if (target == null) View.GONE else View.VISIBLE
+        if (target != null && w2inShown) {
+            // The legacy Runtime became the active input; do not keep two input surfaces.
+            w2inShown = false
+            w2inInput.hide()
+        }
+        input.visibility = if (!w2inShown && target == null) View.VISIBLE else View.GONE
+        runtimePane.visibility = if (!w2inShown && target != null) View.VISIBLE else View.GONE
         profilePage.showInput(inputSelection.currentTitle())
         renderInputStatus()
+    }
+
+    private fun openW2in() {
+        if (w2inShown) return
+        w2inShown = true
+        input.release()
+        input.visibility = View.GONE
+        runtimePane.visibility = View.GONE
+        w2inInput.show()
+    }
+
+    private fun closeW2in() {
+        if (!w2inShown) return
+        w2inShown = false
+        w2inInput.hide()
+        renderInputState()
     }
 
     private fun renderInputStatus() {
@@ -504,6 +535,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         resumed = false
+        w2inInput.onPause()
         HostRuntime.pauseInput(this)
         input.release()
         rdp.detach(screen)
@@ -511,9 +543,16 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         super.onPause()
     }
 
+    @Deprecated("Activity result for the W2IN input pane")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (::w2inInput.isInitialized && w2inInput.onActivityResult(requestCode, resultCode, data)) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onStart() { super.onStart(); foldObserver.start() }
     override fun onStop() { inputSelection.dismiss(); foldObserver.stop(); input.release(); super.onStop() }
     override fun onDestroy() {
+        if (::w2inInput.isInitialized) w2inInput.onDestroy()
         inputSelection.dismiss()
         certificateDialog?.dismiss()
         InputUiState.unobserve(inputObserver)

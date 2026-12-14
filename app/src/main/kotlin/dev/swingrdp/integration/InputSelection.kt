@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
@@ -48,9 +49,17 @@ internal class InputSelection(private val activity: Activity) {
         }
 
         if (anchor == null || region == null) {
+            // Management entry: W2IN packages are installed and approved inside the app.
+            val dialogTitles = titles + "W2IN Input"
             val dialog = AlertDialog.Builder(activity).setTitle(R.string.ux_switch_input)
-                .setSingleChoiceItems(titles.toTypedArray(), activeIndex) { selection, index ->
-                    if (index == 0 || canLaunch) { selection.dismiss(); choose(index) }
+                .setSingleChoiceItems(dialogTitles.toTypedArray(), activeIndex) { selection, index ->
+                    if (index == dialogTitles.size - 1) {
+                        selection.dismiss()
+                        activity.startActivity(Intent(activity, W2inActivity::class.java))
+                    } else if (index == 0 || canLaunch) {
+                        selection.dismiss()
+                        choose(index)
+                    }
                 }.setNegativeButton(android.R.string.cancel, null).show()
             if (!canLaunch && approved.isNotEmpty()) dialog.listView.alpha = .8f
             return

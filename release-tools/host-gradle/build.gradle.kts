@@ -6,12 +6,19 @@ plugins {
 val sourceDir = file(providers.gradleProperty("swingHostSource").getOrElse(rootProject.file("app/src/main").absolutePath))
 val packageDir = file(providers.gradleProperty("swingHostPackage").getOrElse(rootProject.file("build/host-package").absolutePath))
 providers.gradleProperty("swingHostOutput").orNull?.let { layout.buildDirectory.set(file(it)) }
+// Defaults keep the released identity. A probe build can install beside it without
+// touching the existing app, its data, or its signature lineage.
+val hostApplicationId = providers.gradleProperty("swingHostApplicationId").getOrElse("dev.swingrdp.app")
+val hostPermissionPrefix = providers.gradleProperty("swingHostPermissionPrefix").getOrElse("dev.swingrdp")
+val hostLabel = providers.gradleProperty("swingHostLabel").getOrElse("SWingRDP")
 
 android {
     namespace = "dev.swingrdp.app"
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.swingrdp.app"
+        applicationId = hostApplicationId
+        manifestPlaceholders["swingPermissionPrefix"] = hostPermissionPrefix
+        manifestPlaceholders["swingAppLabel"] = hostLabel
         minSdk = 33
         targetSdk = 34
         versionCode = 11
@@ -23,7 +30,7 @@ android {
         java.srcDirs(sourceDir.resolve("java"), sourceDir.resolve("kotlin"))
         res.srcDir(sourceDir.resolve("res"))
         jniLibs.srcDir(packageDir.resolve("lib"))
-        assets.srcDir(packageDir.resolve("assets"))
+        assets.srcDirs(packageDir.resolve("assets"), rootProject.file("third-party/w2in/sdk"))
     }
     sourceSets.named("test") {
         // JVM tests live next to the main source tree, not inside app/src/main.

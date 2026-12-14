@@ -114,13 +114,13 @@ class InternalInputTransport @JvmOverloads constructor(
             if (current == null || currentState != TransportState.CONNECTED) {
                 accepted = false
             } else if (!current.isActive()) {
-                // Keep ownership while backgrounded or while RDP has no sink;
-                // the session must still clear its ledger so nothing is replayed.
-                currentState = TransportState.DISCONNECTED
-                notify = listener
-                detail = if (current.ownsInput()) "input is not active" else {
+                // Ownership and RDP target availability are separate. Stay connected
+                // while backgrounded or without a sink; the event itself is rejected.
+                if (!current.ownsInput()) {
                     source = null
-                    "input ownership lost"
+                    currentState = TransportState.DISCONNECTED
+                    notify = listener
+                    detail = "input ownership lost"
                 }
                 accepted = false
             } else if (event is InputEvent.Disconnect) {

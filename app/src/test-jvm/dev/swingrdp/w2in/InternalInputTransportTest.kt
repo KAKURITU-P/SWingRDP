@@ -214,8 +214,9 @@ class InternalInputTransportTest {
         dispatcher.setInteractive(false)
         assertFalse(transport.send(InputEvent.Key(31, true, false)))
         assertEquals(listOf("key:30:true:false", "key:30:false:false"), sink.events)
+        // Ownership and target availability are separate: the transport stays connected.
+        assertEquals(TransportState.CONNECTED, transport.state)
 
-        // Backgrounding does not give up ownership: the same generation resumes.
         dispatcher.setInteractive(true)
         transport.retryNow()
         assertEquals(TransportState.CONNECTED, transport.state)
