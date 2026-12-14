@@ -14,7 +14,7 @@ android {
         applicationId = "dev.swingrdp.app"
         minSdk = 33
         targetSdk = 34
-        versionCode = 11
+        versionCode = 12
         versionName = "0.3.1"
         ndk.abiFilters += "arm64-v8a"
     }
@@ -33,6 +33,7 @@ android {
         jniLibs.useLegacyPackaging = true
         resources.pickFirsts += setOf("META-INF/LICENSE.md", "META-INF/LICENSE-notice.md")
     }
+    androidResources { noCompress += "apk" }
 }
 
 kotlin {
@@ -46,6 +47,7 @@ dependencies {
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
         check(packageDir.resolve("assets/runtime-release.sha256").isFile) { "Run release-tools/Build-Apk.ps1 with the signed Runtime first." }
+        check(packageDir.resolve("assets/SWingRDP.InputRuntime.apk").isFile) { "The signed Runtime must be bundled before building the Host." }
         check(packageDir.resolve("lib/arm64-v8a/libwingrdp.so").isFile) { "The packaged FreeRDP JNI library is missing." }
     }
 }

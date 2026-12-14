@@ -14,7 +14,8 @@
         <package android:name="com.kakuritu.wingrdpad.vn" />
         <package android:name="com.kakuritu.wingrdpad.vol2" />
     </queries>
-    <application android:label="SWingRDP" android:allowBackup="false" android:usesCleartextTraffic="false"
+    <application android:label="SWingRDP" android:icon="@mipmap/launcher_icon" android:roundIcon="@mipmap/launcher_icon"
+        android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@style/SwingRdpTheme">
         <provider android:name="dev.swingrdp.integration.CatalogApkProvider"
             android:authorities="dev.swingrdp.app.input" android:exported="false" android:grantUriPermissions="true" />

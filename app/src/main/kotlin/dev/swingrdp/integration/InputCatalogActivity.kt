@@ -232,6 +232,7 @@ class InputCatalogActivity : Activity() {
         super.onActivityResult(request, result, data)
         if (request == OPEN_APK && result == RESULT_OK) data?.data?.let { refresh(it) }
         if (request == RuntimeInstallPanel.SOURCE_SETTINGS) runtime.onSourceSettingsReturned()
+        if (request == RuntimeInstallPanel.INSTALL_RUNTIME) runtime.onInstallerReturned()
     }
 
     override fun onDestroy() { versionTrial?.cancel(); worker.shutdown(); super.onDestroy() }

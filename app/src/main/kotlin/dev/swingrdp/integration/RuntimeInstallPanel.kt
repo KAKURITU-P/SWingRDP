@@ -25,7 +25,14 @@ internal class RuntimeInstallPanel(private val activity: Activity) : LinearLayou
         setTextColor(activity.getColor(R.color.text_strong))
         isFocusable = true
     }
-    private val listener: (RuntimeDownload.State) -> Unit = { render(it) }
+    private var openWhenReady = false
+    private val listener: (BundledRuntime.State) -> Unit = {
+        render(it)
+        if (it == BundledRuntime.State.Ready && openWhenReady && activity.hasWindowFocus()) {
+            openWhenReady = false
+            install()
+        }
+    }
 
     init {
         orientation = VERTICAL
@@ -37,15 +44,18 @@ internal class RuntimeInstallPanel(private val activity: Activity) : LinearLayou
 
     fun startObserving() {
         installed = RuntimeRelease.installed(activity)
-        RuntimeDownload.observe(listener)
+        BundledRuntime.observe(listener)
     }
-    fun stopObserving() = RuntimeDownload.unobserve(listener)
+    fun stopObserving() {
+        openWhenReady = false
+        BundledRuntime.unobserve(listener)
+    }
     fun refresh() {
         installed = RuntimeRelease.installed(activity)
-        render(RuntimeDownload.state)
+        render(BundledRuntime.state)
     }
 
-    private fun render(transfer: RuntimeDownload.State) {
+    private fun render(transfer: BundledRuntime.State) {
         val description = when (installed.state) {
             RuntimeRelease.State.MISSING -> "Input Runtime は未導入です。内蔵 Input は使えます。"
             RuntimeRelease.State.OLD -> "Input Runtime ${installed.version} は更新が必要です。"
@@ -57,38 +67,36 @@ internal class RuntimeInstallPanel(private val activity: Activity) : LinearLayou
         status.text = description
         progress.visibility = View.GONE
         button.visibility = View.GONE
-        if (!installed.offersDownload) return
+        if (!installed.offersInstall) return
         if (HostRuntime.rdp.isActive) {
             status.append("\nRDPを切断するとRuntimeを導入・更新できます。")
             return
         }
 
         when (transfer) {
-            RuntimeDownload.State.Idle -> action(if (installed.state == RuntimeRelease.State.MISSING)
-                "Input Runtime を取得" else "Input Runtime を更新") {
-                if (RuntimeRelease.installed(activity).offersDownload) RuntimeDownload.start(activity) else refresh()
-            }
-            is RuntimeDownload.State.Loading -> {
+            BundledRuntime.State.Idle -> action(if (installed.state == RuntimeRelease.State.MISSING)
+                "同梱の Input Runtime を導入" else "同梱の Input Runtime に更新", ::prepare)
+            BundledRuntime.State.Preparing -> {
                 progress.visibility = View.VISIBLE
-                progress.isIndeterminate = transfer.total <= 0
-                if (transfer.total > 0) {
-                    progress.progress = (100L * transfer.received / transfer.total).toInt().coerceIn(0, 100)
-                    status.text = "Input Runtime を取得中 ${progress.progress}%"
-                } else status.text = "Input Runtime を取得中 ${transfer.received / 1024} KB"
-                action("キャンセル", RuntimeDownload::cancel)
+                progress.isIndeterminate = true
+                status.text = "同梱の Input Runtime を検証しています…"
             }
-            RuntimeDownload.State.Cancelling -> status.text = "Input Runtime の取得を停止しています…"
-            RuntimeDownload.State.Ready -> {
+            BundledRuntime.State.Installing -> status.text = "Android インストーラーで確認してください。"
+            BundledRuntime.State.Ready -> {
                 status.text = "Input Runtime ${RuntimeRelease.CURRENT_VERSION} の APK を検証済みです。"
                 action("Android インストーラーを開く") { install() }
             }
-            is RuntimeDownload.State.Failed -> {
+            is BundledRuntime.State.Failed -> {
                 status.text = transfer.message
-                action("再試行") {
-                    if (RuntimeRelease.installed(activity).offersDownload) RuntimeDownload.start(activity) else refresh()
-                }
+                action("再試行", ::prepare)
             }
         }
+    }
+
+    private fun prepare() {
+        if (!RuntimeRelease.installed(activity).offersInstall) { refresh(); return }
+        openWhenReady = true
+        BundledRuntime.prepare(activity)
     }
 
     private fun action(text: String, run: () -> Unit) {
@@ -98,21 +106,26 @@ internal class RuntimeInstallPanel(private val activity: Activity) : LinearLayou
     }
 
     fun onSourceSettingsReturned() {
+        if (activity.packageManager.canRequestPackageInstalls() && BundledRuntime.state == BundledRuntime.State.Ready) install()
+        else onInstallerReturned()
+    }
+
+    fun onInstallerReturned() {
+        BundledRuntime.finish(activity)
         refresh()
-        if (activity.packageManager.canRequestPackageInstalls() && RuntimeDownload.state == RuntimeDownload.State.Ready) install()
     }
 
     @Suppress("DEPRECATION")
     private fun install() {
-        // Obtainium may have updated the package while this download was in progress.
-        if (!RuntimeRelease.installed(activity).offersDownload) { refresh(); return }
+        // Another installer may have updated the package during preparation.
+        if (!RuntimeRelease.installed(activity).offersInstall) { onInstallerReturned(); return }
         if (HostRuntime.rdp.isActive) {
             AlertDialog.Builder(activity).setMessage("RDP 接続を終了してから Input Runtime を導入・更新してください。")
                 .setPositiveButton("閉じる", null).show()
             return
         }
         if (!RuntimeRelease.file(activity).isFile) {
-            RuntimeDownload.invalidate("Runtime APK が見つかりません。もう一度取得してください。")
+            BundledRuntime.finish(activity, "Runtime APK が見つかりません。もう一度準備してください。")
             return
         }
         try {
@@ -122,17 +135,22 @@ internal class RuntimeInstallPanel(private val activity: Activity) : LinearLayou
                 return
             }
             val uri = RuntimeApkProvider.apkUri
-            activity.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            activity.startActivityForResult(Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 clipData = ClipData.newRawUri(RuntimeRelease.ASSET, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }, INSTALL_RUNTIME)
+            BundledRuntime.installing()
         } catch (_: ActivityNotFoundException) {
-            RuntimeDownload.invalidate("この端末の Android インストーラーを開けませんでした。")
+            BundledRuntime.finish(activity, "この端末の Android インストーラーを開けませんでした。")
         } catch (_: SecurityException) {
-            RuntimeDownload.invalidate("Android のインストール許可を確認してください。")
+            BundledRuntime.finish(activity, "Android のインストール許可を確認してください。")
         }
     }
 
-    companion object { const val SOURCE_SETTINGS = 2 }
+    companion object {
+        const val SOURCE_SETTINGS = 2
+        const val INSTALL_RUNTIME = 3
+    }
 }

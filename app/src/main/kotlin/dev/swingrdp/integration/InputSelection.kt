@@ -48,10 +48,14 @@ internal class InputSelection(private val activity: Activity) {
         }
 
         if (anchor == null || region == null) {
-            val dialog = AlertDialog.Builder(activity).setTitle(R.string.ux_switch_input)
+            val builder = AlertDialog.Builder(activity).setTitle(R.string.ux_switch_input)
                 .setSingleChoiceItems(titles.toTypedArray(), activeIndex) { selection, index ->
                     if (index == 0 || canLaunch) { selection.dismiss(); choose(index) }
-                }.setNegativeButton(android.R.string.cancel, null).show()
+                }.setNegativeButton(android.R.string.cancel, null)
+            if (!canLaunch && approved.isNotEmpty()) builder.setNeutralButton(R.string.ux_runtime_management) { _, _ ->
+                activity.startActivity(InputCatalogActivity.runtimeIntent(activity))
+            }
+            val dialog = builder.show()
             if (!canLaunch && approved.isNotEmpty()) dialog.listView.alpha = .8f
             return
         }
@@ -69,6 +73,12 @@ internal class InputSelection(private val activity: Activity) {
             })
         }
         panel.addView(ScrollView(activity).apply { addView(rows) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!canLaunch && approved.isNotEmpty()) {
+            panel.addView(activity.action(activity.getString(R.string.ux_runtime_management)) {
+                dismiss()
+                activity.startActivity(InputCatalogActivity.runtimeIntent(activity))
+            })
+        }
         panel.addView(activity.action(activity.getString(android.R.string.cancel)) { dismiss() })
         popup = PopupWindow(panel, region.width(), region.height(), true).apply {
             setBackgroundDrawable(activity.box())

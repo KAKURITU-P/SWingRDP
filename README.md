@@ -7,7 +7,8 @@ SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライア�
 - 接続画面でプリセット、リモート解像度とInputを選びます。原本の追加・承認は **詳細設定 → Input APK管理**、Runtimeの導入・更新は **詳細設定 → Runtime管理** から行います。
 - 接続中の **⋮ → Inputを切り替え** はInput領域に表示されます。開閉や使用中のInputの再選択では切替処理を実行しません。全画面表示と分割表示も接続中のメニューから切り替えます。
 - 背面移行時のRDP接続保持と入力抑止を実装しています。認証済み実RDPでの継続を確認する手順と残件を記録しています。 [RDPライフサイクル](docs/rdp-background-lifecycle.md) [ゲストの別Window](docs/runtime-guest-windows.md)
-- Hostと別UIDのInput Runtimeを同じGradleルートからビルドします。配布時の名前は `SWingRDP.apk`、`SWingRDP.InputRuntime.apk`、`SHA256SUMS` です。 [統合ビルドと署名](docs/runtime-source-build.md)
+- 最初に必要なダウンロードは `SWingRDP.apk` です。接続と内蔵InputはHostだけで使えます。外部Inputを使うときはRuntime管理から署名・ハッシュを検証した同梱APKを開き、Androidのインストーラーで確認します。導入後は別パッケージ・別UIDとして動作します。
+- 単体の `SWingRDP.InputRuntime.apk` は開発、復旧、手動更新用にも作成します。 [統合ビルドと署名](docs/runtime-source-build.md)
 
 ## v0.3.0 Pre-release
 

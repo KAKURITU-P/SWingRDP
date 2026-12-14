@@ -31,13 +31,15 @@ Copy-Item -LiteralPath "$repo/LICENSE" -Destination "$licenses/SWingRDP-LICENSE"
 Get-ChildItem -LiteralPath "$repo/third-party" -File | Copy-Item -Destination $licenses
 $runtime = (Resolve-Path -LiteralPath $SignedRuntime).Path
 $metadata = & "$tools/aapt2.exe" dump badging $runtime
-if ($LASTEXITCODE -ne 0 -or !($metadata -match "name='dev\.swingrdp\.input\.runtime' versionCode='10' versionName='0\.3\.1'") -or
+if ($LASTEXITCODE -ne 0 -or !($metadata -match "name='dev\.swingrdp\.input\.runtime' versionCode='11' versionName='0\.3\.1'") -or
     ($metadata -match '^application-debuggable')) { throw 'Unsupported Runtime APK for the v0.3.1 Host' }
 $signers = & "$tools/apksigner.bat" verify --min-sdk-version 33 --print-certs $runtime
 if ($LASTEXITCODE -ne 0 -or !($signers -match 'Signer #1 certificate SHA-256 digest: 7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d')) {
     throw 'Runtime is not signed with the WingRDP release certificate'
 }
-(Get-FileHash -Algorithm SHA256 -LiteralPath $runtime).Hash.ToLowerInvariant() |
+$bundledRuntime = "$work/package/assets/SWingRDP.InputRuntime.apk"
+Copy-Item -LiteralPath $runtime -Destination $bundledRuntime
+(Get-FileHash -Algorithm SHA256 -LiteralPath $bundledRuntime).Hash.ToLowerInvariant() |
     Set-Content -LiteralPath "$work/package/assets/runtime-release.sha256" -Encoding ascii
 
 

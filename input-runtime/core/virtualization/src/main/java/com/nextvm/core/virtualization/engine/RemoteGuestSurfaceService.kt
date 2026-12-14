@@ -31,6 +31,7 @@ open class RemoteGuestSurfaceService : Service() {
     private var client: Messenger? = null
     private var viewHost: SurfaceControlViewHost? = null
     private var container: FrameLayout? = null
+    private var windowRouting: GuestWindowRouting? = null
     private var onGuestChanged: ((RemoteGuestContent.Article) -> Unit)? = null
     private val clientDeath = IBinder.DeathRecipient { Handler(mainLooper).post { release() } }
 
@@ -81,10 +82,13 @@ open class RemoteGuestSurfaceService : Service() {
                 setOnApplyWindowInsetsListener { _, _ -> android.view.WindowInsets.CONSUMED }
             }
             container = root
+            val routing = GuestWindowRouting(root)
+            windowRouting = routing
             fun attach(guest: RemoteGuestContent.Article) {
                 GuestViewport.apply(guest.activity.resources, intArrayOf(width, height, data.getInt("density")))
                 root.removeAllViews()
                 root.addView(guest.view, FrameLayout.LayoutParams(-1, -1))
+                routing.select(guest.activity)
             }
             attach(article)
             val listener: (RemoteGuestContent.Article) -> Unit = { changed ->
@@ -97,12 +101,14 @@ open class RemoteGuestSurfaceService : Service() {
             val owner = SurfaceControlViewHost(this, display, token)
             viewHost = owner
             owner.setView(root, width, height)
+            val surface = owner.surfacePackage
             val result = Bundle().apply {
-                putParcelable("surface", owner.surfacePackage)
+                putParcelable("surface", surface)
                 putInt("runtimeUid", Process.myUid())
                 putString("guest", article.activity.intent.getStringExtra(RemoteGuestContent.PACKAGE))
             }
-            reply(message, READY, result)
+            try { reply(message, READY, result) }
+            finally { surface?.release() }
         } catch (error: RuntimeException) {
             Log.e(TAG, "Could not create the remote view", error)
             release()
@@ -134,6 +140,8 @@ open class RemoteGuestSurfaceService : Service() {
         client = null
         if (RemoteGuestContent.listener === onGuestChanged) RemoteGuestContent.listener = null
         onGuestChanged = null
+        windowRouting?.close()
+        windowRouting = null
         viewHost?.release()
         viewHost = null
         container?.removeAllViews()

@@ -52,6 +52,14 @@ try {
     $reader = [IO.StreamReader]::new($entry.Open())
     try { $pin = $reader.ReadToEnd().Trim() } finally { $reader.Dispose() }
     if ($pin -cne $runtimeHash) { throw 'The Host pins a different signed Runtime APK' }
+    $bundled = $zip.GetEntry('assets/SWingRDP.InputRuntime.apk')
+    if (!$bundled) { throw 'The signed Runtime APK is missing from the Host' }
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    $stream = $bundled.Open()
+    try {
+        $bundledHash = [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally { $stream.Dispose(); $sha256.Dispose() }
+    if ($bundledHash -cne $runtimeHash) { throw 'The Host bundles a different signed Runtime APK' }
 } finally { $zip.Dispose() }
 
 if ($staged -ne $runtime) { Copy-Item -LiteralPath $staged -Destination $runtime -Force }

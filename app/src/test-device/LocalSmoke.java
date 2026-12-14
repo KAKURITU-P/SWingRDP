@@ -32,8 +32,7 @@ public final class LocalSmoke extends Instrumentation {
         try {
             var app = getTargetContext();
             if ("runtime-install".equals(suite)) {
-                RuntimeInstallSmoke.run(this, app, options.getString("expected", ""),
-                    "true".equals(options.getString("network")), "true".equals(options.getString("stage")));
+                RuntimeInstallSmoke.run(this, app, options.getString("expected", ""));
                 finish(Activity.RESULT_OK, stream("PASS: Runtime installation suite"));
                 return;
             }
