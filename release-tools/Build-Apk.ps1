@@ -1,13 +1,15 @@
 param(
     [Parameter(Mandatory)][string]$AndroidSdk,
     [Parameter(Mandatory)][string]$NativeLibrary,
-    [Parameter(Mandatory)][string]$SignedRuntime,
     [Parameter(Mandatory)][string]$FreeRdpLibraries,
     [Parameter(Mandatory)][string]$SigningKeystore,
     [Parameter(Mandatory)][string]$SigningPasswordFile,
     [Parameter(Mandatory)][string]$WorkDirectory,
-    [Parameter(Mandatory)][string]$KotlinCache,
-    [string]$KeyAlias = 'swingrdp'
+    [Parameter(Mandatory)][string]$GradleUserHome,
+    # SigningCertificateLineage for the existing WingRDP -> SWingRDP key rotation.
+    [string]$Lineage,
+    [string]$KeyAlias = 'swingrdp',
+    [int]$RotationMinSdkVersion = 33
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/..").Path
@@ -29,22 +31,12 @@ foreach ($name in $sums.Keys) {
 Copy-Item -LiteralPath $NativeLibrary -Destination "$lib/libwingrdp.so"
 Copy-Item -LiteralPath "$repo/LICENSE" -Destination "$licenses/SWingRDP-LICENSE"
 Get-ChildItem -LiteralPath "$repo/third-party" -File | Copy-Item -Destination $licenses
-$runtime = (Resolve-Path -LiteralPath $SignedRuntime).Path
-$metadata = & "$tools/aapt2.exe" dump badging $runtime
-if ($LASTEXITCODE -ne 0 -or !($metadata -match "name='dev\.swingrdp\.input\.runtime' versionCode='10' versionName='0\.3\.1'") -or
-    ($metadata -match '^application-debuggable')) { throw 'Unsupported Runtime APK for the v0.3.1 Host' }
-$signers = & "$tools/apksigner.bat" verify --min-sdk-version 33 --print-certs $runtime
-if ($LASTEXITCODE -ne 0 -or !($signers -match 'Signer #1 certificate SHA-256 digest: 7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d')) {
-    throw 'Runtime is not signed with the WingRDP release certificate'
-}
-(Get-FileHash -Algorithm SHA256 -LiteralPath $runtime).Hash.ToLowerInvariant() |
-    Set-Content -LiteralPath "$work/package/assets/runtime-release.sha256" -Encoding ascii
 
 
 $gradleOutput = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName
 $env:ANDROID_HOME = (Resolve-Path -LiteralPath $AndroidSdk).Path
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
-$env:GRADLE_USER_HOME = (Resolve-Path -LiteralPath (Join-Path $KotlinCache "../../..")).Path
+$env:GRADLE_USER_HOME = (Resolve-Path -LiteralPath $GradleUserHome).Path
 $gradle = Get-ChildItem -LiteralPath "$env:GRADLE_USER_HOME/wrapper/dists/gradle-8.9-bin" -Recurse -File -Filter gradle.bat | Select-Object -First 1
 if (!$gradle) { throw "Gradle 8.9 is required in the existing Android build cache" }
 & $gradle.FullName -p $repo --max-workers 3 :host:assembleRelease "-PswingHostPackage=$work/package" "-PswingHostOutput=$gradleOutput"
@@ -54,7 +46,18 @@ if (!$unsigned) { throw "Gradle did not create the unsigned Host APK" }
 & "$tools/zipalign.exe" -f 4 $unsigned.FullName "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $apk = "$work/SWingRDP.apk"
-& "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" --out $apk "$work/aligned.apk"
+if ($Lineage) {
+    # minSdk 33 supports APK Signature Scheme v3, so the rotated signer alone is
+    # enough; the oldest lineage signer is only needed for v1/v2.
+    & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-type PKCS12 `
+        --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" `
+        --lineage $Lineage --rotation-min-sdk-version $RotationMinSdkVersion `
+        --v1-signing-enabled false --v2-signing-enabled false `
+        --out $apk "$work/aligned.apk"
+} else {
+    & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-type PKCS12 `
+        --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" --out $apk "$work/aligned.apk"
+}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/apksigner.bat" verify --verbose --print-certs $apk
+& "$tools/apksigner.bat" verify --min-sdk-version $RotationMinSdkVersion --verbose --print-certs $apk
 exit $LASTEXITCODE

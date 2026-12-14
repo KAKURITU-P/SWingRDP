@@ -4,6 +4,8 @@
 
 W2INを標準Input方式とする。単一のSWingRDP APKにRuntimeを統合し、.w2in パッケージの追加・承認・実行、RDPへの内部入力経路を段階的に実装する。外部APK InputとWingRDPassには既定無効のIPv4ループバックTCPを提供する。
 
+2026-12-15時点: 1〜3の基盤（内部Transport、WebView、パッケージ管理、Inputメニュー）と旧Runtime除外を実装。認証済みRDPでの実入力と端末UI操作が残る。
+
 1. 共有Coreの供給方法と入力APIの写像を確定する。
 2. Inputペインで公式パッドを実行し、署名・権限・WebView境界を検証する。
 3. RDPへの直接入力、入力切替、パッケージ管理と保存を統合する。

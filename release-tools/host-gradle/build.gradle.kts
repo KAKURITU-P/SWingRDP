@@ -9,7 +9,6 @@ providers.gradleProperty("swingHostOutput").orNull?.let { layout.buildDirectory.
 // Defaults keep the released identity. A probe build can install beside it without
 // touching the existing app, its data, or its signature lineage.
 val hostApplicationId = providers.gradleProperty("swingHostApplicationId").getOrElse("dev.swingrdp.app")
-val hostPermissionPrefix = providers.gradleProperty("swingHostPermissionPrefix").getOrElse("dev.swingrdp")
 val hostLabel = providers.gradleProperty("swingHostLabel").getOrElse("SWingRDP")
 
 android {
@@ -17,12 +16,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = hostApplicationId
-        manifestPlaceholders["swingPermissionPrefix"] = hostPermissionPrefix
         manifestPlaceholders["swingAppLabel"] = hostLabel
         minSdk = 33
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.3.1"
+        versionCode = 20
+        versionName = "1.0.0"
         ndk.abiFilters += "arm64-v8a"
     }
     sourceSets.named("main") {
@@ -61,7 +59,6 @@ dependencies {
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
-        check(packageDir.resolve("assets/runtime-release.sha256").isFile) { "Run release-tools/Build-Apk.ps1 with the signed Runtime first." }
         check(packageDir.resolve("lib/arm64-v8a/libwingrdp.so").isFile) { "The packaged FreeRDP JNI library is missing." }
     }
 }

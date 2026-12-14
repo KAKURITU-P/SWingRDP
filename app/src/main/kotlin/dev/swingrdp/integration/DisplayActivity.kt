@@ -43,11 +43,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var foldObserver: FoldWindowObserver
     private var expandedViewport = false
     private lateinit var input: InputPane
+    private lateinit var inputHost: InputHostView
     private lateinit var inputArea: LinearLayout
-    private lateinit var runtimePane: RuntimePane
-    private lateinit var w2inInput: W2inInputView
-    private var w2inShown = false
-    private var displayedTarget: InputUiState.Target? = null
     private lateinit var inputStatus: TextView
     private lateinit var display: FrameLayout
     private lateinit var screen: SurfaceView
@@ -56,12 +53,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var status: TextView
     private lateinit var homeHeader: View
     private lateinit var returnSession: View
-    private val selectionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == "selected_input_slot" || key == "selected_input_hash" || key == "selected_input_package")
-            InputUiState.restore(this)
-    }
     private val observer = Consumer<String> { message -> renderState(message) }
-    private val inputObserver: () -> Unit = ::renderInputState
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -114,15 +106,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         cursor.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         display.addView(cursor, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         screen.setOnTouchListener { view, event ->
-            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         screen.setOnHoverListener { view, event ->
-            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         display.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitDisplay() }
-        input = InputPane(this)
         screen.setOnGenericMotionListener { view, event ->
-            displayedTarget == null && input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
         val workspaceMenu = action("⋮") { showMenu(it) }.apply {
             contentDescription = getString(R.string.ux_session_menu)
@@ -131,27 +122,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
-        runtimePane = RuntimePane(this).apply { visibility = View.GONE }
-        w2inInput = W2inInputView(
-            this,
-            openTransport = { ownership ->
-                HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
-            },
-        ).apply {
-            visibility = View.GONE
-            onClose = { closeW2in() }
+        inputHost = InputHostView(this) { ownership ->
+            HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
         }
-        input.onW2in = { openW2in() }
+        input = inputHost.pad
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(input, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(runtimePane, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(w2inInput, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(inputHost, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         workspace.addView(inputArea)
-        inputArea.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            if (right > left && bottom > top) RuntimePane.reportViewport(this, right - left, bottom - top)
-        }
         root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         inputStatus = label("", 12f, R.color.text_muted).apply { visibility = View.GONE }
         root.addView(inputStatus)
@@ -168,10 +147,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         setContentView(root)
         rdp.observe(observer)
         rdp.observePointer(cursorObserver)
-        InputUiState.restore(this)
-        InputUiState.useRenderer(runtimePane)
-        InputUiState.observe(inputObserver)
-        uiPrefs.registerOnSharedPreferenceChangeListener(selectionListener)
+        HostRuntime.legacy.setConnectionObserver { runOnUiThread { renderInputStatus() } }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -213,7 +189,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             updateSurface()
         }
         input.connected(rdp.isConnected)
-        InputUiState.connected(rdp.isConnected)
         renderInputStatus()
         fitDisplay()
         if (!session) input.release()
@@ -335,7 +310,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 true
             }
             menu.add(R.string.ux_switch_input).setOnMenuItemClickListener {
-                workspace.inputSelectorRegion()?.let { region -> inputSelection.show(workspace, region) }
+                inputHost.openMenu()
                 true
             }
             menu.add(R.string.ux_display_settings).setOnMenuItemClickListener { showSettings(); true }
@@ -352,55 +327,21 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         HostRuntime.resumeInput(this)
         rdp.trace("activity-resumed")
         updateSurface()
-        InputUiState.restore(this)
-        runtimePane.refresh()
-        w2inInput.onResume()
+        inputHost.onResume()
         profilePage.showInput(inputSelection.currentTitle())
-    }
-
-    private fun renderInputState() {
-        val state = InputUiState.snapshot()
-        val target = state.target?.takeIf { state.showGuest }
-        if (target != displayedTarget) {
-            input.release()
-            displayedTarget = target
-            runtimePane.onPicture = target?.let { selected ->
-                { picture, reason -> InputUiState.frame(this, runtimePane, selected, picture, reason) }
-            }
-            runtimePane.select(target?.packageName, target?.slot ?: -1, stopPrevious = !state.updating)
-        }
-        if (target != null && w2inShown) {
-            // The legacy Runtime became the active input; do not keep two input surfaces.
-            w2inShown = false
-            w2inInput.hide()
-        }
-        input.visibility = if (!w2inShown && target == null) View.VISIBLE else View.GONE
-        runtimePane.visibility = if (!w2inShown && target != null) View.VISIBLE else View.GONE
-        profilePage.showInput(inputSelection.currentTitle())
-        renderInputStatus()
-    }
-
-    private fun openW2in() {
-        if (w2inShown) return
-        w2inShown = true
-        input.release()
-        input.visibility = View.GONE
-        runtimePane.visibility = View.GONE
-        w2inInput.show()
-    }
-
-    private fun closeW2in() {
-        if (!w2inShown) return
-        w2inShown = false
-        w2inInput.hide()
-        renderInputState()
     }
 
     private fun renderInputStatus() {
-        val state = InputUiState.snapshot()
+        val tcp = HostRuntime.legacy.connection()
         inputStatus.visibility = if (workspace.visibility == View.VISIBLE && !hidePanel &&
-            (state.target != null || state.tcp != LoopbackInputServer.Connection.OFF)) View.VISIBLE else View.GONE
-        inputStatus.text = state.failure ?: "${state.effective()} · ${state.route()}"
+            tcp != LoopbackInputServer.Connection.OFF) View.VISIBLE else View.GONE
+        inputStatus.text = when (tcp) {
+            LoopbackInputServer.Connection.OFF -> ""
+            LoopbackInputServer.Connection.LISTENING -> "Legacy TCP 受付中 · クライアント未接続（接続元未認証）"
+            LoopbackInputServer.Connection.CONNECTED -> "Legacy TCP 接続中 · 最初の入力を待っています（接続元未認証）"
+            LoopbackInputServer.Connection.ACTIVE -> "Legacy TCP 入力受信中（接続元未認証）"
+            LoopbackInputServer.Connection.PAUSED -> "Legacy TCP 一時停止"
+        }
     }
 
     private fun showAdvancedSettings() {
@@ -427,9 +368,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         section(R.string.ux_input_interaction)
         addInputSettings(form)
         section(R.string.ux_input_apks)
-        form.addView(action(getString(R.string.ux_manage_local_apks)) { startActivity(InputCatalogActivity.manageIntent(this)) })
-        section(R.string.ux_runtime_management)
-        form.addView(action(getString(R.string.ux_install_runtime)) { startActivity(InputCatalogActivity.runtimeIntent(this)) })
+        form.addView(action("W2IN Input の管理") { startActivity(Intent(this, W2inActivity::class.java)) })
         section(R.string.ux_app_info)
         form.addView(label("SWingRDP " + packageManager.getPackageInfo(packageName, 0).versionName))
         form.addView(action(getString(R.string.ux_releases)) {
@@ -540,7 +479,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         resumed = false
-        w2inInput.onPause()
+        if (::inputHost.isInitialized) inputHost.onPause()
         HostRuntime.pauseInput(this)
         input.release()
         rdp.detach(screen)
@@ -548,35 +487,33 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         super.onPause()
     }
 
-    @Deprecated("Back closes the W2IN pane before the session screen")
+    @Deprecated("Back opens the in-pane Input menu")
     override fun onBackPressed() {
-        if (w2inShown) {
-            closeW2in()
+        // The IME gets Back first; this check covers the case where it is still visible.
+        if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
+            window.insetsController?.hide(WindowInsets.Type.ime())
             return
         }
+        if (workspace.visibility == View.VISIBLE && ::inputHost.isInitialized && inputHost.onBack()) return
         super.onBackPressed()
     }
 
     @Deprecated("Activity result for the W2IN input pane")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (::w2inInput.isInitialized && w2inInput.onActivityResult(requestCode, resultCode, data)) return
+        if (::inputHost.isInitialized && inputHost.onActivityResult(requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onStart() { super.onStart(); foldObserver.start() }
     override fun onStop() { inputSelection.dismiss(); foldObserver.stop(); input.release(); super.onStop() }
     override fun onDestroy() {
-        if (::w2inInput.isInitialized) w2inInput.onDestroy()
+        if (::inputHost.isInitialized) inputHost.onDestroy()
         inputSelection.dismiss()
         certificateDialog?.dismiss()
-        InputUiState.unobserve(inputObserver)
-        InputUiState.forgetRenderer(runtimePane)
-        runtimePane.onPicture = null
-        runtimePane.clear()
+        HostRuntime.legacy.setConnectionObserver(null)
         rdp.detach(screen)
         rdp.unobserve(observer)
         rdp.unobservePointer(cursorObserver)
-        uiPrefs.unregisterOnSharedPreferenceChangeListener(selectionListener)
         super.onDestroy()
     }
 }

@@ -1,6 +1,6 @@
 # SWingRDP v1.0.0 W2IN 統合計画
 
-状態は内部Input TransportとAndroid/WebViewの最小統合を実装し、物理端末で公式VN/FX v0.2.2の起動まで検証済み。認証済みRDPへの実入力は未検証。製品の標準InputにW2INを採用し、配布はHost単一APKを目指す。SWingRDP内で `.w2in` を追加・承認・実行し、既存の外部APK InputとWingRDPassは明示的に有効化された従来TCPを使用する。LG WINGでのBox経由の基本操作、WingRDP Displayへの入力配送、FXの既存JSON取り込みは開発側共有の確認結果であり、SWingRDP自身の統合検証はこれから行う。
+状態は内部Input Transport、Android/WebView、Inputペイン内メニュー、W2INパッケージ管理、旧Runtime除外まで実装し、物理端末で公式VN/FX v0.2.2の起動、VN/FX v0.2.3の署名と信頼主体変更のJVM判定まで検証済み。認証済みRDPへの実入力は未検証。製品の標準InputにW2INを採用し、配布はHost単一APK。SWingRDP内で `.w2in` を追加・承認・実行し、既存の外部APK InputとWingRDPassは明示的に有効化された従来TCPを使用する。LG WINGでのBox経由の基本操作、WingRDP Displayへの入力配送、FXの既存JSON取り込みは開発側共有の確認結果であり、SWingRDP自身の統合検証はこれから行う。
 
 ## 構成と保全
 

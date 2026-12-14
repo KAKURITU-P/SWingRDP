@@ -119,16 +119,7 @@ internal class W2inInputView(
     }
 
     fun show() {
-        if (!recovered) {
-            recovered = true
-            val recovery = store.recover()
-            if (recovery.rolledBack.isNotEmpty() || recovery.completed.isNotEmpty()) {
-                Log.i(
-                    "SWingRdpW2in",
-                    "package recovery: completed=${recovery.completed.size} rolledBack=${recovery.rolledBack.size}",
-                )
-            }
-        }
+        recoverOnce()
         visibility = View.VISIBLE
         webView?.onResume()
         val current = session
@@ -142,6 +133,58 @@ internal class W2inInputView(
             if (active != null && session == null) approveAndRun(active)
         }
         updateTitle()
+    }
+
+    /** Runs or resumes exactly this package. A different package replaces the session. */
+    fun activate(installed: W2inPackageStore.Installed) {
+        recoverOnce()
+        visibility = View.VISIBLE
+        webView?.onResume()
+        val current = session
+        if (current != null && running?.directory == installed.directory) {
+            if (suspended) {
+                suspended = false
+                current.setForeground(true)
+                current.reconnect()
+            }
+        } else {
+            approveAndRun(installed)
+        }
+        updateTitle()
+    }
+
+    /**
+     * Releases input ownership and pauses the page without destroying it. The same
+     * package can be resumed later without regenerating the WebView.
+     */
+    fun suspendInput() {
+        val current = session
+        if (current != null && !suspended) {
+            webView?.onPause()
+            current.setForeground(false)
+            current.disconnectTransport("input menu")
+            suspended = true
+        }
+    }
+
+    fun currentPackage(): W2inPackageStore.Installed? = running
+
+    fun packages(): List<W2inPackageStore.Installed> = store.list()
+
+    fun importPackageFromPicker() = startImport()
+
+    fun managePackages() = showPackages()
+
+    private fun recoverOnce() {
+        if (recovered) return
+        recovered = true
+        val recovery = store.recover()
+        if (recovery.rolledBack.isNotEmpty() || recovery.completed.isNotEmpty()) {
+            Log.i(
+                "SWingRdpW2in",
+                "package recovery: completed=${recovery.completed.size} rolledBack=${recovery.rolledBack.size}",
+            )
+        }
     }
 
     /**

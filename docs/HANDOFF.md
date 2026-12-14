@@ -31,7 +31,54 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 - 取得方法: 上流を `2b0fed6` でチェックアウトし、`third-party/w2in/` と同じ相対パスだけをコピー。上流ソースは変更していない。
 - SWingRDP側: パッケージ管理を上流 `PackageStore` のSWingRDP向け適応に置き換えた（staging→承認→commit、信頼主体ごとの現行版、ジャーナル復旧、展開後再検証、保持版・ロールバック）。権限承認は `W2inApprovals` に分離し、`PackageUpdate.assess` の判定・権限差分を使う。信頼主体変更時の保存データ移行は `W2inPackageStorage.copyInto` で明示承認時のみ行う。既存の保存ルートと設定キーは維持した。
 - 互換性試験: W2IN Core 70テスト成功（JDK 17・Gradle 8.7の独立ビルドと製品composite build）、Host JVM 24テスト成功、`:host:assembleDebug` 成功。物理端末のProbeアプリを更新し、既存の導入済みパッケージと承認が新Storeから引き続き実行できることを確認した。更新・ロールバック・移行のUI操作はJVM試験までで、端末では未検証。
-- 上流要求: `PackageUpdate` の共有は完了。`PackageStore` のAndroid非依存部分のライブラリ化、パッケージアイコンの表示、権限の個別取消UIは引き続き上流・企画との調整事項。
+- 上流要求: `PackageUpdate` の共有は完了。`PackageStore` のAndroid非依存部分のライブラリ化は引き続き上流・企画との調整事項。
+
+## v1.0.0 製品化（2026-12-15）
+
+### Phase F: 旧Runtimeの除外
+
+- `settings.gradle.kts` から `includeBuild("input-runtime")` を外し、`:host` のみの単一APKビルドにした。`assembleInputRuntime` タスクを削除した。
+- 旧RuntimeのHost側UI・カタログ・Provider・状態管理を `archive/legacy-input-runtime/` へ移動し、ビルド対象から外した。Manifestの旧Provider／Activity／署名権限／queriesも削除した。
+- Legacy TCP（`127.0.0.1:3390`、既定無効、明示的有効化）と内蔵Trackpadは維持した。
+- 旧Runtime APK、ゲストデータ、プリセット、旧カタログAPKは削除しない。退避と移行の案は[アーカイブREADME](../archive/legacy-input-runtime/README.md)に記録した。
+- `release-tools/Build-Apk.ps1` から Runtime APK の検証・同梱を削除した。`input-runtime/`、`runtime-preview/`、`poc/` は研究資料として残し、ビルドしない。
+
+### Input UI
+
+- Inputペイン全体を選択中のInput表示に使う。Android Backでペイン内のInput選択メニューを開き、もう一度Backで元のInputへ戻る。
+- メニューは内蔵Trackpadと各W2IN Inputを同列に扱い、名前・アイコン・版・選択状態を表示する。Input追加と管理への導線を持つ。
+- メニュー表示中はTrackpadのSourceとW2INのTransportを解放し、入力配送を止める。同じパッケージへ戻る場合はWebViewを再生成せず、`reconnect()` でTransportだけを再取得する。RDPセッションは切断しない。
+- IME表示中のBackはIMEを閉じることを優先する。
+- 接続設定画面のInput入口と詳細設定はW2IN管理へ置き換えた。
+
+### アプリアイコン
+
+- 原画を `docs/art/swingrdp-icon-original.png` に保存した。
+- `release-tools/Generate-Icon.ps1` が原画の内容領域と半径を解析し、Adaptive Icon（背景 `#00E5FF`、前景は66dp安全円内）と従来形式の各密度（mdpi〜xxxhdpi、round含む）を生成する。
+- Manifestに `android:icon`／`android:roundIcon` を追加。`aapt2 dump badging` で全密度がAdaptive Iconに解決されることを確認した。ランチャー上の目視確認は未実施。
+
+### Release成果物と署名の状況
+
+- `release-tools/Build-Apk.ps1` をlineage署名対応にし、`:host:assembleRelease` から次の成果物を作成した。
+  - `build/release-work/SWingRDP.apk`（22,214,516 バイト）
+  - applicationId `dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33、targetSdk 34
+  - v3署名（v1/v2なし）、lineageの回転先用鍵 `CN=SWingRDP Release`（SHA-256 `9019d9ff…`）で署名
+- **未完了の制約**: 署名済みAPKに埋め込まれたlineageは現時点で新署名者の1件のみで、既存インストールの署名者 `CN=WingRDP`（`7fbd1083…`）を含まない。既存アプリへの上書き更新を成立させるには旧WingRDP秘密鍵での署名が必要だが、その鍵ストアのパスワードは本環境から復号できなかった（`.git/release-signing/password.dpapi` は別鍵 `swingrdp.p12` 用）。このAPKを公式更新として公開しない。旧鍵を用意するか、クリーンインストールを承認するまで保留する。
+- GitHub Release は未作成（公開承認待ち）。
+
+### 公式VN/FX v0.2.3の検証（JVM）
+
+`W2In-Pads v0.2.3` の VN/FX を取得し、SHA256SUMS と一致することを確認したうえで Runtime Core で検証した。
+
+| 対象 | 結果 |
+| --- | --- |
+| VN 0.2.3 | `dev.w2in.vn`、署名あり・検証成功、`signerKeyId=dev.w2in.pads`、署名者鍵 SHA-256 `e03a55d8…` |
+| FX 0.2.3 | `dev.w2in.fx`、署名あり・検証成功、同じ署名者 |
+| VN 0.2.2（未署名）→ 0.2.3 | `TRUST_CHANGE` / `UPGRADE` / `SIGNATURE_ADDED`。install ID・保存領域・承認を継承せず、保存データ移行の判断が必要 |
+| 0.2.3 → 0.2.3 | `REINSTALL` / `SAME_VERSION_SAME_HASH` / `SAME_SIGNER` |
+| 0.2.3 → 0.2.2 | `TRUST_CHANGE` / `DOWNGRADE` / `SIGNATURE_REMOVED` |
+
+端末上での取り込み・操作は、接続中の端末が別アプリ使用中だったため未実施。JVMの判定と署名検証までを記録する。
 
 - FreeRDPセッションをActivity、描画Surface、Inputの寿命から分離する。Input切替やSurface再生成でRDPを再接続させない。
 - 既存の証明書検証、接続先に紐付く信頼記録、資格情報・プロファイルを維持する。WebViewやパッケージからこれらを読み取れるAPIを作らない。
@@ -59,10 +106,10 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 
 | 状態 | 範囲 |
 | --- | --- |
-| 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイルの配置と独立Gradle設定。`includeBuild`によるCore接続、`InternalInputTransport`、`InputDispatcher`の受理結果（`boolean`）と所有権照会。WebView Runtime、パッケージStore・Storage、権限承認、Inputペイン切替、管理Activity、Host Services |
-| 検証済み | 固定上流と23ファイルのGit blob一致、保全ブランチ・統合準備コミットのGitHub反映。W2IN Core 70テスト（独立Gradle 8.7および製品composite build）、Host JVM 24テスト、`:host:assembleDebug`。物理端末（Galaxy A142 / Android 16）でProbeと公式VN/FX v0.2.2の起動、origin配信・分離、viewport実寸、保存、更新・ダウングレード、外部通信・遷移拒否、RDP未接続時の入力拒否。詳細は[W2IN内部Input Transport](w2in-input-transport.md)と[W2IN Android Runtime](w2in-android-runtime.md) |
-| 未検証 | 認証済みRDP接続先での実入力とセッション継続、WSA、IME・Back・回転・Activity再生成・Fold、WebView rendererクラッシュ復帰、Legacy TCPとの実機同時使用、パッケージアイコン、権限取消、複数版履歴UI、署名付き公式パッケージの信頼変更 |
-| 設計段階 | 旧カタログとゲストデータの扱い、署名変更・更新失敗時の再承認と復旧、上流Coreの共有配布方式 |
+| 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイル超の固定スナップショット。`includeBuild`によるCore接続、`InternalInputTransport`、`InputDispatcher`の受理結果（`boolean`）と所有権照会。WebView Runtime、パッケージStore・Storage、権限承認、Inputペイン内メニュー、管理Activity、Host Services。Phase Fの旧Runtime除外。Adaptive Icon |
+| 検証済み | 固定上流スナップショットの更新とCore 70テスト（独立Gradle 8.7および製品composite build）、Host JVM 24テスト、`:host:assembleDebug`。物理端末（Galaxy A142 / Android 16）でProbeと公式VN/FX v0.2.2の起動、origin配信・分離、viewport実寸、保存、更新・ダウングレード、外部通信・遷移拒否、RDP未接続時の入力拒否。公式VN/FX v0.2.3の署名検証と信頼主体変更のJVM判定。Release署名APKのビルドとlineage・証明書の検証。Adaptive Iconのリソース解決。詳細は[W2IN内部Input Transport](w2in-input-transport.md)と[W2IN Android Runtime](w2in-android-runtime.md) |
+| 未検証 | 認証済みRDP接続先での実入力とセッション継続、WSA、Inputペイン内メニューの端末操作、IME・回転・Activity再生成・Fold、WebView rendererクラッシュ復帰、Legacy TCPとの実機同時使用、署名付きv0.2.3の端末取り込み、既存インストールからの更新（旧署名鍵が必要）、ランチャーアイコンの目視確認 |
+| 設計段階 | 署名変更・更新失敗時の再承認と復旧、上流Coreの共有配布方式、旧ゲストデータの利用者向け移行手順の確定 |
 
 既知の制約はLegacy TCPの接続元認証欠如、旧Runtime内のゲスト間のUID共有、W2INで実測前のWebView境界です。[既存ビルドの制限](known-limitations.md)と[新構成のセキュリティ設計](W2IN-INTEGRATION.md#セキュリティ境界)を参照してください。コンパイルやTCP疎通の成功は、実機動作や認証済みRDPの証明に使いません。
 

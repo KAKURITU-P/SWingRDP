@@ -6,21 +6,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <permission android:name="${swingPermissionPrefix}.permission.EMBED_INPUT" android:protectionLevel="signature" />
-    <uses-permission android:name="${swingPermissionPrefix}.permission.OPEN_INPUT" />
-    <uses-permission android:name="${swingPermissionPrefix}.permission.EMBED_INPUT" />
-    <queries>
-        <package android:name="dev.swingrdp.input.runtime" />
-        <package android:name="com.kakuritu.wingrdpad.vn" />
-        <package android:name="com.kakuritu.wingrdpad.vol2" />
-    </queries>
-    <application android:label="${swingAppLabel}" android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:theme="@style/SwingRdpTheme">
-        <provider android:name="dev.swingrdp.integration.CatalogApkProvider"
-            android:authorities="${applicationId}.input" android:exported="false" android:grantUriPermissions="true" />
-        <provider android:name="dev.swingrdp.integration.RuntimeApkProvider"
-            android:authorities="${applicationId}.runtime-apk" android:exported="false" android:grantUriPermissions="true" />
-        <activity android:name="dev.swingrdp.integration.InputCatalogActivity" android:exported="false" />
+    <application android:label="${swingAppLabel}" android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false"
+        android:usesCleartextTraffic="false" android:theme="@style/SwingRdpTheme">
         <activity android:name="dev.swingrdp.integration.W2inActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <service android:name="dev.swingrdp.integration.RdpSessionService"

@@ -24,6 +24,13 @@ W2IN Core は `settings.gradle.kts` の `includeBuild("third-party/w2in")` で�
 - `addJavascriptInterface` は呼び出し元フレームを識別できない。メインフレームの URL がパッケージ origin であることをネイティブ側で確認し、外部フレームを読み込ませないことで補う。別 UID Runtime と同じ保証ではない。
 - パッケージに公開するのは権限管理された W2IN API だけ。RDP 資格情報、Host のファイル、任意のソケット・Binder・ネイティブ API は公開しない。
 
+## Input 選択メニュー
+
+- Input ペイン全体が選択中の Input の表示領域で、Android Back でペイン内メニューを開く。もう一度 Back で元の Input に戻る。IME 表示中は IME を閉じることを優先する。
+- メニューは内蔵 Trackpad と W2IN Input を同列に並べ、アイコン・名前・版・選択状態を表示する。「Input を追加」は `.w2in` のファイル選択へ、「Input 管理」はパッケージ管理ダイアログへ進む。
+- メニュー表示中は Trackpad の Source と W2IN の Transport を解放して入力配送を止める。同じパッケージへ戻るときは WebView を再生成せず `reconnect()` で Transport だけを再取得する。RDP セッションの切断・再接続は行わない。
+- パッケージを切り替える場合だけ旧セッションを停止し、新しい WebView を作る。
+
 ## 入力と寿命
 
 - `W2inInputView` は `W2inSession` を `InternalInputTransport` に接続する。Transport は `HostRuntime.openW2inInput` から取得する。
@@ -55,6 +62,7 @@ W2IN Core は `settings.gradle.kts` の `includeBuild("third-party/w2in")` で�
 | 独自 Probe パッケージ | 取り込み・承認・実行、origin 配信、viewport 412×805 CSS @2.625、保存の書き込みと読み出しを確認 |
 | 公式 VN Pad v0.2.2 | 取り込み・承認・起動、画面表示、入力が RDP 未接続として明示的に拒否されることを確認 |
 | 公式 FX Pad v0.2.2 | 取り込み・承認・起動、hello 受理を確認 |
+| 公式 VN/FX v0.2.3 | JVM で署名検証成功（`dev.w2in.pads`、Ed25519）。未署名 0.2.2 からの更新は `TRUST_CHANGE`／`SIGNATURE_ADDED` で、保存領域・承認・install ID を継承しない |
 | 更新（旧Store実装） | VN 0.2.2 → 0.2.1 のダウングレード警告と確認、再アップグレードを確認。同一 origin と保存データ（キー設定・プリセット）が維持された |
 | 更新（beta.9 Store） | JVM 9テストで staging／commit、重複拒否、更新・ダウングレード分類、権限差分、復旧、アンインストール、ロールバックを確認。実機では既存の導入済みパッケージと承認が新Storeから実行できることを確認。更新UIの端末操作は未検証 |
 | origin 分離 | VN の localStorage は FX の origin から読めない |
@@ -65,7 +73,9 @@ W2IN Core は `settings.gradle.kts` の `includeBuild("third-party/w2in")` で�
 
 - 認証済み RDP 接続先での VN／FX の実入力（キー、ポインター、スクロール、保持入力の解放）。RDP サーバーが必要なため、独立試験ホストか人間による受入試験で行う。
 - WSA での結果。今回は物理端末のみ。
+- Input ペイン内メニューの端末操作（ビルドは成功、端末では未操作）。
 - WebView renderer のクラッシュ復帰、IME の表示中の操作、回転・Activity 再生成、Fold。
+- 署名付き v0.2.3 の端末取り込みと、未署名版からの信頼主体変更・保存データ移行の端末操作。
 - パッケージ管理ダイアログ（版・権限・データ）の端末操作。実装はJVM試験とビルドまで。
 - 署名付き公式パッケージの信頼主体変更フロー（VN/FX v0.2.3 の署名付き配布を待つ）。
 - 複数インストールがある未署名パッケージの整理UI。
