@@ -25,6 +25,10 @@ android {
         jniLibs.srcDir(packageDir.resolve("lib"))
         assets.srcDir(packageDir.resolve("assets"))
     }
+    sourceSets.named("test") {
+        // JVM tests live next to the main source tree, not inside app/src/main.
+        java.srcDir(sourceDir.resolveSibling("test-jvm"))
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -41,6 +45,11 @@ kotlin {
 
 dependencies {
     implementation("androidx.window:window:1.3.0")
+    // Substituted by the pinned W2IN snapshot in third-party/w2in.
+    implementation("dev.w2in:runtime-core:0.1.0-beta.1")
+    testImplementation("junit:junit:4.13.2")
+    // Android provides org.json at runtime; JVM tests use the real implementation.
+    testImplementation("org.json:json:20240303")
 }
 
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {

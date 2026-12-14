@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.swingrdp.integration;
 
+import dev.swingrdp.w2in.InternalInputTransport;
+
 /** Process-owned state. Activity recreation does not close the transport or listener. */
 final class HostRuntime {
     private static final InputDispatcher dispatcher = new InputDispatcher();
     static final RdpController rdp = new RdpController(dispatcher);
     static final LoopbackInputServer legacy = new LoopbackInputServer(dispatcher);
     private static Object interactiveOwner;
+    private static InternalInputTransport w2in;
 
     static { dispatcher.setInteractive(false); }
 
@@ -14,6 +17,23 @@ final class HostRuntime {
 
     static void replaceInput() { legacy.disconnectPeer(); }
     static InputDispatcher.Source acquirePanel() { return dispatcher.tryAcquire(); }
+
+    /**
+     * Creates the W2IN transport for the current session. Only one is kept:
+     * starting a new one stops the previous owner and releases its held input.
+     */
+    static synchronized InternalInputTransport openW2inInput(InternalInputTransport.Ownership ownership) {
+        closeW2inInput();
+        w2in = new InternalInputTransport(dispatcher, ownership);
+        return w2in;
+    }
+
+    /** Stops W2IN input ownership without touching the RDP session. */
+    static synchronized void closeW2inInput() {
+        InternalInputTransport previous = w2in;
+        w2in = null;
+        if (previous != null) previous.stop();
+    }
 
     static void resumeInput(Object owner) {
         interactiveOwner = owner;

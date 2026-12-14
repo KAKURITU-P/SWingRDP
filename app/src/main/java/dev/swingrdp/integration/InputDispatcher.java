@@ -73,15 +73,27 @@ public final class InputDispatcher {
 
     public final class Source implements AutoCloseable {
         private Source() {}
+
+        /** Whether this source is still the dispatcher's owner, even if temporarily inactive. */
+        public boolean ownsInput() {
+            synchronized (InputDispatcher.this) { return this == owner; }
+        }
+
+        /** Whether this source currently owns input and can reach RDP. */
+        public boolean isActive() {
+            synchronized (InputDispatcher.this) { return active(); }
+        }
+
         private boolean active() { return this == owner && sink != null && interactive; }
 
-        public void key(int scanCode, boolean down, boolean extended, int mask) {
-            if (scanCode < 1 || scanCode > 255) return;
+        /** Returns false when the event was not delivered to the RDP sink. */
+        public boolean key(int scanCode, boolean down, boolean extended, int mask) {
+            if (scanCode < 1 || scanCode > 255) return false;
             synchronized (InputDispatcher.this) {
-                if (!active()) return;
+                if (!active()) return false;
                 Key key = new Key(scanCode, extended);
                 if (down) {
-                    if (heldKeys.containsKey(key)) { emit(key, true); return; }
+                    if (heldKeys.containsKey(key)) { emit(key, true); return true; }
                     for (int i = 0; i < MODIFIERS.length; i++) {
                         Key modifier = MODIFIERS[i];
                         if (modifier.equals(key)) mask &= ~(1 << i);
@@ -91,62 +103,80 @@ public final class InputDispatcher {
                     }
                     if (!held(key)) emit(key, true);
                     heldKeys.put(key, mask);
-                } else {
-                    Integer heldMask = heldKeys.remove(key);
-                    if (heldMask == null) return;
-                    if (!held(key)) emit(key, false);
-                    for (int i = MODIFIERS.length - 1; i >= 0; i--) {
-                        if ((heldMask & (1 << i)) == 0) continue;
-                        Key modifier = MODIFIERS[i];
-                        implied.computeIfPresent(modifier, (ignored, count) -> count > 1 ? count - 1 : null);
-                        if (!held(modifier)) emit(modifier, false);
-                    }
+                    return true;
                 }
+                Integer heldMask = heldKeys.remove(key);
+                if (heldMask == null) return false;
+                if (!held(key)) emit(key, false);
+                for (int i = MODIFIERS.length - 1; i >= 0; i--) {
+                    if ((heldMask & (1 << i)) == 0) continue;
+                    Key modifier = MODIFIERS[i];
+                    implied.computeIfPresent(modifier, (ignored, count) -> count > 1 ? count - 1 : null);
+                    if (!held(modifier)) emit(modifier, false);
+                }
+                return true;
             }
         }
 
-        public void tapKey(int scanCode, boolean extended) {
+        public boolean tapKey(int scanCode, boolean extended) {
             synchronized (InputDispatcher.this) {
-                if (!active() || scanCode < 1 || scanCode > 255) return;
+                if (!active() || scanCode < 1 || scanCode > 255) return false;
                 Key key = new Key(scanCode, extended);
-                if (!held(key)) {
-                    emit(key, true);
-                    emit(key, false);
-                }
+                if (held(key)) return false;
+                emit(key, true);
+                emit(key, false);
+                return true;
             }
         }
 
-        public void button(int button, boolean down) {
+        public boolean button(int button, boolean down) {
             synchronized (InputDispatcher.this) {
-                if (!active()) return;
-                if (down ? buttons.add(button) : buttons.remove(button)) sink.button(button, down);
+                if (!active()) return false;
+                if (!(down ? buttons.add(button) : buttons.remove(button))) return false;
+                sink.button(button, down);
+                return true;
             }
         }
 
-        public void tap(int button) {
+        public boolean tap(int button) {
             synchronized (InputDispatcher.this) {
-                if (active() && !buttons.contains(button)) {
-                    sink.button(button, true);
-                    sink.button(button, false);
-                }
+                if (!active() || buttons.contains(button)) return false;
+                sink.button(button, true);
+                sink.button(button, false);
+                return true;
             }
         }
 
-        public void move(int dx, int dy) {
-            synchronized (InputDispatcher.this) { if (active()) sink.move(dx, dy); }
-        }
-
-        public void position(int x, int y) {
-            synchronized (InputDispatcher.this) { if (active()) sink.position(x, y); }
-        }
-        public void wheel(int dx, int dy) {
-            synchronized (InputDispatcher.this) { if (active()) sink.wheel(dx, dy); }
-        }
-
-        public void unicode(int codePoint) {
+        public boolean move(int dx, int dy) {
             synchronized (InputDispatcher.this) {
-                if (active() && codePoint > 0 && codePoint <= 0xffff &&
-                    (codePoint < 0xd800 || codePoint > 0xdfff)) sink.unicode(codePoint);
+                if (!active()) return false;
+                sink.move(dx, dy);
+                return true;
+            }
+        }
+
+        public boolean position(int x, int y) {
+            synchronized (InputDispatcher.this) {
+                if (!active()) return false;
+                sink.position(x, y);
+                return true;
+            }
+        }
+
+        public boolean wheel(int dx, int dy) {
+            synchronized (InputDispatcher.this) {
+                if (!active()) return false;
+                sink.wheel(dx, dy);
+                return true;
+            }
+        }
+
+        public boolean unicode(int codePoint) {
+            synchronized (InputDispatcher.this) {
+                if (!active() || codePoint <= 0 || codePoint > 0xffff ||
+                    (codePoint >= 0xd800 && codePoint <= 0xdfff)) return false;
+                sink.unicode(codePoint);
+                return true;
             }
         }
 

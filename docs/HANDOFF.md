@@ -18,7 +18,9 @@ LG WING上で報告されたBox経由のVN／FX基本操作、WingRDP Displayへ
 
 ## 統合の現在地と維持事項
 
-`third-party/w2in/` に上流 `de9ecd26a6b9dea84ca8c585585655af4e243904` のCore・テスト、SDK、JSON Schema、Android側の `WebRuntime.kt`、`PackageStore.kt`、`PrefsPackageStorage.kt`、Apache-2.0のLICENSE・NOTICEを配置済み。Kotlin JVM 1.9.23、JDK 17、EdDSA、JVM用org.jsonとJUnitの詳細は[統合準備README](../third-party/w2in/README.md)を参照してください。上流更新は固定コミットから同じパスを一括取得し、差分・互換性・帰属表示を確認したうえで参照を更新します。Android資産は参照用で、Coreの独立Gradle設定も製品Gradle・APKには未接続です。
+`third-party/w2in/` に上流 `de9ecd26a6b9dea84ca8c585585655af4e243904` のCore・テスト、SDK、JSON Schema、Android側の `WebRuntime.kt`、`PackageStore.kt`、`PrefsPackageStorage.kt`、Apache-2.0のLICENSE・NOTICEを配置済み。Kotlin JVM 1.9.23、JDK 17、EdDSA、JVM用org.jsonとJUnitの詳細は[統合準備README](../third-party/w2in/README.md)を参照してください。上流更新は固定コミットから同じパスを一括取得し、差分・互換性・帰属表示を確認したうえで参照を更新します。
+
+Coreは `settings.gradle.kts` の `includeBuild("third-party/w2in")` で製品Gradleに接続した。`InternalInputTransport` は W2IN の型付きイベントを TCP・JSON を介さず `InputDispatcher` へ渡し、所有権のない入力を `send() == false` として返す。イベント対応、受理結果の意味、所有権、倍率、試験結果は[W2IN内部Input Transport](w2in-input-transport.md)に記録した。Android側のWebView接続と管理UIはまだ未接続。
 
 - FreeRDPセッションをActivity、描画Surface、Inputの寿命から分離する。Input切替やSurface再生成でRDPを再接続させない。
 - 既存の証明書検証、接続先に紐付く信頼記録、資格情報・プロファイルを維持する。WebViewやパッケージからこれらを読み取れるAPIを作らない。
@@ -38,14 +40,16 @@ LG WING上で報告されたBox経由のVN／FX基本操作、WingRDP Displayへ
 | Androidと管理 | 先に制限済みWebViewで最小パッケージを実行。次に選択・導入・承認・更新をペインへ統合する | 不正署名、未承認API、外部通信、他origin、旧世代の非同期結果を拒否。管理中は入力停止。IME・Back・viewport変更後も通常操作に戻れる |
 | 製品検証 | JVM、Hostビルド、Android実機の順。公式VN／FX、従来Input・WingRDPass、再生成・Fold、認証済みRDPを確認 | 公式パッケージの操作とデータ保持、TCP既定無効、証明書・設定の更新互換を確認。認証済みRDPでは描画・入力とセッション継続を記録 |
 
+2026-12-14時点: 独立Coreとイベント対応（JVMの偽Sink・偽Transport・W2inSession連携）まで完了。次はAndroidの制限済みWebViewに最小パッケージを載せ、Runtime Bindingを `InternalInputTransport` に接続する。
+
 ## 証拠の状態
 
 | 状態 | 範囲 |
 | --- | --- |
-| 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイルの配置と独立Gradle設定 |
-| 検証済み | 固定上流と23ファイルのGit blob一致、保全ブランチ・統合準備コミットのGitHub反映。旧版の実測範囲は各検証報告を参照 |
-| 未検証 | 独立Coreのビルドとテスト、Android依存の互換性、W2INパッケージ実行、WebView境界、実RDPセッションでのW2IN操作・継続 |
-| 設計段階 | 直接Transport、製品へのWebView接続、管理UI、Coreの共有配布、旧カタログとゲストデータの扱い、署名変更・更新失敗時の再承認と復旧 |
+| 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイルの配置と独立Gradle設定。`includeBuild`によるCore接続、`InternalInputTransport`、`InputDispatcher`の受理結果（`boolean`）と所有権照会 |
+| 検証済み | 固定上流と23ファイルのGit blob一致、保全ブランチ・統合準備コミットのGitHub反映。W2IN Core 54テスト（独立Gradle 8.7および製品composite build）、Host JVM 14テスト、`:host:assembleDebug`。詳細は[W2IN内部Input Transport](w2in-input-transport.md) |
+| 未検証 | Android依存の互換性、W2INパッケージのWebView実行、WebView境界、WSA・物理端末、実RDPセッションでのW2IN操作・継続 |
+| 設計段階 | 製品へのWebView接続、管理UI、旧カタログとゲストデータの扱い、署名変更・更新失敗時の再承認と復旧 |
 
 既知の制約はLegacy TCPの接続元認証欠如、旧Runtime内のゲスト間のUID共有、W2INで実測前のWebView境界です。[既存ビルドの制限](known-limitations.md)と[新構成のセキュリティ設計](W2IN-INTEGRATION.md#セキュリティ境界)を参照してください。コンパイルやTCP疎通の成功は、実機動作や認証済みRDPの証明に使いません。
 

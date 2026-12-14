@@ -1,6 +1,6 @@
 # SWingRDP v1.0.0 W2IN 統合計画
 
-状態は設計確定・統合未着手。製品の標準InputにW2INを採用し、配布はHost単一APKを目指す。SWingRDP内で `.w2in` を追加・承認・実行し、既存の外部APK InputとWingRDPassは明示的に有効化された従来TCPを使用する。LG WINGでのBox経由の基本操作、WingRDP Displayへの入力配送、FXの既存JSON取り込みは開発側共有の確認結果であり、SWingRDP自身の統合検証はこれから行う。
+状態は内部Input Transport実装・JVM検証済み、Android/WebView統合は未着手。製品の標準InputにW2INを採用し、配布はHost単一APKを目指す。SWingRDP内で `.w2in` を追加・承認・実行し、既存の外部APK InputとWingRDPassは明示的に有効化された従来TCPを使用する。LG WINGでのBox経由の基本操作、WingRDP Displayへの入力配送、FXの既存JSON取り込みは開発側共有の確認結果であり、SWingRDP自身の統合検証はこれから行う。
 
 ## 構成と保全
 
@@ -102,6 +102,8 @@ InputペインのCSS viewport・densityとInsets、RDP側の解像度を分け�
 
 ## 未決事項と次回の着手点
 
-未決事項はCoreの配布方法とAndroid側共有境界、正式に固定するコミット、未署名・鍵変更・ロールバックの承認方針、非同期Host APIの初期公開範囲、Back/IMEと管理UI、旧カタログ・ゲストデータの扱い、既存TCP設定の移行。上流担当と企画担当との調整が必要。今回の調査ではビルド、アプリ動作、境界の実測は行っていない。
+Coreは当面 `includeBuild("third-party/w2in")` による固定ソース参照で製品Gradleに接続した（[内部Input Transport](w2in-input-transport.md)）。恒久的な共有配布方式とAndroid側共有境界は引き続き上流担当と調整する。他の未決事項は正式に固定するコミット、未署名・鍵変更・ロールバックの承認方針、非同期Host APIの初期公開範囲、Back/IMEと管理UI、旧カタログ・ゲストデータの扱い、既存TCP設定の移行。
+
+2026-12-14時点の実測はW2IN Core 54テスト、Host JVM 14テスト、`:host:assembleDebug` まで。WebView・実パッケージ・WSA・物理端末・認証済みRDPは未検証。
 
 次回は **mainの既存 `InputDispatcher` とW2INの `InputTransport` を並べ、イベントと所有権の対応表を作り、JVMの最小直接Transport試験から開始**する。Coreの共有方式が決まるまでBoxのUI移植やA案コードの削除を先行させない。
