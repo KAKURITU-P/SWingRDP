@@ -1,5 +1,7 @@
 # HostとInput Runtimeの統合ビルド
 
+> v1.0.0 以降の製品は Host 単一 APK で、W2IN Runtime は Host 内にある。この文書は旧 NEXTVM Input Runtime 時代の記録。旧ソースは `input-runtime/` と保全ブランチにあり、製品ビルドには含まれない。現行手順は [HANDOFF](HANDOFF.md) を参照。
+
 ルートのGradle 8.9でHostを `:host`、NEXTVM由来のRuntimeを `input-runtime` のコンポジットビルドとして扱う。配布単位はHostとRuntimeの2 APKで、アプリIDとUID境界は別のまま。`input-runtime/SOURCE-PROVENANCE.md` に取り込み元、変更、除外したモジュールと非SDK依存を記録した。
 
 1. JDK 17、SDK 35、Build Tools 34.0.0を用意し、ルートで `./gradlew assembleInputRuntime` を実行する。RuntimeのRelease出力は `input-runtime/app/build/outputs/apk/release/` にできる。

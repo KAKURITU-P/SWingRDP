@@ -51,6 +51,10 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 - IME表示中のBackはIMEを閉じることを優先する。
 - 接続設定画面のInput入口と詳細設定はW2IN管理へ置き換えた。
 
+### 接続設定UIの確認
+
+WingRDP本家 `main-client/.../MainActivity.kt` の接続フォームと比較した。SWingRDPの `ConnectionPage` と `WingUi` は同じ box／action／label のパターン、`app_bg`・`surface`・`accent`・`text_*` の配色、48dp の入力欄、accent の主操作と副操作の区別、上部ステータス、プリセット選択・保存・削除、詳細設定の分離を受け継いでいる。差分は Input 入口のみで、旧 Runtime の管理を W2IN 管理へ置き換えた。新規のデザイン変更は行っていない。
+
 ### アプリアイコン
 
 - 原画を `docs/art/swingrdp-icon-original.png` に保存した。
@@ -67,7 +71,7 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
   - applicationId `dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33、targetSdk 34
   - v3署名、署名者 `CN=WingRDP`（`7fbd1083…`）。v0.3.0公開APKと同一証明書で、versionCodeは既存インストールより大きい。
 - 製品APKを検査し、旧Runtimeのクラス・Provider・Activity・権限・Runtime APK資産が含まれないことを確認した。`classes.dex`／`classes2.dex` に NEXTVM／旧 Runtime のクラスなし。assets は W2IN SDK と現行ライセンスのみ。
-- GitHub Pre-release `v1.0.0-beta.1` を、単一の `SWingRDP.apk` と `SHA256SUMS.txt` だけで公開する。公開承認済みの範囲（実機検証用 Pre-release）。旧 Input Runtime APK は配布しない。
+- GitHub Pre-release `v1.0.0-beta.1` を、単一の `SWingRDP.apk` と `SHA256SUMS.txt` だけで公開した（タグは `1ef672a`）。旧 Input Runtime APK は配布しない。公開後に再取得し、SHA-256 `1535bb17e47875b035d019726bad6d68cb17c6230ed3d9e7db5ca3ec3ef9dfd4`、署名者 `CN=WingRDP`（`7fbd1083…`）、`dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33 を再検証した。`gh` は環境にないため GitHub REST API で公開した。URL: https://github.com/KAKURITU-P/SWingRDP/releases/tag/v1.0.0-beta.1
 
 ### 公式VN/FX v0.2.3の検証（JVM）
 
