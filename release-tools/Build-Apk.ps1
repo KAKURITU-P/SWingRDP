@@ -3,12 +3,15 @@ param(
     [Parameter(Mandatory)][string]$NativeLibrary,
     [Parameter(Mandatory)][string]$FreeRdpLibraries,
     [Parameter(Mandatory)][string]$SigningKeystore,
-    [Parameter(Mandatory)][string]$SigningPasswordFile,
+    # Names of environment variables, never the secrets themselves.
+    [Parameter(Mandatory)][string]$StorePassEnv,
+    [string]$KeyPassEnv,
+    [string]$KsType = 'JKS',
     [Parameter(Mandatory)][string]$WorkDirectory,
     [Parameter(Mandatory)][string]$GradleUserHome,
-    # SigningCertificateLineage for the existing WingRDP -> SWingRDP key rotation.
+    # Optional SigningCertificateLineage when a key rotation must be carried.
     [string]$Lineage,
-    [string]$KeyAlias = 'swingrdp',
+    [string]$KeyAlias = 'wingrdp',
     [int]$RotationMinSdkVersion = 33
 )
 $ErrorActionPreference = 'Stop'
@@ -59,18 +62,21 @@ if (!$unsigned) { throw "Gradle did not create the unsigned Host APK" }
 & "$tools/zipalign.exe" -f 4 $unsigned.FullName "$work/aligned.apk"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $apk = "$work/SWingRDP.apk"
+$signArgs = @(
+    'sign', '--ks', $SigningKeystore, '--ks-type', $KsType,
+    '--ks-key-alias', $KeyAlias, '--ks-pass', "env:$StorePassEnv"
+)
+if ($KeyPassEnv) { $signArgs += @('--key-pass', "env:$KeyPassEnv") }
 if ($Lineage) {
     # minSdk 33 supports APK Signature Scheme v3, so the rotated signer alone is
     # enough; the oldest lineage signer is only needed for v1/v2.
-    & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-type PKCS12 `
-        --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" `
-        --lineage $Lineage --rotation-min-sdk-version $RotationMinSdkVersion `
-        --v1-signing-enabled false --v2-signing-enabled false `
-        --out $apk "$work/aligned.apk"
-} else {
-    & "$tools/apksigner.bat" sign --ks $SigningKeystore --ks-type PKCS12 `
-        --ks-key-alias $KeyAlias --ks-pass "file:$SigningPasswordFile" --out $apk "$work/aligned.apk"
+    $signArgs += @(
+        '--lineage', $Lineage, '--rotation-min-sdk-version', "$RotationMinSdkVersion",
+        '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'false'
+    )
 }
+$signArgs += @('--out', $apk, "$work/aligned.apk")
+& "$tools/apksigner.bat" @signArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& "$tools/apksigner.bat" verify --min-sdk-version $RotationMinSdkVersion --verbose --print-certs $apk
+& "$tools/apksigner.bat" verify --min-sdk-version 33 --verbose --print-certs $apk
 exit $LASTEXITCODE

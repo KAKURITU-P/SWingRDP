@@ -59,12 +59,15 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 
 ### Release成果物と署名の状況
 
-- `release-tools/Build-Apk.ps1` をlineage署名対応にし、`:host:assembleRelease` から次の成果物を作成した。
-  - `build/release-work/SWingRDP.apk`（22,226,800 バイト）
+- 署名鍵は既存の WingRDP 系列を継続使用する。鍵ストアは `H:\Keyback\WingRDP\wingrdp-release.jks`（バックアップ）と `H:\AIcoder\Bionic\WingRDP-src\keystore\wingrdp-release.jks`（原本）、エイリアス `wingrdp`、証明書 SHA-256 `7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d`。パスワードは `H:\Keyback\WingRDP\local.properties` にあり、リポジトリ・ログ・文書へは出力しない。
+- 既存の署名系譜を確認した。公開 v0.3.0 APK は現在署名者が `CN=WingRDP`（`7fbd1083…`）で、v3 lineage は2件（`CN=SWingRDP Release` と `CN=WingRDP`）。インストール済み v0.3.1 も `CN=WingRDP` 署名。今回は鍵変更をせず、同じ WingRDP 鍵で署名するため lineage の変更も不要。
+- `release-tools/Build-Apk.ps1` はパスワードを環境変数名（`-StorePassEnv`／`-KeyPassEnv`）で受け取る。秘密値を引数・ファイル・Gitに残さない。`-Lineage` は将来の鍵変更時のみ使用する。
+- `:host:assembleRelease` から次の成果物を作成した。
+  - `build/release-work/SWingRDP.apk`
   - applicationId `dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33、targetSdk 34
-  - v3署名（v1/v2なし）、lineageの回転先用鍵 `CN=SWingRDP Release`（SHA-256 `9019d9ff…`）で署名
-- **未完了の制約**: 署名済みAPKに埋め込まれたlineageは現時点で新署名者の1件のみで、既存インストールの署名者 `CN=WingRDP`（`7fbd1083…`）を含まない。既存アプリへの上書き更新を成立させるには旧WingRDP秘密鍵での署名が必要だが、その鍵ストアのパスワードは本環境から復号できなかった（`.git/release-signing/password.dpapi` は別鍵 `swingrdp.p12` 用）。このAPKを公式更新として公開しない。旧鍵を用意するか、クリーンインストールを承認するまで保留する。
-- GitHub Release は未作成（公開承認待ち）。
+  - v3署名、署名者 `CN=WingRDP`（`7fbd1083…`）。v0.3.0公開APKと同一証明書で、versionCodeは既存インストールより大きい。
+- 製品APKを検査し、旧Runtimeのクラス・Provider・Activity・権限・Runtime APK資産が含まれないことを確認した。`classes.dex`／`classes2.dex` に NEXTVM／旧 Runtime のクラスなし。assets は W2IN SDK と現行ライセンスのみ。
+- GitHub Pre-release `v1.0.0-beta.1` を、単一の `SWingRDP.apk` と `SHA256SUMS.txt` だけで公開する。公開承認済みの範囲（実機検証用 Pre-release）。旧 Input Runtime APK は配布しない。
 
 ### 公式VN/FX v0.2.3の検証（JVM）
 
@@ -108,7 +111,7 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 | --- | --- |
 | 実装済み | 既存RDP・証明書管理・画面分割・Trackpad・Legacy TCPのコード。W2IN 23ファイル超の固定スナップショット。`includeBuild`によるCore接続、`InternalInputTransport`、`InputDispatcher`の受理結果（`boolean`）と所有権照会。WebView Runtime、パッケージStore・Storage、権限承認、Inputペイン内メニュー、管理Activity、Host Services。Phase Fの旧Runtime除外。Adaptive Icon |
 | 検証済み | 固定上流スナップショットの更新とCore 70テスト（独立Gradle 8.7および製品composite build）、Host JVM 24テスト、`:host:assembleDebug`。物理端末（Galaxy A142 / Android 16）でProbeと公式VN/FX v0.2.2の起動、origin配信・分離、viewport実寸、保存、更新・ダウングレード、外部通信・遷移拒否、RDP未接続時の入力拒否。公式VN/FX v0.2.3の署名検証と信頼主体変更のJVM判定。Release署名APKのビルドとlineage・証明書の検証。Adaptive Iconのリソース解決。詳細は[W2IN内部Input Transport](w2in-input-transport.md)と[W2IN Android Runtime](w2in-android-runtime.md) |
-| 未検証 | 認証済みRDP接続先での実入力とセッション継続、WSA、Inputペイン内メニューの端末操作、IME・回転・Activity再生成・Fold、WebView rendererクラッシュ復帰、Legacy TCPとの実機同時使用、署名付きv0.2.3の端末取り込み、既存インストールからの更新（旧署名鍵が必要）、ランチャーアイコンの目視確認 |
+| 未検証 | 認証済みRDP接続先での実入力とセッション継続、WSA、Inputペイン内メニューの端末操作、IME・回転・Activity再生成・Fold、WebView rendererクラッシュ復帰、Legacy TCPとの実機同時使用、署名付きv0.2.3の端末取り込み、既存インストールへの実更新（署名互換とversionCodeは確認済み、端末へのインストールは代表者が実施）、ランチャーアイコンの目視確認 |
 | 設計段階 | 署名変更・更新失敗時の再承認と復旧、上流Coreの共有配布方式、旧ゲストデータの利用者向け移行手順の確定 |
 
 既知の制約はLegacy TCPの接続元認証欠如、旧Runtime内のゲスト間のUID共有、W2INで実測前のWebView境界です。[既存ビルドの制限](known-limitations.md)と[新構成のセキュリティ設計](W2IN-INTEGRATION.md#セキュリティ境界)を参照してください。コンパイルやTCP疎通の成功は、実機動作や認証済みRDPの証明に使いません。
