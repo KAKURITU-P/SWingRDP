@@ -17,6 +17,8 @@ $work = (New-Item -ItemType Directory -Force $WorkDirectory).FullName
 $tools = Join-Path $AndroidSdk 'build-tools/34.0.0'
 $lib = "$work/package/lib/arm64-v8a"
 $licenses = "$work/package/assets/licenses"
+# The work directory is reused; stale notices from earlier builds must not ship.
+if (Test-Path -LiteralPath $licenses) { Remove-Item -LiteralPath $licenses -Recurse -Force }
 New-Item -ItemType Directory -Force $lib,$licenses | Out-Null
 $sums = @{
     'libfreerdp-client3.so' = 'd816d2b10b33108bd57ffdca4865fa07d34642ea5cda62daed9fa41f7251e672'
