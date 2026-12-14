@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://w2in.dev/schemas/0.1/preset-export.schema.json",
+  "title": "W2IN canonical preset export",
+  "description": "Optional interchange format for pad presets. Runtimes do not interpret it; packages may use any format. VN/FX exports are converted by the reference packages in a later phase.",
+  "type": "object",
+  "required": ["format", "version", "presets"],
+  "properties": {
+    "format": { "const": "w2in.presets" },
+    "version": { "const": 1 },
+    "activePreset": { "type": "string" },
+    "presets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/preset" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "preset": {
+      "type": "object",
+      "required": ["id", "name", "buttons"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "columns": { "type": "integer", "minimum": 1, "maximum": 40 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 40 },
+        "buttons": {
+          "type": "array",
+          "maxItems": 512,
+          "items": { "$ref": "#/$defs/button" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "button": {
+      "type": "object",
+      "required": ["id", "label"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "row": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 },
+        "rowSpan": { "type": "integer", "minimum": 1 },
+        "columnSpan": { "type": "integer", "minimum": 1 },
+        "style": { "type": "string", "maxLength": 64 },
+        "action": { "$ref": "#/$defs/action" },
+        "secondaryAction": { "$ref": "#/$defs/action" }
+      },
+      "additionalProperties": true
+    },
+    "action": {
+      "oneOf": [
+        { "$ref": "#/$defs/keyAction" },
+        { "$ref": "#/$defs/textAction" },
+        { "$ref": "#/$defs/macroAction" },
+        { "$ref": "#/$defs/wheelAction" },
+        { "$ref": "#/$defs/pointerAction" },
+        { "$ref": "#/$defs/displayTouchAction" }
+      ]
+    },
+    "keyAction": {
+      "type": "object",
+      "required": ["type", "code"],
+      "properties": {
+        "type": { "const": "key" },
+        "code": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "extended": { "type": "boolean" },
+        "modifiers": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "type": "integer", "minimum": 0, "maximum": 127 },
+          "description": "Pressed in order, released in reverse order."
+        }
+      },
+      "additionalProperties": true
+    },
+    "textAction": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "text" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "additionalProperties": true
+    },
+    "macroAction": {
+      "type": "object",
+      "required": ["type", "steps"],
+      "properties": {
+        "type": { "const": "macro" },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/keyAction" },
+              { "$ref": "#/$defs/textAction" }
+            ]
+          }
+        },
+        "delayMs": { "type": "integer", "minimum": 0, "maximum": 2000 }
+      },
+      "additionalProperties": true
+    },
+    "wheelAction": {
+      "type": "object",
+      "required": ["type", "dx", "dy"],
+      "properties": {
+        "type": { "const": "wheel" },
+        "dx": { "type": "integer", "minimum": -1200, "maximum": 1200 },
+        "dy": { "type": "integer", "minimum": -1200, "maximum": 1200 }
+      },
+      "additionalProperties": true
+    },
+    "pointerAction": {
+      "type": "object",
+      "required": ["type", "button", "action"],
+      "properties": {
+        "type": { "const": "pointer" },
+        "button": { "enum": ["left", "right"] },
+        "action": { "enum": ["click", "down", "up"] }
+      },
+      "additionalProperties": true
+    },
+    "displayTouchAction": {
+      "type": "object",
+      "required": ["type", "enabled"],
+      "properties": {
+        "type": { "const": "displayTouch" },
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

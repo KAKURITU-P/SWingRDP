@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://w2in.dev/schemas/0.1/protocol.schema.json",
+  "title": "W2IN session protocol v1 messages",
+  "description": "One JSON object per message. The root oneOf accepts client messages and runtime events; direction is implied by type. W2IN 0.1 Beta.",
+  "oneOf": [
+    { "$ref": "#/$defs/clientHello" },
+    { "$ref": "#/$defs/clientBye" },
+    { "$ref": "#/$defs/keyDown" },
+    { "$ref": "#/$defs/keyUp" },
+    { "$ref": "#/$defs/keyTap" },
+    { "$ref": "#/$defs/text" },
+    { "$ref": "#/$defs/pointerMove" },
+    { "$ref": "#/$defs/pointerButton" },
+    { "$ref": "#/$defs/pointerClick" },
+    { "$ref": "#/$defs/wheel" },
+    { "$ref": "#/$defs/displayTouch" },
+    { "$ref": "#/$defs/releaseAll" },
+    { "$ref": "#/$defs/sessionDisconnect" },
+    { "$ref": "#/$defs/storageGet" },
+    { "$ref": "#/$defs/storageSet" },
+    { "$ref": "#/$defs/documentOpen" },
+    { "$ref": "#/$defs/documentSave" },
+    { "$ref": "#/$defs/hapticPulse" },
+    { "$ref": "#/$defs/clipboardWrite" },
+    { "$ref": "#/$defs/shareText" },
+    { "$ref": "#/$defs/ping" },
+    { "$ref": "#/$defs/sessionReady" },
+    { "$ref": "#/$defs/displayConfig" },
+    { "$ref": "#/$defs/transportState" },
+    { "$ref": "#/$defs/viewportChanged" },
+    { "$ref": "#/$defs/inputReleased" },
+    { "$ref": "#/$defs/permissionsChanged" },
+    { "$ref": "#/$defs/storageValue" },
+    { "$ref": "#/$defs/storageAck" },
+    { "$ref": "#/$defs/documentResult" },
+    { "$ref": "#/$defs/pong" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "base": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "v": { "$ref": "#/$defs/version" },
+        "type": { "type": "string" }
+      }
+    },
+    "scanCode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127,
+      "description": "Windows Set-1 scan code."
+    },
+    "button": {
+      "enum": ["left", "right"]
+    },
+    "requestId": {
+      "oneOf": [{ "type": "integer" }, { "type": "string" }]
+    },
+    "clientHello": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "client.hello" },
+        "protocolVersion": { "const": 1 },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["protocolVersion"],
+      "additionalProperties": true
+    },
+    "clientBye": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": { "type": { "const": "client.bye" } },
+      "additionalProperties": true
+    },
+    "keyDown": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "key.down" },
+        "code": { "$ref": "#/$defs/scanCode" },
+        "extended": { "type": "boolean", "default": false }
+      },
+      "required": ["code"],
+      "additionalProperties": true
+    },
+    "keyUp": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "key.up" },
+        "code": { "$ref": "#/$defs/scanCode" },
+        "extended": { "type": "boolean", "default": false }
+      },
+      "required": ["code"],
+      "additionalProperties": true
+    },
+    "keyTap": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "key.tap" },
+        "code": { "$ref": "#/$defs/scanCode" },
+        "extended": { "type": "boolean", "default": false }
+      },
+      "required": ["code"],
+      "additionalProperties": true
+    },
+    "text": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "text" },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Printable BMP code points; the runtime rejects surrogates and control characters."
+        }
+      },
+      "required": ["text"],
+      "additionalProperties": true
+    },
+    "pointerMove": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "pointer.move" },
+        "dx": { "type": "integer", "minimum": -2048, "maximum": 2048 },
+        "dy": { "type": "integer", "minimum": -2048, "maximum": 2048 }
+      },
+      "required": ["dx", "dy"],
+      "additionalProperties": true
+    },
+    "pointerButton": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "pointer.button" },
+        "button": { "$ref": "#/$defs/button" },
+        "down": { "type": "boolean" }
+      },
+      "required": ["button", "down"],
+      "additionalProperties": true
+    },
+    "pointerClick": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "pointer.click" },
+        "button": { "$ref": "#/$defs/button" }
+      },
+      "required": ["button"],
+      "additionalProperties": true
+    },
+    "wheel": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "wheel" },
+        "dx": { "type": "integer", "minimum": -1200, "maximum": 1200 },
+        "dy": { "type": "integer", "minimum": -1200, "maximum": 1200 }
+      },
+      "required": ["dx", "dy"],
+      "additionalProperties": true
+    },
+    "displayTouch": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "display.touch" },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"],
+      "additionalProperties": true
+    },
+    "releaseAll": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": { "type": { "const": "input.releaseAll" } },
+      "additionalProperties": true
+    },
+    "sessionDisconnect": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": { "type": { "const": "session.disconnect" } },
+      "additionalProperties": true
+    },
+    "storageGet": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "storage.get" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        }
+      },
+      "required": ["requestId", "key"],
+      "additionalProperties": true
+    },
+    "storageSet": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "storage.set" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        },
+        "value": { "type": "string", "maxLength": 65536 }
+      },
+      "required": ["requestId", "key", "value"],
+      "additionalProperties": true
+    },
+    "ping": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "ping" },
+        "t": { "type": "number" }
+      },
+      "additionalProperties": true
+    },
+    "sessionReady": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "session.ready" },
+        "sessionId": { "type": "string" },
+        "protocolVersion": { "const": 1 },
+        "specVersion": { "type": "string" },
+        "package": {
+          "type": "object",
+          "required": ["id", "name", "version"],
+          "properties": {
+            "id": { "type": "string" },
+            "name": { "type": "string" },
+            "version": { "type": "string" },
+            "publisherId": { "type": ["string", "null"] },
+            "publisherName": { "type": ["string", "null"] },
+            "manifestSha256": { "type": "string" },
+            "packageSha256": { "type": "string" },
+            "signatureVerified": { "type": "boolean" },
+            "signerKeyId": { "type": ["string", "null"] }
+          },
+          "additionalProperties": true
+        },
+        "transport": {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string" },
+            "state": { "$ref": "#/$defs/transportStateName" }
+          },
+          "required": ["kind", "state"],
+          "additionalProperties": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "permissions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "requestedPermissions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "requiredPermissions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "optionalPermissions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "permissionDetails": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/permissionDetail" }
+        },
+        "viewport": { "$ref": "#/$defs/viewport" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "client": {
+          "type": "object",
+          "properties": {
+            "requestedCapabilities": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          },
+          "additionalProperties": true
+        },
+        "display": { "$ref": "#/$defs/displayConfigBody" }
+      },
+      "required": [
+        "sessionId",
+        "protocolVersion",
+        "specVersion",
+        "package",
+        "transport",
+        "capabilities",
+        "permissions",
+        "viewport"
+      ],
+      "additionalProperties": true
+    },
+    "transportStateName": {
+      "enum": ["disconnected", "connecting", "connected"]
+    },
+    "displayConfig": {
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/displayConfigBody" }],
+      "properties": { "type": { "const": "display.config" } },
+      "additionalProperties": true
+    },
+    "displayConfigBody": {
+      "type": "object",
+      "properties": {
+        "uiLanguage": { "type": "string" },
+        "keyboardLayout": { "type": "string" },
+        "theme": { "type": "string" },
+        "cursorSpeed": { "type": "number", "minimum": 0.5, "maximum": 3.0 },
+        "scrollSpeed": { "type": "number", "minimum": 0.5, "maximum": 3.0 },
+        "naturalScroll": { "type": "boolean" },
+        "scrollInertia": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "transportState": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "transport.state" },
+        "state": { "$ref": "#/$defs/transportStateName" },
+        "kind": { "type": "string" },
+        "detail": { "type": ["string", "null"] }
+      },
+      "required": ["state"],
+      "additionalProperties": true
+    },
+    "viewport": {
+      "type": "object",
+      "required": [
+        "widthCss",
+        "heightCss",
+        "devicePixelRatio",
+        "densityDpi",
+        "orientation",
+        "displayId"
+      ],
+      "properties": {
+        "widthCss": { "type": "integer", "minimum": 1 },
+        "heightCss": { "type": "integer", "minimum": 1 },
+        "devicePixelRatio": { "type": "number", "exclusiveMinimum": 0 },
+        "densityDpi": { "type": "integer" },
+        "orientation": { "type": "string" },
+        "displayId": { "type": "integer" },
+        "insetsCss": {
+          "type": "object",
+          "properties": {
+            "top": { "type": "number" },
+            "right": { "type": "number" },
+            "bottom": { "type": "number" },
+            "left": { "type": "number" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "viewportChanged": {
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/viewport" }],
+      "properties": { "type": { "const": "viewport.changed" } },
+      "additionalProperties": true
+    },
+    "inputReleased": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "input.released" },
+        "reason": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 },
+        "sent": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["reason", "count"],
+      "additionalProperties": true
+    },
+    "permissionDetail": {
+      "type": "object",
+      "required": ["id", "required", "runtimeDescription", "declared", "supported", "granted", "revoked"],
+      "properties": {
+        "id": { "type": "string" },
+        "required": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] },
+        "runtimeDescription": { "type": "string" },
+        "declared": { "const": true },
+        "supported": { "type": "boolean" },
+        "granted": { "type": "boolean" },
+        "revoked": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "permissionsChanged": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "permissions.changed" },
+        "permissions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "revoked": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["permissions"],
+      "additionalProperties": true
+    },
+    "storageValue": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "storage.value" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "key": { "type": "string" },
+        "value": { "type": ["string", "null"] }
+      },
+      "required": ["requestId", "key"],
+      "additionalProperties": true
+    },
+    "storageAck": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "storage.ack" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "ok": { "type": "boolean" },
+        "key": { "type": "string" }
+      },
+      "required": ["requestId", "ok"],
+      "additionalProperties": true
+    },
+    "documentOpen": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "document.open" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "mimeTypes": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9*!#$&^_.+-]+/[A-Za-z0-9*!#$&^_.+-]+$" },
+          "uniqueItems": true
+        }
+      },
+      "required": ["requestId"],
+      "additionalProperties": true
+    },
+    "documentSave": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "document.save" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "text": { "type": "string" },
+        "suggestedName": { "type": "string", "maxLength": 128 },
+        "mimeType": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["requestId", "text"],
+      "additionalProperties": true
+    },
+    "documentResult": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "document.result" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "action": { "enum": ["open", "save"] },
+        "ok": { "type": "boolean" },
+        "cancelled": { "type": "boolean" },
+        "name": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "text": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "error": { "type": "string" }
+      },
+      "required": ["requestId", "action", "ok", "cancelled"],
+      "additionalProperties": true
+    },
+    "hapticPulse": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "haptic.pulse" },
+        "effect": { "enum": ["tick", "tap", "long-press", "confirm", "reject"] }
+      },
+      "required": ["effect"],
+      "additionalProperties": true
+    },
+    "clipboardWrite": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "clipboard.write" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 8192 }
+      },
+      "required": ["text"],
+      "additionalProperties": true
+    },
+    "shareText": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "share.text" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "subject": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["text"],
+      "additionalProperties": true
+    },
+    "pong": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "pong" },
+        "t": { "type": "number" }
+      },
+      "additionalProperties": true
+    },
+    "error": {
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "properties": {
+        "type": { "const": "error" },
+        "code": {
+          "enum": [
+            "PERMISSION_NOT_DECLARED",
+            "PERMISSION_DENIED",
+            "PERMISSION_REVOKED",
+            "NOT_SUPPORTED",
+            "NOT_CONNECTED",
+            "NOT_ACTIVE",
+            "INVALID_ARGUMENT",
+            "session_closed",
+            "message_too_large",
+            "rate_limited",
+            "invalid_json",
+            "protocol_version_unsupported",
+            "missing_type",
+            "handshake_required",
+            "handshake_duplicate",
+            "unknown_message_type",
+            "permission_denied",
+            "invalid_scancode",
+            "key_already_held",
+            "input_limit",
+            "empty_text",
+            "text_too_long",
+            "text_unsupported",
+            "invalid_delta",
+            "invalid_button",
+            "button_already_held",
+            "invalid_wheel",
+            "transport_unavailable",
+            "missing_request_id",
+            "invalid_storage_key",
+            "storage_value_too_large",
+            "storage_full",
+            "internal_error"
+          ]
+        },
+        "message": { "type": "string" },
+        "requestId": { "$ref": "#/$defs/requestId" },
+        "permission": { "type": "string" },
+        "detail": { "type": "string" }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,25 @@
+W2IN (WingRDP Input Package) Reference Implementation
+Copyright 2026 W2IN contributors
+
+This product includes software developed as part of the W2IN project.
+It is an independent input-pad package format and runtime for WingRDP.
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party notices
+-------------------
+
+AndroidX / Jetpack (Apache License 2.0)
+  Copyright The Android Open Source Project
+
+Kotlin standard library and Gradle tooling (Apache License 2.0)
+  Copyright JetBrains s.r.o. and contributors
+
+Robolectric, JUnit 4 (test-only dependencies; see module licenses)
+
+WingRDP, WingRDPad-VN, WingRDPad-FX and SWingRDP are separate projects.
+They are not part of this distribution and are not modified by it.
+The TCP input protocol implemented by transport-legacy was documented from
+the public WingRDP sources for interoperability. WingRDP is licensed under
+the Apache License 2.0; its copyright notices remain with that project.
+No WingRDP code is copied into this repository.
