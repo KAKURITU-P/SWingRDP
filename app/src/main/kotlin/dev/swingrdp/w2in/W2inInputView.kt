@@ -342,6 +342,9 @@ internal class W2inInputView(
 
     private fun showPackage(installed: W2inPackageStore.Installed) {
         val approved = approvals.approved(installed)
+        val icon = installed.iconFile?.takeIf { it.isFile }
+            ?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }
+            ?.let { android.graphics.drawable.BitmapDrawable(activity.resources, it) }
         val details = buildString {
             append("ID: ").append(installed.identity.id).append('\n')
             append("版: ").append(installed.identity.version).append('\n')
@@ -374,6 +377,7 @@ internal class W2inInputView(
         }
         AlertDialog.Builder(activity)
             .setTitle(installed.identity.name)
+            .setIcon(icon)
             .setMessage(details)
             .setPositiveButton("実行") { _, _ -> approveAndRun(installed) }
             .setNeutralButton("版") { _, _ -> showVersions(installed) }

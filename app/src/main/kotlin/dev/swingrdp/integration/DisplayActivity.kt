@@ -132,7 +132,12 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
         runtimePane = RuntimePane(this).apply { visibility = View.GONE }
-        w2inInput = W2inInputView(this) { ownership -> HostRuntime.openW2inInput(ownership) }.apply {
+        w2inInput = W2inInputView(
+            this,
+            openTransport = { ownership ->
+                HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
+            },
+        ).apply {
             visibility = View.GONE
             onClose = { closeW2in() }
         }

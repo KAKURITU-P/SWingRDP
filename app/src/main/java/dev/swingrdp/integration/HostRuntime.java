@@ -23,8 +23,19 @@ final class HostRuntime {
      * starting a new one stops the previous owner and releases its held input.
      */
     static synchronized InternalInputTransport openW2inInput(InternalInputTransport.Ownership ownership) {
+        return openW2inInput(ownership, null);
+    }
+
+    static synchronized InternalInputTransport openW2inInput(
+        InternalInputTransport.Ownership ownership,
+        java.util.function.Function<Boolean, Boolean> displayTouch
+    ) {
         closeW2inInput();
-        w2in = new InternalInputTransport(dispatcher, ownership);
+        w2in = new InternalInputTransport(
+            dispatcher,
+            ownership,
+            displayTouch == null ? null : enabled -> displayTouch.apply(enabled)
+        );
         return w2in;
     }
 

@@ -21,6 +21,7 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private lateinit var statusView: TextView
     private lateinit var keyboard: KeyboardView
     private lateinit var touchpad: TouchPadView
+    private lateinit var displayTouchAction: TextView
 
     init {
         orientation = VERTICAL
@@ -46,13 +47,10 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
         }
         styleToggle(ui, haptics, settings.haptics, R.string.wing_pad_haptics_on, R.string.wing_pad_haptics_off)
 
-        val displayTouch = headerAction(ui, R.string.wing_pad_display_touch_on) { button ->
-            val enabled = !settings.displayTouch
-            if (!enabled) release()
-            settings.displayTouch = enabled
-            styleToggle(ui, button, enabled, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+        displayTouchAction = headerAction(ui, R.string.wing_pad_display_touch_on) { button ->
+            setDisplayTouch(!settings.displayTouch)
         }
-        styleToggle(ui, displayTouch, settings.displayTouch, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+        styleToggle(ui, displayTouchAction, settings.displayTouch, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
 
         val disconnect = headerAction(ui, R.string.wing_pad_disconnect) {
             release()
@@ -67,7 +65,7 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
         addView(LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(statusView, LayoutParams(0, -2, 1f))
-            for (item in listOf(haptics, displayTouch, w2in, disconnect)) {
+            for (item in listOf(haptics, displayTouchAction, w2in, disconnect)) {
                 addView(item, LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2) })
             }
             addView(preferences, LayoutParams(ui.dp(38), -2).apply { marginStart = ui.dp(2) })
@@ -108,6 +106,15 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private fun styleToggle(ui: Context, view: TextView, enabled: Boolean, on: Int, off: Int) {
         view.setText(if (enabled) on else off)
         view.setBackgroundColor(ui.getColor(if (enabled) R.color.wing_pad_key_modifier_on else R.color.wing_pad_key))
+    }
+
+    /** Display touch is the single switch behind both the pad header and W2IN. */
+    fun setDisplayTouch(enabled: Boolean): Boolean {
+        if (!enabled) release()
+        settings.displayTouch = enabled
+        styleToggle(displayTouchAction.context, displayTouchAction, enabled,
+            R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+        return true
     }
 
     fun showSettings() = settings.show {
