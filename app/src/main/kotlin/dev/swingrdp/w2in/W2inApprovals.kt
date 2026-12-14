@@ -29,8 +29,11 @@ class W2inApprovals(context: Context) {
     }
 
     fun revoke(installed: W2inPackageStore.Installed, permissions: Set<W2inPermission>) {
-        val next = approved(installed) - permissions
-        prefs.edit().putStringSet(trustKey(installed), next.map { it.wire }.toSet()).apply()
+        set(installed, approved(installed) - permissions)
+    }
+
+    fun set(installed: W2inPackageStore.Installed, permissions: Set<W2inPermission>) {
+        prefs.edit().putStringSet(trustKey(installed), permissions.map { it.wire }.toSet()).apply()
     }
 
     fun revokeAll(installed: W2inPackageStore.Installed) {

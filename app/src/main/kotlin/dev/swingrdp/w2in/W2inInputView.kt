@@ -380,8 +380,78 @@ internal class W2inInputView(
             .setIcon(icon)
             .setMessage(details)
             .setPositiveButton("実行") { _, _ -> approveAndRun(installed) }
-            .setNeutralButton("版") { _, _ -> showVersions(installed) }
+            .setNeutralButton("管理") { _, _ -> showManagement(installed) }
             .setNegativeButton("削除") { _, _ -> confirmDelete(installed) }
+            .show()
+    }
+
+    private fun showManagement(installed: W2inPackageStore.Installed) {
+        val hasData = W2inPackageStorage.hasData(
+            activity,
+            installed.identity.id,
+            installed.identity.signerKeySha256,
+            installed.installId,
+        )
+        val items = arrayOf(
+            "版の管理（${store.versionsOf(installed).size}）",
+            "権限の承認・取消（${approvals.approved(installed).size}/${installed.manifest.permissionRequests.size}）",
+            if (hasData) "保存データを削除" else "保存データなし",
+        )
+        AlertDialog.Builder(activity)
+            .setTitle(installed.identity.name)
+            .setItems(items) { _, index ->
+                when (index) {
+                    0 -> showVersions(installed)
+                    1 -> showPermissions(installed)
+                    else -> if (hasData) confirmDeleteStorage(installed)
+                }
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
+    }
+
+    private fun showPermissions(installed: W2inPackageStore.Installed) {
+        val requests = installed.manifest.permissionRequests
+        if (requests.isEmpty()) {
+            toast("この Input は権限を要求していません")
+            return
+        }
+        val approved = approvals.approved(installed)
+        val labels = requests.map {
+            it.permission.wire + (if (it.required) "（必須）" else "（任意）") +
+                if (it.reason.isNotEmpty()) " · ${it.reason}" else ""
+        }.toTypedArray()
+        val checked = requests.map { it.permission in approved }.toBooleanArray()
+        AlertDialog.Builder(activity)
+            .setTitle("権限の承認・取消")
+            .setMultiChoiceItems(labels, checked) { _, index, value -> checked[index] = value }
+            .setPositiveButton("適用") { _, _ ->
+                val selected = requests.filterIndexed { index, _ -> checked[index] }
+                    .map { it.permission }.toSet()
+                approvals.set(installed, selected)
+                if (running?.identity?.id == installed.identity.id) {
+                    session?.updateGrants(selected)
+                }
+                toast("権限を更新しました")
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun confirmDeleteStorage(installed: W2inPackageStore.Installed) {
+        AlertDialog.Builder(activity)
+            .setTitle("保存データを削除")
+            .setMessage("${installed.identity.name} の W2IN 専用保存データを削除します。元に戻せません。")
+            .setPositiveButton("削除") { _, _ ->
+                W2inPackageStorage.delete(
+                    activity,
+                    installed.identity.id,
+                    installed.identity.signerKeySha256,
+                    installed.installId,
+                )
+                toast("保存データを削除しました")
+            }
+            .setNegativeButton("取消", null)
             .show()
     }
 

@@ -51,7 +51,7 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 | Androidと管理 | 先に制限済みWebViewで最小パッケージを実行。次に選択・導入・承認・更新をペインへ統合する | 不正署名、未承認API、外部通信、他origin、旧世代の非同期結果を拒否。管理中は入力停止。IME・Back・viewport変更後も通常操作に戻れる |
 | 製品検証 | JVM、Hostビルド、Android実機の順。公式VN／FX、従来Input・WingRDPass、再生成・Fold、認証済みRDPを確認 | 公式パッケージの操作とデータ保持、TCP既定無効、証明書・設定の更新互換を確認。認証済みRDPでは描画・入力とセッション継続を記録 |
 
-2026-12-15時点: 独立Core、イベント対応、所有権、Android WebView・管理の最小統合まで完了。公式VN/FX v0.2.2を物理端末で起動し、origin分離と保存データ維持を確認した。次は認証済みRDP接続先での実入力、IME・Back・回転・再生成・Fold、Legacy TCP同時使用、権限取消と複数版管理を検証する。WSAは今回未使用。
+2026-12-15時点: 独立Core、イベント対応、所有権、Android WebView・管理の最小統合まで完了。公式VN/FX v0.2.2を物理端末で起動し、origin分離と保存データ維持を確認した。次は認証済みRDP接続先での実入力、IME・Back・回転・再生成・Fold、Legacy TCP同時使用、管理ダイアログ（版・権限・データ）の端末操作を検証する。WSAは今回未使用。
 
 検証用ビルドは既存アプリの applicationId・署名・データに触れない。`.\gradlew :host:assembleDebug "-PswingHostApplicationId=dev.swingrdp.probe" "-PswingHostPermissionPrefix=dev.swingrdp.probe" "-PswingHostLabel=SWingRDP-Probe"` で別アプリを生成し、`release-tools/Build-TestInput.ps1` が検証用 `.w2in` を作る。既定値はリリース済みの識別子のまま。
 
