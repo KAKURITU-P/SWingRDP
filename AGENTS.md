@@ -2,7 +2,14 @@
 
 SWingRDP（Software-defined Wing.）は、WingRDPのRDP表示と既存Inputをソフトウェアで配置する独立派生プロジェクト。作業先は `H:/AIcoder/SWingRDP`。
 
-## 初期検証
+## 現行方針（v1.0.0）
+
+- 標準InputはW2IN。Host単一APKにRuntimeを統合し、RDPへHost内の入力経路で接続する。
+- 外部互換向けに従来TCPを維持する。利用者の明示的な有効化がある場合のみ、IPv4 `127.0.0.1:3390` で待ち受ける。ループバックは接続元認証を提供しない。
+- NEXTVMによる未改変APK収容のA案は製品計画から除外し、isolatedProcessを使うC案は凍結する。旧資料・コード・ブランチは保全する。以下の記述は方針転換前の検証記録として扱う。
+- 接続先・資格情報・証明書信頼、RDPセッションと描画の分離、論理画面分割と内蔵Trackpadを維持する。設計・保全先は[W2IN統合計画](docs/W2IN-INTEGRATION.md)と[ロードマップ](docs/roadmap.md)に記載する。
+
+## 初期検証（過去の記録）
 
 - 最優先は、配布時のままのVN APKをSWingRDP内の指定領域で実行・表示し、その領域で操作すること。次にFXとWingRDP V1.2.10の純正Inputを評価する。
 - 既存APKの変更、再署名、専用SDK、専用ビルドを互換条件にしない。Androidホストへの通常インストール不要は理想要件。Androidゲスト内に公式APKをインストールする方式も調査対象とする。
