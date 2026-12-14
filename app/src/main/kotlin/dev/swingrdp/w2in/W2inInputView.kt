@@ -60,6 +60,9 @@ internal class W2inInputView(
 
     var onClose: (() -> Unit)? = null
 
+    /** Reports a package that just became the running Input (including after import). */
+    var onPackageStarted: ((W2inPackageStore.Installed) -> Unit)? = null
+
     init {
         orientation = VERTICAL
         setBackgroundColor(0xff101418.toInt())
@@ -624,6 +627,7 @@ internal class W2inInputView(
         suspended = false
         running = installed
         store.select(installed)
+        onPackageStarted?.invoke(installed)
         updateTitle()
 
         val view = WebView(activity)

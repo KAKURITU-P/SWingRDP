@@ -45,6 +45,15 @@ internal class InputHostView(
         w2in.visibility = View.GONE
         menu.visibility = View.GONE
         pad.onW2in = { openMenu() }
+        w2in.onPackageStarted = { installed ->
+            // Import or approval may start a package while the menu is open.
+            w2inVisible = true
+            selected = installed
+            menuShown = false
+            menu.visibility = View.GONE
+            pad.visibility = View.GONE
+            w2in.visibility = View.VISIBLE
+        }
     }
 
     fun setDisplayTouch(enabled: Boolean): Boolean = pad.setDisplayTouch(enabled)
