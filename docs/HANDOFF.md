@@ -60,7 +60,7 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 ### Release成果物と署名の状況
 
 - `release-tools/Build-Apk.ps1` をlineage署名対応にし、`:host:assembleRelease` から次の成果物を作成した。
-  - `build/release-work/SWingRDP.apk`（22,214,516 バイト）
+  - `build/release-work/SWingRDP.apk`（22,226,800 バイト）
   - applicationId `dev.swingrdp.app`、versionCode 20、versionName 1.0.0、minSdk 33、targetSdk 34
   - v3署名（v1/v2なし）、lineageの回転先用鍵 `CN=SWingRDP Release`（SHA-256 `9019d9ff…`）で署名
 - **未完了の制約**: 署名済みAPKに埋め込まれたlineageは現時点で新署名者の1件のみで、既存インストールの署名者 `CN=WingRDP`（`7fbd1083…`）を含まない。既存アプリへの上書き更新を成立させるには旧WingRDP秘密鍵での署名が必要だが、その鍵ストアのパスワードは本環境から復号できなかった（`.git/release-signing/password.dpapi` は別鍵 `swingrdp.p12` 用）。このAPKを公式更新として公開しない。旧鍵を用意するか、クリーンインストールを承認するまで保留する。
