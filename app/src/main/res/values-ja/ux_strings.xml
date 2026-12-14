@@ -35,10 +35,7 @@
     <string name="ux_display_layout">表示とレイアウト</string>
     <string name="ux_display_settings">Display設定</string>
     <string name="ux_input_interaction">Inputと操作</string>
-    <string name="ux_input_apks">Input APK管理</string>
-    <string name="ux_manage_local_apks">ローカルAPKを追加・管理</string>
-    <string name="ux_runtime_management">Runtime管理</string>
-    <string name="ux_install_runtime">Input Runtimeを導入・更新</string>
+    <string name="ux_input_apks">Input</string>
     <string name="ux_app_info">アプリ情報・更新・ライセンス</string>
     <string name="ux_releases">GitHubのリリース</string>
     <string name="ux_licenses">オープンソースライセンス</string>

@@ -16,7 +16,8 @@ import dev.swingrdp.app.R
 
 internal fun Context.dp(value: Int) = (resources.displayMetrics.density * value + .5f).toInt()
 
-internal fun Context.box(fill: Int = R.color.surface, border: Int = R.color.border_alt, radius: Int = 12) =
+// WingRDP uses square, bordered boxes for form controls.
+internal fun Context.box(fill: Int = R.color.surface, border: Int = R.color.border_alt, radius: Int = 0) =
     GradientDrawable().apply {
         setColor(getColor(fill))
         setStroke(dp(1), getColor(border))

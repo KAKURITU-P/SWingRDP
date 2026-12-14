@@ -16,7 +16,6 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private val settings = StandardInputSettings(context)
     private var source: InputDispatcher.Source? = null
     private var available = false
-    var onW2in: (() -> Unit)? = null
     private var desktopPointer = -1
     private lateinit var statusView: TextView
     private lateinit var keyboard: KeyboardView
@@ -56,16 +55,13 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
             release()
             HostRuntime.rdp.stop()
         }
-        val w2in = headerAction(ui, R.string.wing_pad_host_settings) { onW2in?.invoke() }
-        w2in.text = "W2IN"
-        w2in.contentDescription = "W2IN Input"
         val preferences = headerAction(ui, R.string.wing_pad_host_settings) { showSettings() }
         preferences.contentDescription = ui.getString(R.string.wing_pad_host_settings)
         preferences.text = "⚙"
         addView(LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(statusView, LayoutParams(0, -2, 1f))
-            for (item in listOf(haptics, displayTouchAction, w2in, disconnect)) {
+            for (item in listOf(haptics, displayTouchAction, disconnect)) {
                 addView(item, LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2) })
             }
             addView(preferences, LayoutParams(ui.dp(38), -2).apply { marginStart = ui.dp(2) })

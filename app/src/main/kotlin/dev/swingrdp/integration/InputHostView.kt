@@ -3,12 +3,9 @@ package dev.swingrdp.integration
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,50 +17,60 @@ import dev.swingrdp.w2in.W2inPackageStore
 /**
  * The Input half of the logical two-pane layout.
  *
- * The selected Input occupies the whole pane. Android Back opens an in-pane
- * selection menu (Trackpad and every W2IN Input are peers); Back again returns
- * to the previous Input without recreating its WebView or reconnecting RDP.
+ * The selected Input occupies the whole pane. Android Back opens one shared
+ * menu for every Input: the Input list, add/manage, display mode and the
+ * connection actions. Back again returns to the previous Input without
+ * recreating its WebView or reconnecting RDP.
  */
 internal class InputHostView(
     private val activity: Activity,
     openTransport: (InternalInputTransport.Ownership) -> InternalInputTransport,
+    private val actions: Actions,
 ) : FrameLayout(activity) {
+    interface Actions {
+        fun toggleFullscreen()
+        fun reconnect()
+        fun disconnect()
+        fun showConnectionScreen()
+        fun showSettings()
+        fun addInput()
+        fun manageInputs()
+    }
+
     val pad = InputPane(activity)
     private val w2in = W2inInputView(activity, openTransport)
     private val menu = LinearLayout(activity)
+    private val selection = InputSelectionStore(activity)
     private var menuShown = false
-    private var w2inVisible = false
-    private var selected: W2inPackageStore.Installed? = null
 
     init {
         setBackgroundColor(activity.getColor(R.color.wing_pad_input_bg))
         addView(pad, LayoutParams(-1, -1))
         addView(w2in, LayoutParams(-1, -1))
         menu.orientation = LinearLayout.VERTICAL
-        menu.setBackgroundColor(activity.getColor(R.color.wing_pad_input_bg))
+        menu.setBackgroundColor(activity.getColor(R.color.app_bg))
         addView(menu, LayoutParams(-1, -1))
         w2in.visibility = View.GONE
         menu.visibility = View.GONE
-        pad.onW2in = { openMenu() }
-        w2in.onPackageStarted = { installed ->
-            // Import or approval may start a package while the menu is open.
-            w2inVisible = true
-            selected = installed
-            menuShown = false
-            menu.visibility = View.GONE
-            pad.visibility = View.GONE
-            w2in.visibility = View.VISIBLE
-        }
+        w2in.onPackageStarted = { applySelection(InputEntry.W2in(it), closeMenu = false) }
     }
 
     fun setDisplayTouch(enabled: Boolean): Boolean = pad.setDisplayTouch(enabled)
 
     fun release() = pad.release()
 
+    /** Stops input delivery without destroying the selected Input (fullscreen). */
+    fun suspendAll() {
+        pad.release()
+        w2in.suspendInput()
+    }
+
+    /** Applies the persisted Input choice (used when a session starts). */
+    fun restoreSelection() = applySelection(selection.selected(), closeMenu = false)
+
     fun openMenu() {
         if (menuShown) return
         menuShown = true
-        selected = if (w2inVisible) w2in.currentPackage() else null
         pad.release()
         w2in.suspendInput()
         rebuildMenu()
@@ -97,160 +104,96 @@ internal class InputHostView(
         if (!menuShown) return
         menuShown = false
         menu.visibility = View.GONE
-        if (w2inVisible && selected != null) {
-            pad.visibility = View.GONE
-            w2in.visibility = View.VISIBLE
-            w2in.activate(selected!!)
-        } else {
-            w2in.visibility = View.GONE
-            pad.visibility = View.VISIBLE
+        applySelection(selection.selected(), closeMenu = false)
+    }
+
+    private fun applySelection(entry: InputEntry, closeMenu: Boolean) {
+        if (closeMenu && menuShown) {
+            menuShown = false
+            menu.visibility = View.GONE
         }
-    }
-
-    private fun chooseTrackpad() {
-        w2inVisible = false
-        selected = null
-        closeMenu()
-    }
-
-    private fun choosePackage(installed: W2inPackageStore.Installed) {
-        w2inVisible = true
-        selected = installed
-        closeMenu()
+        when (entry) {
+            is InputEntry.Trackpad -> {
+                w2in.suspendInput()
+                w2in.visibility = View.GONE
+                pad.visibility = View.VISIBLE
+            }
+            is InputEntry.W2in -> {
+                pad.visibility = View.GONE
+                w2in.visibility = View.VISIBLE
+                w2in.activate(entry.installed)
+            }
+        }
     }
 
     private fun rebuildMenu() {
         menu.removeAllViews()
         menu.addView(TextView(activity).apply {
-            text = "Input を選択"
+            text = "Input メニュー"
             textSize = 15f
             setTypeface(null, 1)
-            setTextColor(activity.getColor(R.color.wing_pad_key_text))
+            setTextColor(activity.getColor(R.color.text_primary))
             setPadding(dp(12), dp(10), dp(12), dp(2))
         })
         menu.addView(TextView(activity).apply {
             text = "戻るで前の Input に戻る"
             textSize = 11f
-            setTextColor(activity.getColor(R.color.wing_pad_key_text_muted))
+            setTextColor(activity.getColor(R.color.text_muted))
             setPadding(dp(12), 0, dp(12), dp(6))
         })
 
-        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val packages = w2in.packages()
-        list.addView(
-            row(
-                icon = null,
-                glyph = "⌨",
-                title = "内蔵 Trackpad",
-                subtitle = "キーボード・トラックパッド",
-                checked = selected == null,
-            ) { chooseTrackpad() },
-        )
-        for (installed in packages) {
-            list.addView(
-                row(
-                    icon = installed.iconFile?.takeIf { it.isFile }?.absolutePath,
-                    glyph = "W",
-                    title = installed.identity.name,
-                    subtitle = installed.identity.version +
-                        (if (installed.identity.signatureVerified) " · 署名済み" else " · 未署名"),
-                    checked = selected?.directory == installed.directory,
-                ) { choosePackage(installed) },
-            )
-        }
-        if (packages.isEmpty()) {
-            list.addView(TextView(activity).apply {
-                text = "W2IN Input はまだありません。"
-                textSize = 12f
-                setTextColor(activity.getColor(R.color.wing_pad_key_text_muted))
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(InputPickerView(activity).apply {
+            onChosen = { entry -> applySelection(entry, closeMenu = true) }
+            onAdd = {
+                menuShown = false
+                menu.visibility = View.GONE
+                actions.addInput()
+            }
+            onManage = {
+                menuShown = false
+                menu.visibility = View.GONE
+                actions.manageInputs()
+            }
+        })
+        content.addView(divider())
+        for ((label, run) in listOf(
+            "画面表示切替" to actions::toggleFullscreen,
+            "再接続" to actions::reconnect,
+            "切断" to actions::disconnect,
+            "接続画面" to actions::showConnectionScreen,
+            "設定" to actions::showSettings,
+        )) {
+            content.addView(menuAction(label) {
+                closeMenu()
+                run()
             })
         }
         menu.addView(
-            ScrollView(activity).apply { addView(list) },
+            ScrollView(activity).apply { addView(content) },
             LinearLayout.LayoutParams(-1, 0, 1f),
         )
-
-        val actions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(action("Input を追加") {
-            closeMenu()
-            w2in.importPackageFromPicker()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(2) })
-        actions.addView(action("Input 管理") {
-            closeMenu()
-            w2in.managePackages()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(2) })
-        menu.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        })
     }
 
-    private fun row(
-        icon: String?,
-        glyph: String,
-        title: String,
-        subtitle: String,
-        checked: Boolean,
-        run: () -> Unit,
-    ): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(10), dp(6), dp(10), dp(6))
-        setBackgroundColor(
-            activity.getColor(if (checked) R.color.wing_pad_key_modifier_on else R.color.wing_pad_key),
-        )
-        addView(iconView(icon, glyph), LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-            marginEnd = dp(10)
-        })
-        addView(LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(activity).apply {
-                text = title
-                textSize = 14f
-                setTextColor(activity.getColor(R.color.wing_pad_key_text))
-            })
-            addView(TextView(activity).apply {
-                text = subtitle
-                textSize = 11f
-                setTextColor(activity.getColor(R.color.wing_pad_key_text_muted))
-            })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (checked) {
-            addView(TextView(activity).apply {
-                text = "✓"
-                textSize = 18f
-                setTextColor(activity.getColor(R.color.wing_pad_success))
-            })
-        }
-        setOnClickListener { run() }
+    private fun divider(): View = View(activity).apply {
+        setBackgroundColor(activity.getColor(R.color.border_alt))
     }.also { view ->
-        view.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) }
-    }
-
-    private fun iconView(icon: String?, glyph: String): View {
-        val bitmap = icon?.let { BitmapFactory.decodeFile(it) }
-        return if (bitmap != null) {
-            ImageView(activity).apply {
-                setImageDrawable(BitmapDrawable(resources, bitmap))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }
-        } else {
-            TextView(activity).apply {
-                text = glyph
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setTextColor(activity.getColor(R.color.wing_pad_key_text))
-            }
+        view.layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(4)
         }
     }
 
-    private fun action(label: String, run: () -> Unit): TextView = TextView(activity).apply {
+    private fun menuAction(label: String, run: () -> Unit): TextView = TextView(activity).apply {
         text = label
-        textSize = 12f
-        gravity = Gravity.CENTER
-        setTextColor(activity.getColor(R.color.wing_pad_key_text))
-        setBackgroundColor(activity.getColor(R.color.wing_pad_key))
+        textSize = 14f
+        gravity = Gravity.CENTER_VERTICAL
+        setTextColor(activity.getColor(R.color.text_primary))
+        setPadding(dp(14), 0, dp(14), 0)
+        minimumHeight = dp(46)
+        background = activity.box(R.color.surface, R.color.border_alt)
         setOnClickListener { run() }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

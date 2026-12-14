@@ -43,17 +43,20 @@ Android側は制限済みWebView、パッケージ管理、権限承認、Input�
 - 旧Runtime APK、ゲストデータ、プリセット、旧カタログAPKは削除しない。退避と移行の案は[アーカイブREADME](../archive/legacy-input-runtime/README.md)に記録した。
 - `release-tools/Build-Apk.ps1` から Runtime APK の検証・同梱を削除した。`input-runtime/`、`runtime-preview/`、`poc/` は研究資料として残し、ビルドしない。
 
-### Input UI
+### Input UI（Phase E 再構成）
 
-- Inputペイン全体を選択中のInput表示に使う。Android Backでペイン内のInput選択メニューを開き、もう一度Backで元のInputへ戻る。
-- メニューは内蔵Trackpadと各W2IN Inputを同列に扱い、名前・アイコン・版・選択状態を表示する。Input追加と管理への導線を持つ。
-- メニュー表示中はTrackpadのSourceとW2INのTransportを解放し、入力配送を止める。同じパッケージへ戻る場合はWebViewを再生成せず、`reconnect()` でTransportだけを再取得する。RDPセッションは切断しない。
-- IME表示中のBackはIMEを閉じることを優先する。
-- 接続設定画面のInput入口と詳細設定はW2IN管理へ置き換えた。
+- 共通モデル `InputEntry`（内蔵Trackpad／W2INパッケージ）と `InputSelectionStore` を追加し、接続前と接続中で同じ `InputPickerView` を使う。選択は `interface` の `selectedInput` に保存する。
+- Inputペイン全体を選択中のInput表示に使う。Android Backでペイン内メニューを開き、もう一度Backで元のInputへ戻る。メニューには共通Input一覧、Input追加、Input管理、画面表示切替、再接続、切断、接続画面、設定を置く。
+- Display右上の常設フローティング「⋮」を削除した。全画面表示中のBackは復帰・再接続・切断・設定・接続画面のダイアログを開く。
+- W2IN実行画面の常設管理バー（Input名・状態・取込・一覧・閉じる）を削除した。通常はInputペイン全体をパッケージに割り当て、管理は専用画面に分離する。
+- `InputManagerActivity` は管理専用で、Inputの実行・プレビュー・RDP入力を開始しない。一覧、アイコン、版、ID、署名状態・署名者、権限、版管理、ロールバック、保存データ、更新、削除、取り込みを行う。
+- メニュー表示中はTrackpadのSourceとW2INのTransportを解放する。同じパッケージへ戻る場合はWebViewを再生成せず `reconnect()` でTransportだけを再取得する。RDPセッションは切断しない。IME表示中のBackはIMEを閉じることを優先する。
+- WingRDP本家 `MainActivity.kt`／`WingUi` の配色・boxパターンに合わせ、フォーム部品を角丸なし・1dp境界・surface背景・48dp高にした。色定義は本家と同一。独自の新規デザインシステムは作っていない。
+- 不要になった旧 `InputSelection`、旧Runtime関連の文字列を整理した。新しいメニュー内の文言は日本語リテラルが残るため、英語ローカライズは未完了。
 
 ### 接続設定UIの確認
 
-WingRDP本家 `main-client/.../MainActivity.kt` の接続フォームと比較した。SWingRDPの `ConnectionPage` と `WingUi` は同じ box／action／label のパターン、`app_bg`・`surface`・`accent`・`text_*` の配色、48dp の入力欄、accent の主操作と副操作の区別、上部ステータス、プリセット選択・保存・削除、詳細設定の分離を受け継いでいる。差分は Input 入口のみで、旧 Runtime の管理を W2IN 管理へ置き換えた。新規のデザイン変更は行っていない。
+WingRDP本家 `main-client/.../MainActivity.kt` の接続フォームと比較した。SWingRDPの `ConnectionPage` と `WingUi` は同じ box／action／label のパターン、`app_bg`・`surface`・`accent`・`text_*` の配色、48dp の入力欄、accent の主操作と副操作の区別、上部ステータス、プリセット選択・保存・削除、詳細設定の分離を受け継いでいる。差分は Input 入口のみで、旧 Runtime の管理を W2IN 管理へ置き換えた。Phase E の再構成で、フォーム部品の角丸・境界・高さを本家の box スタイルに合わせた（上の「Input UI（Phase E 再構成）」参照）。
 
 ### アプリアイコン
 

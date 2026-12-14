@@ -22,7 +22,7 @@ internal class ConnectionPage(
     private val activity: Activity,
     private val onConnect: (ProfileStore.Profile, String) -> Unit,
     private val onSave: (MutableList<ProfileStore.Profile>) -> Boolean,
-    chooseInput: () -> Unit,
+    manageInput: () -> Unit,
     settings: () -> Unit,
 ) : ScrollView(activity) {
     private val form = LinearLayout(activity).apply {
@@ -47,6 +47,9 @@ internal class ConnectionPage(
     private val custom = field(R.string.ux_custom_resolution)
     private val modes = DesktopSize.modes
     private val resolution = Spinner(activity).apply {
+        background = activity.box(R.color.surface, R.color.border)
+        setPadding(activity.dp(12), activity.dp(10), activity.dp(28), activity.dp(10))
+        minimumHeight = activity.dp(48)
         adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item,
             listOf(activity.getString(R.string.ux_auto), "16:9", "16:10", "4:3", "21:9",
                 activity.getString(R.string.ux_custom_ratio), "1920 × 1080", "1600 × 900", "1280 × 720",
@@ -58,7 +61,10 @@ internal class ConnectionPage(
             }
         }
     }
-    private val input = activity.action(activity.getString(R.string.ux_built_in_input)) { chooseInput() }
+    private val input = InputPickerView(activity).apply {
+        onAdd = { manageInput() }
+        onManage = { manageInput() }
+    }
     private val connect = activity.action(activity.getString(R.string.ux_connect), true) {
         collect()?.let { onConnect(it, password.text.toString()) }
     }
@@ -127,7 +133,7 @@ internal class ConnectionPage(
         }
     }
 
-    fun showInput(title: String) { input.text = title }
+    fun refreshInputs() = input.refresh()
 
     fun showConnectionOptions() {
         val fields = LinearLayout(activity).apply {
@@ -159,6 +165,12 @@ internal class ConnectionPage(
         inputType = kind
         setSingleLine(true)
         isSaveEnabled = false
+        // WingRDP's shared boxed form control: square corners, surface fill, 1dp border.
+        background = activity.box(R.color.surface, R.color.border)
+        setPadding(activity.dp(12), activity.dp(12), activity.dp(12), activity.dp(12))
+        minimumHeight = activity.dp(48)
+        setTextColor(activity.getColor(R.color.text_primary))
+        setHintTextColor(activity.getColor(R.color.text_hint))
     }
 
     private fun showPresets() {

@@ -35,10 +35,7 @@
     <string name="ux_display_layout">Display and layout</string>
     <string name="ux_display_settings">Display settings</string>
     <string name="ux_input_interaction">Input and interaction</string>
-    <string name="ux_input_apks">Input APK management</string>
-    <string name="ux_manage_local_apks">Add or manage local APKs</string>
-    <string name="ux_runtime_management">Runtime management</string>
-    <string name="ux_install_runtime">Install or update Input Runtime</string>
+    <string name="ux_input_apks">Input</string>
     <string name="ux_app_info">Application information, updates and licenses</string>
     <string name="ux_releases">GitHub Releases</string>
     <string name="ux_licenses">Open-source licenses</string>

@@ -38,7 +38,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private var certificateDialog: AlertDialog? = null
     private lateinit var root: LinearLayout
     private lateinit var profilePage: ConnectionPage
-    private lateinit var inputSelection: InputSelection
     private lateinit var workspace: WorkspacePanes
     private lateinit var foldObserver: FoldWindowObserver
     private var expandedViewport = false
@@ -86,8 +85,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         root.addView(status)
 
-        inputSelection = InputSelection(this)
-        profilePage = ConnectionPage(this, ::connect, ::saveProfiles, { inputSelection.show() }, ::showAdvancedSettings)
+        profilePage = ConnectionPage(
+            this, ::connect, ::saveProfiles,
+            { startActivity(Intent(this, InputManagerActivity::class.java)) },
+            ::showAdvancedSettings,
+        )
         profilePage.load(profiles, profileStoreAvailable, state?.getBundle("connectionForm"))
         root.addView(profilePage, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -115,16 +117,31 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         screen.setOnGenericMotionListener { view, event ->
             input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
         }
-        val workspaceMenu = action("⋮") { showMenu(it) }.apply {
-            contentDescription = getString(R.string.ux_session_menu)
-            minHeight = dp(44)
-            minimumHeight = dp(44)
-        }
-        display.addView(workspaceMenu, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END))
         workspace.addView(display)
-        inputHost = InputHostView(this) { ownership ->
-            HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
-        }
+        inputHost = InputHostView(
+            this,
+            openTransport = { ownership ->
+                HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
+            },
+            actions = object : InputHostView.Actions {
+                override fun toggleFullscreen() {
+                    hidePanel = !hidePanel
+                    applySplit()
+                    rdp.observe(observer)
+                }
+
+                override fun reconnect() = rdp.reconnect()
+                override fun disconnect() = rdp.stop()
+                override fun showConnectionScreen() {
+                    showingProfiles = true
+                    rdp.observe(observer)
+                }
+
+                override fun showSettings() = this@DisplayActivity.showSettings()
+                override fun addInput() = startActivity(InputManagerActivity.intent(this@DisplayActivity, import = true))
+                override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
+            },
+        )
         input = inputHost.pad
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -174,7 +191,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         homeHeader.visibility = if (session) View.GONE else View.VISIBLE
         returnSession.visibility = if (live && showingProfiles) View.VISIBLE else View.GONE
-        if (!session) inputSelection.dismiss()
         status.visibility = if (status.text.isEmpty() || (session && rdp.isConnected)) View.GONE else View.VISIBLE
         window.insetsController?.let { controller ->
             if (session && (hidePanel || uiPrefs.getBoolean("immersiveSession", false))) {
@@ -186,6 +202,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val workspaceVisibility = if (session) View.VISIBLE else View.GONE
         if (workspace.visibility != workspaceVisibility) {
             workspace.visibility = workspaceVisibility
+            if (workspaceVisibility == View.VISIBLE) inputHost.restoreSelection()
             updateSurface()
         }
         input.connected(rdp.isConnected)
@@ -236,7 +253,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun applySplit() {
         workspace.splitPercent = ratio
         inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
-        if (hidePanel) input.release()
+        if (::inputHost.isInitialized) {
+            if (hidePanel) inputHost.suspendAll() else if (workspace.visibility == View.VISIBLE) inputHost.restoreSelection()
+        } else if (hidePanel) {
+            input.release()
+        }
         if (::inputStatus.isInitialized) renderInputStatus()
     }
 
@@ -300,26 +321,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun showWorkspace() { showingProfiles = false; rdp.observe(observer) }
-    private fun showMenu(anchor: View) {
-        if (!rdp.isActive) return
-        PopupMenu(this, anchor).apply {
-            menu.add(if (hidePanel) R.string.ux_split_screen else R.string.ux_fullscreen).setOnMenuItemClickListener {
-                hidePanel = !hidePanel
-                applySplit()
-                rdp.observe(observer)
-                true
-            }
-            menu.add(R.string.ux_switch_input).setOnMenuItemClickListener {
-                inputHost.openMenu()
-                true
-            }
-            menu.add(R.string.ux_display_settings).setOnMenuItemClickListener { showSettings(); true }
-            menu.add(R.string.ux_connection_screen).setOnMenuItemClickListener { showingProfiles = true; rdp.observe(observer); true }
-            menu.add(R.string.ux_reconnect).setOnMenuItemClickListener { rdp.reconnect(); true }
-            menu.add(R.string.ux_disconnect).setOnMenuItemClickListener { rdp.stop(); true }
-            show()
-        }
-    }
 
     override fun onResume() {
         super.onResume()
@@ -328,7 +329,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         rdp.trace("activity-resumed")
         updateSurface()
         inputHost.onResume()
-        profilePage.showInput(inputSelection.currentTitle())
+        profilePage.refreshInputs()
     }
 
     private fun renderInputStatus() {
@@ -368,7 +369,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         section(R.string.ux_input_interaction)
         addInputSettings(form)
         section(R.string.ux_input_apks)
-        form.addView(action("W2IN Input の管理") { startActivity(Intent(this, W2inActivity::class.java)) })
+        form.addView(action("Input管理") { startActivity(Intent(this, InputManagerActivity::class.java)) })
         section(R.string.ux_app_info)
         form.addView(label("SWingRDP " + packageManager.getPackageInfo(packageName, 0).versionName))
         form.addView(action(getString(R.string.ux_releases)) {
@@ -494,8 +495,30 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             window.insetsController?.hide(WindowInsets.Type.ime())
             return
         }
+        if (workspace.visibility == View.VISIBLE && hidePanel) {
+            showFullscreenMenu()
+            return
+        }
         if (workspace.visibility == View.VISIBLE && ::inputHost.isInitialized && inputHost.onBack()) return
         super.onBackPressed()
+    }
+
+    /** Fullscreen keeps a path to restore, disconnect, reconnect or change settings. */
+    private fun showFullscreenMenu() {
+        val items = arrayOf("分割表示に戻す", "再接続", "切断", "設定", "接続画面")
+        AlertDialog.Builder(this)
+            .setTitle("SWingRDP")
+            .setItems(items) { _, index ->
+                when (index) {
+                    0 -> { hidePanel = false; applySplit(); rdp.observe(observer) }
+                    1 -> rdp.reconnect()
+                    2 -> rdp.stop()
+                    3 -> showSettings()
+                    4 -> { showingProfiles = true; rdp.observe(observer) }
+                }
+            }
+            .setNegativeButton("閉じる", null)
+            .show()
     }
 
     @Deprecated("Activity result for the W2IN input pane")
@@ -505,10 +528,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun onStart() { super.onStart(); foldObserver.start() }
-    override fun onStop() { inputSelection.dismiss(); foldObserver.stop(); input.release(); super.onStop() }
+    override fun onStop() { foldObserver.stop(); input.release(); super.onStop() }
     override fun onDestroy() {
         if (::inputHost.isInitialized) inputHost.onDestroy()
-        inputSelection.dismiss()
         certificateDialog?.dismiss()
         HostRuntime.legacy.setConnectionObserver(null)
         rdp.detach(screen)
