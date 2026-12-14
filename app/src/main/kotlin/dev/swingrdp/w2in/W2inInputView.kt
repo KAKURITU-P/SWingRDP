@@ -51,6 +51,7 @@ internal class W2inInputView(
     private var transport: InternalInputTransport? = null
     private var running: W2inPackageStore.Installed? = null
     private var generation = 0L
+    private var suspended = false
     private var pendingOpen: Any? = null
     private var pendingSave: Pair<Any, String>? = null
 
@@ -116,22 +117,45 @@ internal class W2inInputView(
 
     fun show() {
         visibility = View.VISIBLE
+        webView?.onResume()
+        val current = session
+        if (current != null && suspended) {
+            // Resume the same package state; only input ownership was released.
+            suspended = false
+            current.setForeground(true)
+            current.reconnect()
+        } else {
+            val active = store.active()
+            if (active != null && session == null) approveAndRun(active)
+        }
         updateTitle()
-        val active = store.active()
-        if (active != null && session == null) approveAndRun(active)
     }
 
+    /**
+     * Hides the pane without destroying the package. Input ownership is released so
+     * the built-in trackpad or Legacy TCP can be used, and the WebView is paused.
+     */
     fun hide() {
-        stopSession()
+        if (visibility == View.GONE) return
+        val current = session
+        if (current != null) {
+            webView?.onPause()
+            current.setForeground(false)
+            current.disconnectTransport("input pane hidden")
+            suspended = true
+        }
         visibility = View.GONE
     }
 
     fun onResume() {
+        if (suspended) return
+        webView?.onResume()
         session?.setForeground(true)
     }
 
     fun onPause() {
         session?.setForeground(false)
+        webView?.onPause()
     }
 
     fun onDestroy() {
@@ -317,6 +341,7 @@ internal class W2inInputView(
         stopSession()
         generation++
         val frame = generation
+        suspended = false
         running = installed
         store.select(installed)
         updateTitle()
@@ -400,6 +425,7 @@ internal class W2inInputView(
 
     private fun stopSession() {
         generation++
+        suspended = false
         val current = session
         session = null
         running = null

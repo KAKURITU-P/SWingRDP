@@ -250,6 +250,28 @@ class InternalInputTransportTest {
     }
 
     @Test
+    fun reconnectReacquiresOwnershipAfterSuspension() {
+        val dispatcher = dispatcher()
+        val transport = InternalInputTransport(dispatcher)
+        transport.start(TransportListener())
+        assertTrue(transport.send(InputEvent.Key(30, true, false)))
+
+        // Hiding the pane stops the transport but keeps the session state.
+        transport.stop()
+        assertEquals(TransportState.DISCONNECTED, transport.state)
+
+        val pad = dispatcher.tryAcquire()
+        assertNotNull(pad)
+        transport.start(TransportListener())
+        assertEquals(TransportState.DISCONNECTED, transport.state)
+
+        pad!!.close()
+        transport.retryNow()
+        assertEquals(TransportState.CONNECTED, transport.state)
+        assertTrue(transport.send(InputEvent.Key(31, true, false)))
+    }
+
+    @Test
     fun stopAndRestartAdvanceTheOwnershipGeneration() {
         val dispatcher = dispatcher()
         val transport = InternalInputTransport(dispatcher)

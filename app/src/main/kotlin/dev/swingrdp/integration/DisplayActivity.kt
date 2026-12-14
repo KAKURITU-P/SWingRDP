@@ -543,6 +543,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         super.onPause()
     }
 
+    @Deprecated("Back closes the W2IN pane before the session screen")
+    override fun onBackPressed() {
+        if (w2inShown) {
+            closeW2in()
+            return
+        }
+        super.onBackPressed()
+    }
+
     @Deprecated("Activity result for the W2IN input pane")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (::w2inInput.isInitialized && w2inInput.onActivityResult(requestCode, resultCode, data)) return

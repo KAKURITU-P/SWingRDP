@@ -49,7 +49,7 @@ W2IN の入力は TCP にも JSON にも再変換しない。`DisplayConfig` は
 - `InputDispatcher` は同時に一つの `Source` だけを所有者とする。内蔵 Trackpad、Legacy TCP、W2IN は同じ規則を使う。
 - `Ownership.WAIT` は他の所有者がいれば奪わない。Legacy TCP と同じ。`Ownership.TAKE_OVER` は Host UI が W2IN を明示的に選んだ場合だけ使い、旧所有者の保持入力を解放してから交代する。
 - W2IN が所有中は Legacy TCP の `tryAcquire()` が失敗するため、外部クライアントが無条件に所有権を奪うことはない。
-- `InputDispatcher.Source.ownsInput()` は所有者かどうか、`isActive()` は所有者かつ対話中かつ RDP Sink があるかを表す。バックグラウンド化や RDP 切断で一時的に非対話になっても所有権は放棄せず、`retryNow()` で復帰する。
+- `InputDispatcher.Source.ownsInput()` は所有者かどうか、`isActive()` は所有者かつ対話中かつ RDP Sink があるかを表す。バックグラウンド化や RDP 切断で一時的に非対話になっても所有権は放棄せず、Transport の状態は `CONNECTED` のまま該当イベントだけを `false` で拒否する。所有権を失った場合だけ `DISCONNECTED` を通知する。
 - 所有権を失った場合や Transport を停止した場合は、保持キー・ボタンを旧 Sink へ解放してから状態を `DISCONNECTED` にする。W2IN 側の台帳は Transport 状態通知で破棄され、旧世代の押下を再送しない。
 - RDP の `setSink()` は保持入力を旧 Sink へ解放するが、Input の所有者は変更しない。Input 切替だけで RDP セッションを切断・再認証しない方針に対応する。
 - Transport の `ownershipGeneration` は停止・再開始ごとに進む。非同期の Host API 結果は開始時の世代と照合し、古い結果を新しいセッションへ持ち込まない。
@@ -79,7 +79,8 @@ gradle -p third-party/w2in :runtime-core:assemble :runtime-core:test
 | --- | --- |
 | W2IN Core（独立 Gradle 8.7） | 54 テスト成功 |
 | W2IN Core（製品 composite build） | 54 テスト成功 |
-| `InternalInputTransportTest` | 14 テスト成功 |
+| `InternalInputTransportTest` | 15 テスト成功 |
+| `W2inVersionTest` | 4 テスト成功 |
 | `:host:assembleDebug` | 成功 |
 
 数値は固定コミット `de9ecd2` のスナップショットに対する記録。上流更新時は再実行する。

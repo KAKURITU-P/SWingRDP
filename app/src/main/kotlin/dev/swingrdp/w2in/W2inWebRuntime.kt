@@ -176,8 +176,6 @@ internal class W2inWebRuntime(
         webView.loadUrl(url)
     }
 
-    fun origin(): String = packageOrigin
-
     fun sendToWeb(json: String) {
         if (destroyed) return
         activity.runOnUiThread {
