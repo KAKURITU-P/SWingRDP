@@ -30,7 +30,18 @@ foreach ($name in $sums.Keys) {
 }
 Copy-Item -LiteralPath $NativeLibrary -Destination "$lib/libwingrdp.so"
 Copy-Item -LiteralPath "$repo/LICENSE" -Destination "$licenses/SWingRDP-LICENSE"
-Get-ChildItem -LiteralPath "$repo/third-party" -File | Copy-Item -Destination $licenses
+# Only notices for components shipped in the Host APK. The archived NEXTVM
+# Input Runtime stays in the repository but is no longer distributed here.
+$notices = @(
+    'ANDROIDX-WINDOW-NOTICE.txt', 'FreeRDP-LICENSE.txt', 'Kotlin-NOTICE.txt',
+    'OpenSSL-LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'WingRDP-Input-NOTICE.txt',
+    'WingRDP-THIRD_PARTY_NOTICES.md'
+)
+foreach ($name in $notices) {
+    Copy-Item -LiteralPath "$repo/third-party/$name" -Destination $licenses
+}
+Copy-Item -LiteralPath "$repo/third-party/w2in/LICENSE" -Destination "$licenses/W2IN-LICENSE.txt"
+Copy-Item -LiteralPath "$repo/third-party/w2in/NOTICE" -Destination "$licenses/W2IN-NOTICE.txt"
 
 
 $gradleOutput = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName
