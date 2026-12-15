@@ -172,6 +172,7 @@
     <string name="ux_certificate_reasons_label">Why it was not verified</string>
     <string name="ux_certificate_previous_label">Previously saved SHA-256</string>
     <string name="ux_certificate_matches_saved">This matches the SHA-256 already saved for this server.</string>
+    <string name="ux_certificate_change_warning">This certificate does not match the SHA-256 previously used for this server. Verify the new fingerprint before trusting it.</string>
     <string name="ux_certificate_verify_hint">Compare the SHA-256 fingerprint with the server through a separate trusted channel (for example, on the server itself). Continue only if they match exactly. Showing a certificate here does not prove that it is genuine.</string>
     <string name="ux_certificate_cannot_trust">This certificate cannot be trusted from this screen. Check the server name, validity period, or connection mode and try again.</string>
     <string name="ux_certificate_name_mismatch_warning">The certificate name does not match the connection target. This warning can also appear when connecting through an IP address or VPN. Trust this certificate for this endpoint only if its SHA-256 matches the fingerprint you verified on the server.</string>

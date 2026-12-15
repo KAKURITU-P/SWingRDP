@@ -316,7 +316,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun showCertificateReview(review: CertificateRejection) {
         val previous = CertificateTrust.snapshot(trustStore).entryFor(review.host, review.port)
-        val changed = review.changedFrom(previous?.fingerprint)
+        val changed = review.changedFrom(previous?.fingerprint) || review.requiresChangeWarning
         val reasons = certificateReasonLabels(review)
         val offered = review.normalizedFingerprint.ifEmpty {
             getString(R.string.ux_certificate_unknown)
@@ -334,12 +334,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 append(getString(R.string.ux_certificate_reasons_label)).append('\n')
                 reasons.forEach { append("• ").append(it).append('\n') }
             }
-            if (changed) {
-                append('\n')
-                append(getString(R.string.ux_certificate_previous_label)).append('\n')
-                append(previous?.fingerprint ?: getString(R.string.ux_certificate_unknown))
-                append('\n')
-            } else if (previous != null) {
+            if (!changed && previous != null) {
                 append('\n')
                 append(getString(R.string.ux_certificate_matches_saved)).append('\n')
             }
@@ -397,6 +392,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             if (review.hostnameMismatch) {
                 addView(certificateText(
                     getString(R.string.ux_certificate_name_mismatch_warning),
+                    top = 10,
+                    colorRes = R.color.error,
+                    size = 13f,
+                ))
+            }
+            if (changed) {
+                addView(certificateText(
+                    buildString {
+                        append(getString(R.string.ux_certificate_change_warning)).append('\n')
+                        append(getString(R.string.ux_certificate_previous_label)).append('\n')
+                        append(previous?.fingerprint ?: getString(R.string.ux_certificate_unknown))
+                    },
                     top = 10,
                     colorRes = R.color.error,
                     size = 13f,

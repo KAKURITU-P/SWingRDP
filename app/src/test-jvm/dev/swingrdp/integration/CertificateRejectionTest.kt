@@ -110,6 +110,13 @@ class CertificateRejectionTest {
     }
 
     @Test
+    fun changeWarningRemainsVisibleForChangedOrReplacedPins() {
+        assertTrue(rejection(CertificateRejection.REASON_CHANGED).requiresChangeWarning)
+        assertTrue(rejection(CertificateRejection.REASON_PIN_MISMATCH).requiresChangeWarning)
+        assertFalse(rejection(CertificateRejection.REASON_UNVERIFIED).requiresChangeWarning)
+    }
+
+    @Test
     fun hardFailuresRejectEvenWithTheDisplayedFingerprint() {
         listOf(
             CertificateRejection.REASON_EXPIRED,
