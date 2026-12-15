@@ -6,6 +6,8 @@ SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライア�
 
 W2INを標準Inputとする単一APK構成です。Android 13以降のARM64端末で動作します。
 
+最新版: [v1.0.0](https://github.com/KAKURITU-P/SWingRDP/releases/tag/v1.0.0)
+
 - **単一APK**: HostとW2IN Runtimeを同じAPKに統合しました。旧Input Runtime APKは廃止され、配布物に含まれません。
 - **製品UI**: WingRDP本家の配色・余白・箱型フォーム・アンカー付きドロップダウンを移植し、接続画面・詳細設定・Input管理を同じデザインで統一しました。 [UI移植の記録](docs/wingrdp-ui-port.md)
 - **W2IN Input**: `.w2in` パッケージを導入し、接続前と接続中の両方から選択できます。追加・権限承認・更新・ロールバック・削除は **Input管理** から行います。

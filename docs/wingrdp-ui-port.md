@@ -95,8 +95,10 @@ W2IN固有の配色は使用していません。
 - `:host:lintDebug`: エラーなし（既存の警告のみ）
 - `:host:assembleRelease` + 既存WingRDP鍵で署名: 成功
 - 署名証明書 SHA-256: `7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d`
-- 検証APK: `build/ui-port/SWingRDP.apk`
+- 検証APK（UI確認用）: `build/ui-port/SWingRDP.apk`
   （SHA-256は同ディレクトリの `SHA256SUMS.txt`）
+- 正式版APK: `build/release-v1.0.0/SWingRDP.apk`（versionCode 21、22,333,493バイト、
+  SHA-256 `D34EC77BF9FF287ACBD385B4320DB70B63759E4FD8EB4A187250BC9E5D3B3E36`）
 
 ## 未検証・残件
 
