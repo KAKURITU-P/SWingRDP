@@ -16,6 +16,15 @@ LG WING上で報告されたBox経由のVN／FX基本操作、WingRDP Displayへ
 
 具体的な異常と実験記録は[統合計画の保全節](W2IN-INTEGRATION.md#構成と保全)から辿れます。
 
+## v1.0.0 正式リリース（2026-12-15）
+
+- `feature/wingrdp-faithful-ui`（`65eef51`）をmainへマージして公開した。ブランチは保全済み。
+- versionCode **21**、versionName **1.0.0**、applicationId `dev.swingrdp.app`。公開済み v1.0.0-beta.1 は versionCode 20、v0.3.0 は 10 で、いずれも同じ WingRDP 署名証明書（SHA-256 `7fbd1083ef5ad508424999a40fc9991db2a4a995943f552e7db7629e86a7cc1d`）。同一署名・増加した versionCode のため上書き更新できる。
+- W2IN Core 70テスト、Host JVM 24テスト、Lint、Debug／Releaseビルドに成功。
+- GitHub Release **v1.0.0**（Stable）: https://github.com/KAKURITU-P/SWingRDP/releases/tag/v1.0.0
+- 配布物は `SWingRDP.apk` と `SHA256SUMS.txt` のみ。旧Input Runtime APKは含まない。
+- 実機での目視・操作、Fold、回転、Activity再生成、認証済みRDPへの入力は未検証。 [既知の制限](known-limitations.md)
+
 ## 統合の現在地と維持事項
 
 `third-party/w2in/` に上流 `de9ecd26a6b9dea84ca8c585585655af4e243904` のCore・テスト、SDK、JSON Schema、Android側の `WebRuntime.kt`、`PackageStore.kt`、`PrefsPackageStorage.kt`、Apache-2.0のLICENSE・NOTICEを配置済み。Kotlin JVM 1.9.23、JDK 17、EdDSA、JVM用org.jsonとJUnitの詳細は[統合準備README](../third-party/w2in/README.md)を参照してください。上流更新は固定コミットから同じパスを一括取得し、差分・互換性・帰属表示を確認したうえで参照を更新します。

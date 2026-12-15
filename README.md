@@ -1,12 +1,33 @@
 # SWingRDP
 
-SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、既存TCP Input Protocolでキー・マウス操作を受け取ります。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
+SWingRDPは、WingRDPのInput資産を活用するAndroid向けRDPクライアントです。LG WINGの物理構造に依存せず、FreeRDPで接続し、単一APK内のW2IN Inputでキー・マウス操作を受け取ります。UIはWingRDP本家のデザイン・操作体系を移植しています。[公開Input Protocol](https://github.com/KAKURITU-P/WingRDP/blob/f2656aa0c01b873eceffe755f3270c03134f9019/docs/INPUT_PROTOCOL.md)
 
-## v1.0.0 開発方針
+## v1.0.0 正式版
 
-SWingRDPはW2INを標準Input方式に採用します。論理2画面を維持し、Host単一APKで `.w2in` の追加・管理・実行とRDPへの直接入力を提供する方針です。外部APK InputやWingRDPass向けの従来TCPは既定無効で、利用者が有効化したときだけIPv4ループバックで受け付けます。
+W2INを標準Inputとする単一APK構成です。Android 13以降のARM64端末で動作します。
 
-現在は統合の設計段階です。以下のv0.3系の説明は旧実装・配布の記録です。APK仮想化のA案は製品計画から外し、C案は長期研究として凍結しました。保全先は統合計画に記載しています。 [ロードマップ](docs/roadmap.md) · [W2IN統合計画](docs/W2IN-INTEGRATION.md)
+- **単一APK**: HostとW2IN Runtimeを同じAPKに統合しました。旧Input Runtime APKは廃止され、配布物に含まれません。
+- **製品UI**: WingRDP本家の配色・余白・箱型フォーム・アンカー付きドロップダウンを移植し、接続画面・詳細設定・Input管理を同じデザインで統一しました。 [UI移植の記録](docs/wingrdp-ui-port.md)
+- **W2IN Input**: `.w2in` パッケージを導入し、接続前と接続中の両方から選択できます。追加・権限承認・更新・ロールバック・削除は **Input管理** から行います。
+- **Inputメニュー**: 接続中はAndroid BackでInputメニューを開きます。Input一覧が主役で、表示切替は下部、再接続・切断・接続画面・設定は **その他** にまとめています。
+- **Legacy TCP**: 既定は無効です。利用者が有効化したときだけIPv4ループバック `127.0.0.1:3390` で待ち受け、接続元は認証されません。
+- **論理二画面**: DisplayとInputを端末内で分割表示し、ヒンジがある端末では境界を避けて配置します。分割比率と配置は詳細設定で変更できます。
+
+### 導入と更新
+
+1. `SWingRDP.apk` をARM64のAndroid 13以降端末へインストールします。
+2. 接続画面でプリセット、ホスト、ユーザー名、パスワード、リモート解像度、Inputを設定して接続します。
+3. W2IN Inputは **Input管理** から `.w2in` を追加し、権限を承認してから選択します。
+4. 既存版からの更新: 署名系統は同一です。v0.3以前の旧Input Runtime APKは不要になりました。旧Runtimeのゲストデータは自動削除しませんが、v1.0.0では使用しません。
+5. 接続プリセットと保存設定はアプリデータとして引き継がれます。W2INパッケージの信頼主体が変わった場合は、取り込み時に保存データ移行の確認が表示されます。
+
+表示言語、テーマ、Input配置、分割比率、Legacy TCP、W2IN Input管理、ライセンスは **詳細設定** にまとまっています。
+
+- W2IN: [KAKURITU-P/W2In](https://github.com/KAKURITU-P/W2In)
+- 公式W2INパッド: [KAKURITU-P/W2In-Pads](https://github.com/KAKURITU-P/W2In-Pads)
+- 既知の制約: [既知の制限](docs/known-limitations.md)
+
+以下の旧バージョン各節は、当時の実装・配布の記録です。現行仕様ではありません。
 
 ## v0.3.1 方針転換前の開発記録
 
