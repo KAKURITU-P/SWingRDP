@@ -110,6 +110,18 @@ class CertificateRejectionTest {
     }
 
     @Test
+    fun copyingTheDisplayedFingerprintRequiresRiskAcknowledgement() {
+        val review = rejection(CertificateRejection.REASON_UNVERIFIED)
+        assertFalse(review.canCopyFingerprint(false))
+        assertTrue(review.canCopyFingerprint(true))
+        assertFalse(rejection(CertificateRejection.REASON_EXPIRED).canCopyFingerprint(true))
+        assertFalse(
+            rejection(CertificateRejection.REASON_UNVERIFIED, fingerprint = "")
+                .canCopyFingerprint(true),
+        )
+    }
+
+    @Test
     fun changeWarningRemainsVisibleForChangedOrReplacedPins() {
         assertTrue(rejection(CertificateRejection.REASON_CHANGED).requiresChangeWarning)
         assertTrue(rejection(CertificateRejection.REASON_PIN_MISMATCH).requiresChangeWarning)

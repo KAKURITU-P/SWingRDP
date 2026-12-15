@@ -180,6 +180,10 @@
     <string name="ux_certificate_compare_hint">Paste the SHA-256 verified on the server</string>
     <string name="ux_certificate_compare_match">SHA-256 matches</string>
     <string name="ux_certificate_compare_mismatch">SHA-256 does not match</string>
+    <string name="ux_certificate_manual_trust">I am using a trusted network such as a VPN and understand the risk of trusting an unverified certificate.</string>
+    <string name="ux_certificate_manual_trust_hint">Using a VPN does not prove that this certificate is genuine. Copying the displayed SHA-256 is not independent verification.</string>
+    <string name="ux_certificate_copy_fingerprint">Copy displayed SHA-256</string>
+    <string name="ux_certificate_copied">SHA-256 copied</string>
     <string name="ux_certificate_details_show">Show certificate details</string>
     <string name="ux_certificate_details_hide">Hide certificate details</string>
     <string name="ux_certificate_review_title">Review server certificate</string>

@@ -355,6 +355,47 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         } else {
             null
         }
+        val manualAck = if (review.canTrust) {
+            android.widget.CheckBox(this).apply {
+                setText(R.string.ux_certificate_manual_trust)
+                textSize = 13f
+                setTextColor(getColor(R.color.text_primary))
+                minimumHeight = dp(48)
+                setPadding(0, dp(4), 0, dp(4))
+            }
+        } else {
+            null
+        }
+        val copyLink = if (review.canTrust) {
+            TextView(this).apply {
+                setText(R.string.ux_certificate_copy_fingerprint)
+                textSize = 13f
+                minimumHeight = dp(48)
+                gravity = Gravity.CENTER_VERTICAL
+                isEnabled = false
+                setTextColor(getColor(R.color.text_muted))
+            }
+        } else {
+            null
+        }
+        if (manualAck != null && copyLink != null) {
+            manualAck.setOnCheckedChangeListener { _, checked ->
+                copyLink.isEnabled = review.canCopyFingerprint(checked)
+                copyLink.setTextColor(getColor(
+                    if (copyLink.isEnabled) R.color.accent else R.color.text_muted,
+                ))
+            }
+            copyLink.setOnClickListener {
+                if (!review.canCopyFingerprint(manualAck.isChecked)) return@setOnClickListener
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "SHA-256", review.normalizedFingerprint,
+                ))
+                android.widget.Toast.makeText(
+                    this, R.string.ux_certificate_copied, android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
         val detailsView = certificateText(details, selectable = true, top = 8, size = 13f)
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         var detailsExpanded = !review.canTrust || !landscape
@@ -388,7 +429,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             setPadding(side, dp(12), side, dp(12))
             addView(certificateText(getString(R.string.ux_certificate_endpoint, review.endpoint())))
             addView(certificateText(getString(R.string.ux_certificate_fingerprint_label), top = 8, colorRes = R.color.text_muted, size = 12f))
-            addView(certificateText(offered, selectable = true, top = 2, monospace = true))
+            addView(certificateText(offered, top = 2, monospace = true))
             if (review.hostnameMismatch) {
                 addView(certificateText(
                     getString(R.string.ux_certificate_name_mismatch_warning),
@@ -407,6 +448,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                     top = 10,
                     colorRes = R.color.error,
                     size = 13f,
+                ))
+            }
+            if (manualAck != null && copyLink != null) {
+                addView(manualAck)
+                addView(copyLink)
+                addView(certificateText(
+                    getString(R.string.ux_certificate_manual_trust_hint),
+                    colorRes = R.color.text_hint,
+                    size = 12f,
                 ))
             }
             if (comparison != null && matchStatus != null) {

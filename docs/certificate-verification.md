@@ -71,6 +71,21 @@ one endpoint, not a global switch that disables name or time checks:
   is shown and the new one must be confirmed again.
 - Trust is never moved to another endpoint by reusing the same certificate.
 
+### Manual trust aid
+
+The dialog can copy the displayed SHA-256 to the clipboard so it can be
+pasted into the comparison field manually. The copy action is available only
+after the user checks the risk acknowledgement ("using a trusted network such
+as a VPN and understanding the risk of trusting an unverified certificate").
+The checkbox resets every time the dialog opens, and the fingerprint is never
+auto-filled.
+
+This is a convenience for the manual-trust flow, not independent verification:
+using a VPN does not prove the certificate is genuine, and copying the value
+shown by the same dialog cannot confirm that value. Approval still requires the
+comparison field to match the displayed fingerprint exactly, and trust is saved
+only after a successful connection.
+
 
 ## Trust model
 

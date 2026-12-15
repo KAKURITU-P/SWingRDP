@@ -180,6 +180,10 @@
     <string name="ux_certificate_compare_hint">サーバーで確認したSHA-256を貼り付け</string>
     <string name="ux_certificate_compare_match">SHA-256が一致しました</string>
     <string name="ux_certificate_compare_mismatch">SHA-256が一致しません</string>
+    <string name="ux_certificate_manual_trust">VPNなどの信頼するネットワークを使用しており、未照合の証明書を信頼するリスクを理解しています</string>
+    <string name="ux_certificate_manual_trust_hint">VPNの利用は証明書の真正性を保証しません。表示中のSHA-256のコピーは独立した指紋照合ではありません。</string>
+    <string name="ux_certificate_copy_fingerprint">表示中のSHA-256をコピー</string>
+    <string name="ux_certificate_copied">SHA-256をコピーしました</string>
     <string name="ux_certificate_details_show">証明書の詳細を表示</string>
     <string name="ux_certificate_details_hide">証明書の詳細を隠す</string>
     <string name="ux_certificate_review_title">サーバー証明書を確認</string>
