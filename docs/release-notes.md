@@ -19,17 +19,31 @@ GitHubへ登録します。本文の文字化けを避けるため、日本語�
 .\release-tools\Verify-ReleaseNotes.ps1 -Path build\release-notes\vX.Y.Z.md
 ```
 
+複数ファイルはカンマ区切り、またはPowerShellの配列で渡せます。
+
+```powershell
+.\release-tools\Verify-ReleaseNotes.ps1 -Path a.md,b.md
+```
+
 スクリプトは次を検査します。
 
 - 厳密なUTF-8として読めること
-- BOMがないこと
+- BOMがないこと（`-AllowBom` で許可可能）
 - Unicode置換文字 `U+FFFD` がないこと
 - PowerShellオブジェクトのシリアライズ文字列（`{"value" =>`、`PSPath` など）が
   混入していないこと
 - 既知の文字化けパターンがないこと
-- `???` のような疑問符の連続がないこと
+- `???` のような疑問符の連続がないこと（`-MaxQuestionRun 0` で無効化、
+  数値で長さを変更可能）
 - Markdownのコードフェンスが閉じていること
-- 見出しがあること
+- 見出しがあること（`-SkipHeadingCheck` で省略可能）
+- `-ExtraPattern` で指定したプロジェクト固有の禁止パターンがないこと
+
+`-Json` を付けると、CI向けのJSON配列を出力します。
+
+このスクリプトはSWingRDP固有のクラスやパスに依存しません。WingRDPなどの
+他プロジェクトへコピーして同じ手順を採用できます。他リポジトリを直接変更する
+必要はありません。
 
 失敗した場合は公開しないでください。
 
