@@ -24,9 +24,9 @@ public final class FreerdpSession {
 
     public void connect(Surface surface, String host, int port, String username, String password,
                         String domain, int width, int height, String directory, int quality,
-                        int qualityCustom, String fingerprint) {
+                        int qualityCustom, boolean audio, int audioQuality, String fingerprint) {
         int status = nativeConnect(surface, host, port, username, password, domain, width, height,
-            directory, quality, qualityCustom, false, 0, false, fingerprint);
+            directory, quality, qualityCustom, audio, audioQuality, false, fingerprint);
         if (status != 0) onDisconnected("nativeConnect failed (" + status + ")");
     }
 

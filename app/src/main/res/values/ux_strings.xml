@@ -101,6 +101,12 @@
     <string name="ux_custom_font_smoothing">Font smoothing</string>
     <string name="ux_custom_desktop_composition">Desktop composition</string>
     <string name="ux_custom_quality_hint">Changing the connection type applies recommended values; you can adjust them afterwards. Turning off both H.264 and RemoteFX reduces image quality significantly. Adjust to match the Windows host.</string>
+    <string name="ux_audio_playback">Remote audio</string>
+    <string name="ux_audio_on">On</string>
+    <string name="ux_audio_off">Off (saves bandwidth)</string>
+    <string name="ux_audio_quality">Remote audio quality</string>
+    <string name="ux_audio_quality_standard">Standard</string>
+    <string name="ux_audio_quality_low">Low bandwidth</string>
     <string name="ux_display_layout">Display and layout</string>
     <string name="ux_input_placement">Input placement</string>
     <string name="ux_placement_auto">Automatic</string>

@@ -1,5 +1,5 @@
 /*
- * Connection quality settings adapted from WingRDP AppSettings.kt
+ * Connection quality and remote audio settings adapted from WingRDP AppSettings.kt
  * (KAKURITU-P/WingRDP at f2656aa). The preference file, keys, defaults and
  * custom-quality bit layout match the WingRDP original so that the native
  * quality handling in wingrdp.c receives the same values.
@@ -14,6 +14,9 @@ internal object AppSettings {
     const val QUALITY_BALANCED = 1
     const val QUALITY_LOW_BANDWIDTH = 2
     const val QUALITY_CUSTOM = 3
+
+    const val AUDIO_QUALITY_STANDARD = 0
+    const val AUDIO_QUALITY_LOW_BANDWIDTH = 1
 
     // Custom quality bit flags (stored as one Int).
     const val CUSTOM_COMPRESSION = 1
@@ -41,6 +44,8 @@ internal object AppSettings {
     private const val PREFS = "wingrdp_settings"
     private const val KEY_CONNECTION_QUALITY = "connection_quality"
     private const val KEY_QUALITY_CUSTOM = "quality_custom"
+    private const val KEY_AUDIO_PLAYBACK = "audio_playback"
+    private const val KEY_AUDIO_QUALITY = "audio_quality"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -48,6 +53,9 @@ internal object AppSettings {
     fun normalizeQuality(value: Int): Int = value.coerceIn(QUALITY_AUTO, QUALITY_CUSTOM)
 
     fun normalizeCustomFlags(value: Int): Int = value and (CUSTOM_CONNECTION_MASK or 0x3F)
+
+    fun normalizeAudioQuality(value: Int): Int =
+        value.coerceIn(AUDIO_QUALITY_STANDARD, AUDIO_QUALITY_LOW_BANDWIDTH)
 
     /** Connection quality preset: 0=auto, 1=balanced, 2=low bandwidth, 3=custom. */
     fun connectionQuality(context: Context): Int =
@@ -72,6 +80,25 @@ internal object AppSettings {
 
     fun customConnectionType(flags: Int): Int =
         (flags and CUSTOM_CONNECTION_MASK) ushr CUSTOM_CONNECTION_SHIFT
+
+    /** Remote audio is enabled by default, matching WingRDP. */
+    fun audioPlayback(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUDIO_PLAYBACK, true)
+
+    fun setAudioPlayback(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_AUDIO_PLAYBACK, value).commit()
+
+    /**
+     * 0=standard (server default format, high quality mode),
+     * 1=low bandwidth (medium quality mode requested from rdpsnd).
+     */
+    fun audioQuality(context: Context): Int =
+        normalizeAudioQuality(prefs(context).getInt(KEY_AUDIO_QUALITY, AUDIO_QUALITY_STANDARD))
+
+    fun setAudioQuality(context: Context, value: Int) =
+        prefs(context).edit()
+            .putInt(KEY_AUDIO_QUALITY, normalizeAudioQuality(value))
+            .commit()
 
     /**
      * Recommended toggles for each connection type. Selecting a type applies

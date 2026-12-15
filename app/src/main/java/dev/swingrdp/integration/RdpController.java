@@ -20,7 +20,7 @@ final class RdpController implements FreerdpSession.Listener {
                    int desktopWidth, int desktopHeight) {}
     record ApprovedCertificate(String host, int port, String fingerprint, String subject, String issuer) {}
     private record Attempt(Address address, String password, int width, int height, String directory,
-                           int quality, int qualityCustom) {}
+                           int quality, int qualityCustom, boolean audio, int audioQuality) {}
     private record PendingTrust(String host, int port, String fingerprint, String subject, String issuer) {}
 
     private final InputDispatcher dispatcher;
@@ -79,7 +79,7 @@ final class RdpController implements FreerdpSession.Listener {
             review.getNormalizedFingerprint(), review.getSubject(), review.getIssuer());
         certificateRetry = new Attempt(approved, lastAttempt.password(), lastAttempt.width(),
             lastAttempt.height(), lastAttempt.directory(), lastAttempt.quality(),
-            lastAttempt.qualityCustom());
+            lastAttempt.qualityCustom(), lastAttempt.audio(), lastAttempt.audioQuality());
         certificateReview = null;
         launch(certificateRetry);
     }
@@ -118,17 +118,19 @@ final class RdpController implements FreerdpSession.Listener {
     private void renderTo(Surface target) { if (current != null) current.nativeSetSurface(target); }
 
     boolean start(Address address, String password, int width, int height, String directory,
-                  int quality, int qualityCustom) {
+                  int quality, int qualityCustom, boolean audio, int audioQuality) {
         if (current != null) return false;
         lastAddress = address;
         // Bound negotiated desktop size independently of future device layout changes.
         lastAttempt = new Attempt(address, password, Math.min(3840, Math.max(640, width)),
-            Math.min(2160, Math.max(480, height)), directory, quality, qualityCustom);
+            Math.min(2160, Math.max(480, height)), directory, quality, qualityCustom,
+            audio, audioQuality);
         launch(lastAttempt);
         return true;
     }
 
-    void reconnect(int quality, int qualityCustom, String trustedFingerprint) {
+    void reconnect(int quality, int qualityCustom, boolean audio, int audioQuality,
+                   String trustedFingerprint) {
         if (lastAttempt == null) {
             show("Enter connection settings to connect");
             return;
@@ -138,7 +140,7 @@ final class RdpController implements FreerdpSession.Listener {
             previous.domain(), trustedFingerprint == null ? "" : trustedFingerprint);
         lastAttempt = new Attempt(address, lastAttempt.password(),
             lastAttempt.width(), lastAttempt.height(), lastAttempt.directory(),
-            quality, qualityCustom);
+            quality, qualityCustom, audio, audioQuality);
         if (current == null) {
             launch(lastAttempt);
         } else {
@@ -182,7 +184,8 @@ final class RdpController implements FreerdpSession.Listener {
                 var address = attempt.address();
                 session.connect(null, address.host(), address.port(), address.user(), attempt.password(),
                     address.domain(), attempt.width(), attempt.height(), attempt.directory(),
-                    attempt.quality(), attempt.qualityCustom(), address.fingerprint());
+                    attempt.quality(), attempt.qualityCustom(), attempt.audio(),
+                    attempt.audioQuality(), address.fingerprint());
             } catch (RuntimeException error) {
                 disconnected(session, "Connection setup failed");
             }

@@ -101,6 +101,12 @@
     <string name="ux_custom_font_smoothing">フォントスムージング</string>
     <string name="ux_custom_desktop_composition">デスクトップコンポジション</string>
     <string name="ux_custom_quality_hint">接続タイプを変えると推奨値に切り替わります（変更後に個別調整できます）。H.264 と RemoteFX を両方オフにすると画質は大きく下がります。接続先の Windows に合わせて調整してください。</string>
+    <string name="ux_audio_playback">リモート音声</string>
+    <string name="ux_audio_on">オン</string>
+    <string name="ux_audio_off">オフ（帯域節約）</string>
+    <string name="ux_audio_quality">リモート音声の品質</string>
+    <string name="ux_audio_quality_standard">標準</string>
+    <string name="ux_audio_quality_low">低帯域</string>
     <string name="ux_display_layout">表示とレイアウト</string>
     <string name="ux_input_placement">Inputの配置</string>
     <string name="ux_placement_auto">自動</string>
