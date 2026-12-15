@@ -10,14 +10,19 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.swingrdp.app.R
 import java.util.function.Consumer
@@ -308,6 +313,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             append("\n\n")
             append(getString(R.string.ux_certificate_reasons_label)).append('\n')
             reasons.forEach { append("• ").append(it).append('\n') }
+            if (review.hostnameMismatch) {
+                append('\n').append(getString(R.string.ux_certificate_name_mismatch_warning)).append('\n')
+            }
             if (changed) {
                 append('\n')
                 append(getString(R.string.ux_certificate_previous_label)).append('\n')
@@ -324,20 +332,75 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 append(getString(R.string.ux_certificate_cannot_trust))
             }
         }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TextView(this@DisplayActivity).apply {
+                text = note
+                textSize = 14f
+                setTextColor(getColor(R.color.text_primary))
+                setTextIsSelectable(true)
+            })
+        }
+        var comparison: EditText? = null
+        if (review.canTrust) {
+            content.addView(action(getString(R.string.ux_certificate_copy_fingerprint), alt = true) {
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "SHA-256", review.normalizedFingerprint,
+                ))
+                android.widget.Toast.makeText(
+                    this, R.string.ux_certificate_copied, android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            comparison = editText(R.string.ux_certificate_compare_hint).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                setSingleLine(false)
+                minLines = 2
+            }
+            content.addView(comparison, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
+            })
+            content.addView(hintText(getString(R.string.ux_certificate_compare_explanation)))
+        }
         val builder = AlertDialog.Builder(this)
             .setTitle(
                 if (changed) R.string.ux_certificate_change_title
                 else R.string.ux_certificate_review_title,
             )
-            .setMessage(note)
+            .setView(ScrollView(this).apply { addView(content) })
             .setNegativeButton(if (review.canTrust) R.string.ux_cancel else R.string.ux_close, null)
-        if (review.canTrust) {
-            builder.setPositiveButton(R.string.ux_certificate_accept) { _, _ ->
+        if (review.canTrust) builder.setPositiveButton(R.string.ux_certificate_accept, null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            val field = comparison ?: return@setOnShowListener
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                ?: return@setOnShowListener
+            fun endpointMatches() = review.matchesEndpoint(
+                rdp.lastAddress().host(), rdp.lastAddress().port(),
+            )
+            positive.isEnabled = false
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    value: CharSequence?, start: Int, count: Int, after: Int,
+                ) = Unit
+                override fun onTextChanged(
+                    value: CharSequence?, start: Int, before: Int, count: Int,
+                ) = Unit
+                override fun afterTextChanged(value: Editable?) {
+                    positive.isEnabled = endpointMatches() &&
+                        review.canConfirm(value?.toString().orEmpty())
+                }
+            })
+            positive.setOnClickListener {
+                if (!endpointMatches() || !review.canConfirm(field.text.toString())) {
+                    return@setOnClickListener
+                }
                 startSessionService()
                 rdp.retryWithCertificate(review)
+                dialog.dismiss()
             }
         }
-        val dialog = builder.create()
         certificateDialog = dialog
         dialog.setOnDismissListener {
             if (certificateDialog === dialog) certificateDialog = null
@@ -345,7 +408,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             rdp.dismissCertificate(review)
         }
         dialog.show()
-        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
     }
 
     private fun certificateReasonLabels(review: CertificateRejection): List<String> {

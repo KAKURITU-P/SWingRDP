@@ -40,11 +40,30 @@ internal data class CertificateRejection(
     val timeInvalid: Boolean get() = has(REASON_TIME_INVALID)
     val unverifiedChain: Boolean get() = has(REASON_UNVERIFIED)
 
-    /** True only when this exact endpoint and certificate may be confirmed. */
+    /**
+     * True when the failure may be overridden by an explicitly verified pin.
+     *
+     * A name mismatch is shown as a warning but is not a hard stop: IP
+     * addresses, VPNs and aliases commonly reach a server whose certificate
+     * names its Windows computer name. Expiry, unknown time, endpoint
+     * mismatch, redirect, gateway, legacy security and unparsable
+     * certificates remain hard stops.
+     */
     val canTrust: Boolean
         get() = normalizedFingerprint.isNotEmpty() &&
-            !hostnameMismatch && !expired && !notYetValid && !endpointMismatch &&
+            !expired && !notYetValid && !endpointMismatch &&
             !redirected && !gateway && !legacy && !unparsed && !timeInvalid
+
+    /**
+     * The user must type or paste the SHA-256 they verified independently.
+     * Merely seeing the fingerprint in this dialog is not a confirmation.
+     */
+    fun canConfirm(enteredFingerprint: String): Boolean {
+        val entered = CertificateTrust.normalizeFingerprint(enteredFingerprint)
+            ?: return false
+        return canTrust && normalizedFingerprint.isNotEmpty() &&
+            entered == normalizedFingerprint
+    }
 
     fun changedFrom(previousFingerprint: String?): Boolean {
         val previous = previousFingerprint

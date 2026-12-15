@@ -35,11 +35,11 @@ certificate. SWingRDP parses it with OpenSSL and applies this policy:
 | Condition | Result |
 | --- | --- |
 | Callback host/port differs from the requested server/port | Reject |
-| Certificate name does not match the server (`X509_check_host` / `X509_check_ip_asc`, or FreeRDP's mismatch flag) | Reject |
 | Certificate expired, not yet valid, or validity unreadable | Reject |
 | Redirect, gateway, or legacy RDP Security flag | Reject |
 | Certificate cannot be parsed | Reject |
-| A saved SHA-256 matches and none of the above applies | Accept this session only |
+| Certificate name does not match the server | Standard verification fails; an explicitly confirmed endpoint pin may still be used |
+| A saved SHA-256 matches and no hard failure applies | Accept this session only |
 | No saved SHA-256, or a different SHA-256 | Reject and report details |
 
 Accepting returns `2`, which tells FreeRDP to accept for this session only.
@@ -47,14 +47,37 @@ SWingRDP never writes FreeRDP's `known_hosts`.
 
 The review dialog shows the endpoint, SHA-256, subject, issuer, validity
 period, rejection reasons and, when present, the previously saved SHA-256.
-The positive button is offered only when `CertificateRejection.canTrust` is
-true.
+When the certificate may be pinned, the dialog also requires the user to type
+or paste the SHA-256 that was verified through a separate trusted channel.
+The connect button stays disabled until that input normalizes to exactly the
+displayed fingerprint. The displayed fingerprint is never copied into the
+input automatically; the optional copy button only copies it to the clipboard.
+The positive action is never available for a hard failure.
+
+## Explicit pinning policy
+
+Standard PKI verification remains authoritative. A pin is an exception for
+one endpoint, not a global switch that disables name or time checks:
+
+- A name mismatch is shown as a warning and can be pinned only after the
+  independent SHA-256 confirmation. IP addresses, VPNs, Tailscale, aliases and
+  servers whose certificate names a Windows computer name can therefore work.
+- A self-signed certificate and a name mismatch may occur together; both are
+  reported, and the same explicit confirmation applies.
+- Expiry, not-yet-valid, unknown validity, unparsable certificates, missing
+  SHA-256, endpoint mismatch, redirect/gateway verification and legacy RDP
+  Security remain hard stops even when the pin matches.
+- A changed certificate is never approved automatically. The old fingerprint
+  is shown and the new one must be confirmed again.
+- Trust is never moved to another endpoint by reusing the same certificate.
+
 
 ## Trust model
 
 - **PKI first.** System-trusted certificates are not pinned and do not prompt.
-- **Explicit exception second.** A pin can only bypass an untrusted chain,
-  never a name, time, endpoint, redirect, gateway, legacy or parse failure.
+- **Explicit exception second.** A pin can bypass an untrusted chain or a
+  name mismatch after independent fingerprint confirmation. It never bypasses
+  time, endpoint, redirect, gateway, legacy or parse failures.
 - **Endpoint scoped.** Trust is stored for a normalized `host:port`, not for a
   preset. Editing or deleting a preset does not move or remove it.
 - **Session scoped until success.** An approved pin is used for one retry and
@@ -170,10 +193,11 @@ JVM tests added:
 - `CertificateTrustTest` covers host/port scoping, normalization, replacement,
   deletion, invalid input, write failure, malformed JSON, ignored malformed
   entries, conflicting duplicate pins and encode/decode round trips.
-- `CertificateRejectionTest` covers which failures may be pinned (untrusted
-  chain only), which may not (host, expiry, not-yet-valid, unknown time,
-  redirect, gateway, legacy, endpoint mismatch, unparsed), invalid
-  fingerprints, change detection and endpoint formatting.
+- `CertificateRejectionTest` covers explicit pinning for an untrusted chain
+  and for a name mismatch (including self-signed + name mismatch), mandatory
+  exact fingerprint confirmation, hard rejects (expiry, not yet valid,
+  unknown time, redirect, gateway, legacy, endpoint mismatch, unparsed),
+  invalid fingerprints, change detection and endpoint formatting.
 - `CertificateTrustMigrationTest` covers preset-to-endpoint import,
   normalization, duplicate pins, conflicts with existing entries, write
   failure and invalid legacy data.
