@@ -136,7 +136,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                     rdp.observe(observer)
                 }
 
-                override fun reconnect() = rdp.reconnect()
+                override fun reconnect() = rdp.reconnect(
+                    AppSettings.connectionQuality(this@DisplayActivity),
+                    AppSettings.qualityCustom(this@DisplayActivity),
+                )
                 override fun disconnect() = rdp.stop()
                 override fun showConnectionScreen() {
                     showingProfiles = true
@@ -369,7 +372,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val heightHint = if (!side && !hidePanel) (root.height * (1 - inputWeight)).toInt() else root.height
         val (width, height) = DesktopSize.request(profile.resolution, widthHint, heightHint)
         startSessionService()
-        rdp.start(profile.address(), password, width, height, filesDir.absolutePath)
+        rdp.start(
+            profile.address(), password, width, height, filesDir.absolutePath,
+            AppSettings.connectionQuality(this), AppSettings.qualityCustom(this),
+        )
     }
 
     private fun startSessionService() {
@@ -489,7 +495,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             .setItems(items) { _, index ->
                 when (index) {
                     0 -> { hidePanel = false; applySplit(); rdp.observe(observer) }
-                    1 -> rdp.reconnect()
+                    1 -> rdp.reconnect(
+                        AppSettings.connectionQuality(this),
+                        AppSettings.qualityCustom(this),
+                    )
                     2 -> rdp.stop()
                     3 -> openSettings()
                     4 -> { showingProfiles = true; rdp.observe(observer) }

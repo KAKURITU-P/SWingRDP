@@ -11,6 +11,7 @@
         android:usesCleartextTraffic="false" android:theme="@style/SwingRdpTheme">
         <activity android:name="dev.swingrdp.integration.InputManagerActivity" android:exported="false" />
         <activity android:name="dev.swingrdp.integration.SettingsActivity" android:exported="false" />
+        <activity android:name="dev.swingrdp.integration.AppInfoActivity" android:exported="false" />
         <service android:name="dev.swingrdp.integration.RdpSessionService"
             android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name="dev.swingrdp.integration.DisplayActivity" android:exported="true" android:launchMode="singleTask">

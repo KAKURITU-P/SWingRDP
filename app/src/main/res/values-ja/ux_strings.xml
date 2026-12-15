@@ -71,6 +71,27 @@
     <string name="ux_certificate_explanation">通常の信頼チェーンで検証できない証明書を信頼する場合は、サーバー管理者に指紋を確認してください。変更は編集中の接続先に適用されます。</string>
     <string name="ux_invalid_fingerprint">SHA-256の16進数64桁を入力してください</string>
     <string name="ux_certificate_target">適用先: %1$s:%2$s</string>
+    <string name="ux_connection_quality">接続品質</string>
+    <string name="ux_quality_auto">自動（高画質）</string>
+    <string name="ux_quality_balanced">バランス（H.264）</string>
+    <string name="ux_quality_low">低帯域（RemoteFX）</string>
+    <string name="ux_quality_custom">カスタム</string>
+    <string name="ux_quality_custom_button">カスタム設定...</string>
+    <string name="ux_custom_quality_title">カスタム画質</string>
+    <string name="ux_custom_connection_type">接続タイプ</string>
+    <string name="ux_connection_auto">自動（サーバー検出）</string>
+    <string name="ux_connection_lan">LAN</string>
+    <string name="ux_connection_broadband_high">ブロードバンド（高）</string>
+    <string name="ux_connection_broadband_low">ブロードバンド（低）</string>
+    <string name="ux_connection_wan">WAN</string>
+    <string name="ux_connection_modem">モデム</string>
+    <string name="ux_custom_h264">H.264（GFX）を使う</string>
+    <string name="ux_custom_remotefx">RemoteFX を使う</string>
+    <string name="ux_custom_compression">圧縮を有効にする</string>
+    <string name="ux_custom_disable_effects">壁紙・テーマ・アニメを無効化</string>
+    <string name="ux_custom_font_smoothing">フォントスムージング</string>
+    <string name="ux_custom_desktop_composition">デスクトップコンポジション</string>
+    <string name="ux_custom_quality_hint">接続タイプを変えると推奨値に切り替わります（変更後に個別調整できます）。H.264 と RemoteFX を両方オフにすると画質は大きく下がります。接続先の Windows に合わせて調整してください。</string>
     <string name="ux_display_layout">表示とレイアウト</string>
     <string name="ux_input_placement">Inputの配置</string>
     <string name="ux_placement_auto">自動</string>
@@ -93,6 +114,28 @@
     <string name="ux_settings_save">設定を保存して戻る</string>
     <string name="ux_settings_discard">保存せずに戻る</string>
     <string name="ux_settings_saved">設定を保存しました</string>
+
+    <!-- アプリ情報とライセンス -->
+    <string name="ux_app_info_title">アプリ情報</string>
+    <string name="ux_app_version_value">バージョン %1$s（%2$d）</string>
+    <string name="ux_app_developer">開発者: %1$s</string>
+    <string name="ux_app_developer_name">KAKURITU-P</string>
+    <string name="ux_app_project_name">KAKURITU-P/SWingRDP</string>
+    <string name="ux_app_license_section">ライセンス</string>
+    <string name="ux_third_party_title">第三者コンポーネント</string>
+    <string name="ux_third_party_hint">完全なライセンス本文とNOTICEはアプリ内に同梱され、オフラインでも閲覧できます。</string>
+    <string name="ux_w2in_boundary_title">W2IN Inputパッケージ</string>
+    <string name="ux_w2in_boundary">導入したInputは独立した製品です。ライセンス・著作権・開発者情報は各パッケージに帰属し、SWingRDPが再許諾するものではありません。</string>
+    <string name="ux_w2in_license_unavailable">現在のW2INパッケージ形式はライセンス情報を提供していません。条件はパッケージの配布元を確認してください。</string>
+    <string name="ux_build_only_title">ビルド時のみ使用</string>
+    <string name="ux_build_only_note">JUnit 4.13.2 と org.json 20240303 はテスト専用で、このAPKには含まれません。</string>
+    <string name="ux_license_version">バージョン: %1$s</string>
+    <string name="ux_license_license">ライセンス: %1$s</string>
+    <string name="ux_license_copyright">著作権: %1$s</string>
+    <string name="ux_license_notice">NOTICE</string>
+    <string name="ux_license_read_failed">同梱ライセンスを読み込めませんでした。</string>
+    <string name="ux_open_project">プロジェクトを開く</string>
+    <string name="ux_open_link_failed">このリンクを開けるアプリがありません。\n%1$s</string>
 
     <!-- 接続状態 -->
     <string name="ux_status_ready">待機中</string>

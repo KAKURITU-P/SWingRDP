@@ -18,7 +18,8 @@ final class RdpController implements FreerdpSession.Listener {
     }
     record Pointer(byte[] rgba, int cursorWidth, int cursorHeight, int hotX, int hotY, int x, int y, boolean visible,
                    int desktopWidth, int desktopHeight) {}
-    private record Attempt(Address address, String password, int width, int height, String directory) {}
+    private record Attempt(Address address, String password, int width, int height, String directory,
+                           int quality, int qualityCustom) {}
 
     private final InputDispatcher dispatcher;
     private final SurfaceBinding<Surface> output = new SurfaceBinding<>();
@@ -68,7 +69,8 @@ final class RdpController implements FreerdpSession.Listener {
             !fingerprint.matches("[0-9a-f]{64}") || !offeredCertificate.equals(fingerprint)) return;
         var approved = new Address(address.host(), address.port(), address.user(), address.domain(), fingerprint);
         certificateRetry = new Attempt(approved, lastAttempt.password(), lastAttempt.width(),
-            lastAttempt.height(), lastAttempt.directory());
+            lastAttempt.height(), lastAttempt.directory(), lastAttempt.quality(),
+            lastAttempt.qualityCustom());
         launch(certificateRetry);
     }
 
@@ -105,20 +107,26 @@ final class RdpController implements FreerdpSession.Listener {
     void detach(Object owner) { output.detach(owner, this::renderTo); }
     private void renderTo(Surface target) { if (current != null) current.nativeSetSurface(target); }
 
-    boolean start(Address address, String password, int width, int height, String directory) {
+    boolean start(Address address, String password, int width, int height, String directory,
+                  int quality, int qualityCustom) {
         if (current != null) return false;
         lastAddress = address;
         // Bound negotiated desktop size independently of future device layout changes.
         lastAttempt = new Attempt(address, password, Math.min(3840, Math.max(640, width)),
-            Math.min(2160, Math.max(480, height)), directory);
+            Math.min(2160, Math.max(480, height)), directory, quality, qualityCustom);
         launch(lastAttempt);
         return true;
     }
 
-    void reconnect() {
+    void reconnect(int quality, int qualityCustom) {
         if (lastAttempt == null) {
             show("Enter connection settings to connect");
-        } else if (current == null) {
+            return;
+        }
+        lastAttempt = new Attempt(lastAttempt.address(), lastAttempt.password(),
+            lastAttempt.width(), lastAttempt.height(), lastAttempt.directory(),
+            quality, qualityCustom);
+        if (current == null) {
             launch(lastAttempt);
         } else {
             pending = lastAttempt;
@@ -155,7 +163,8 @@ final class RdpController implements FreerdpSession.Listener {
             try {
                 var address = attempt.address();
                 session.connect(null, address.host(), address.port(), address.user(), attempt.password(),
-                    address.domain(), attempt.width(), attempt.height(), attempt.directory(), address.fingerprint());
+                    address.domain(), attempt.width(), attempt.height(), attempt.directory(),
+                    attempt.quality(), attempt.qualityCustom(), address.fingerprint());
             } catch (RuntimeException error) {
                 disconnected(session, "Connection setup failed");
             }

@@ -23,7 +23,7 @@ W2INを標準Inputとする単一APK構成です。Android 13以降のARM64端�
 4. 既存版からの更新: 署名系統は同一です。v0.3以前の旧Input Runtime APKは不要になりました。旧Runtimeのゲストデータは自動削除しませんが、v1.0.0では使用しません。
 5. 接続プリセットと保存設定はアプリデータとして引き継がれます。W2INパッケージの信頼主体が変わった場合は、取り込み時に保存データ移行の確認が表示されます。
 
-表示言語、テーマ、Input配置、分割比率、Legacy TCP、W2IN Input管理、ライセンスは **詳細設定** にまとまっています。
+表示言語、テーマ、Input配置、分割比率、接続品質（画質）、Legacy TCP、W2IN Input管理、アプリ情報・ライセンスは **詳細設定** にまとまっています。
 
 - W2IN: [KAKURITU-P/W2In](https://github.com/KAKURITU-P/W2In)
 - 公式W2INパッド: [KAKURITU-P/W2In-Pads](https://github.com/KAKURITU-P/W2In-Pads)
