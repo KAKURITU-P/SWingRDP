@@ -25,7 +25,10 @@ internal class ConnectionPage(
 ) : ScrollView(activity) {
     private val form = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(activity.dp(32), activity.dp(8), activity.dp(32), activity.dp(8))
+        setPadding(
+            activity.horizontalMargin(), activity.dp(4),
+            activity.horizontalMargin(), activity.dp(8),
+        )
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         isFocusableInTouchMode = true
     }
@@ -82,10 +85,10 @@ internal class ConnectionPage(
         form.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = activity.box(R.color.surface_alt, R.color.border_alt)
-            setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(14))
+            setPadding(activity.dp(12), activity.dp(8), activity.dp(12), activity.dp(8))
             addView(activity.label(activity.getString(R.string.ux_connection_preset), 14f, R.color.label))
             addView(activity.label(activity.getString(R.string.ux_connection_preset_hint), 12f, R.color.text_muted).apply {
-                setPadding(0, activity.dp(2), 0, activity.dp(6))
+                setPadding(0, activity.dp(2), 0, activity.dp(4))
             })
             addView(presetSpinner, LinearLayout.LayoutParams(-1, -2))
         })
@@ -96,12 +99,12 @@ internal class ConnectionPage(
         form.addView(password)
         form.addView(remember)
         form.addView(activity.label(activity.getString(R.string.ux_remote_resolution)).apply {
-            setPadding(0, activity.dp(12), 0, 0)
+            setPadding(0, activity.dp(8), 0, 0)
         })
         form.addView(resolution)
         form.addView(custom)
         form.addView(activity.label(activity.getString(R.string.ux_input)).apply {
-            setPadding(0, activity.dp(12), 0, 0)
+            setPadding(0, activity.dp(8), 0, 0)
         })
         form.addView(inputSelector)
         form.addView(activity.action(activity.getString(R.string.ux_input_manage), alt = true) { manageInput() })

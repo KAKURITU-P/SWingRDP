@@ -22,6 +22,16 @@ import dev.swingrdp.app.R
 
 internal fun Context.dp(value: Int) = (resources.displayMetrics.density * value + .5f).toInt()
 
+/** Horizontal screen margin that adapts to phone, Fold/tablet and large windows. */
+internal fun Context.horizontalMargin(): Int {
+    val width = resources.configuration.screenWidthDp
+    return when {
+        width >= 840 -> dp(32)
+        width >= 600 -> dp(24)
+        else -> dp(16)
+    }
+}
+
 /** WingRDP's square, bordered box used for every form control. */
 internal fun Context.box(
     fill: Int = R.color.surface,
@@ -45,12 +55,12 @@ internal fun Context.title(value: String): TextView = label(value, 20f, R.color.
 
 /** Section heading used by the settings screens. */
 internal fun Context.sectionHeading(value: String): TextView = label(value, 16f, R.color.label).apply {
-    setPadding(0, dp(16), 0, 0)
+    setPadding(0, dp(12), 0, 0)
 }
 
 /** Explanatory line under a control. */
 internal fun Context.hintText(value: String): TextView = label(value, 13f, R.color.text_hint).apply {
-    setPadding(dp(4), dp(4), dp(4), dp(12))
+    setPadding(dp(4), dp(2), dp(4), dp(8))
 }
 
 /**
@@ -74,7 +84,7 @@ internal fun Context.action(
             else -> R.color.button
         },
     ))
-    setPadding(dp(16), dp(if (primary) 14 else 12), dp(16), dp(if (primary) 14 else 12))
+    setPadding(dp(16), dp(if (primary) 12 else 10), dp(16), dp(if (primary) 12 else 10))
     minimumHeight = dp(48)
     setOnClickListener { invoke(it) }
 }
@@ -90,7 +100,7 @@ internal fun Context.editText(hint: Int, kind: Int = InputType.TYPE_CLASS_TEXT):
         setTextColor(getColor(R.color.text_primary))
         setHintTextColor(getColor(R.color.text_hint))
         background = box(R.color.surface, R.color.border)
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
         minimumHeight = dp(48)
     }
 
@@ -110,7 +120,7 @@ internal fun Context.switch(text: Int, checked: Boolean): Switch =
 internal fun Context.spinner(entries: List<String>, selected: Int = 0): Spinner {
     val view = Spinner(this)
     view.background = box(R.color.surface, R.color.border)
-    view.setPadding(dp(12), dp(10), dp(28), dp(10))
+    view.setPadding(dp(12), dp(8), dp(28), dp(8))
     view.minimumHeight = dp(48)
     view.adapter = WingSpinnerAdapter(this, entries)
     view.setSelection(selected.coerceAtLeast(0))
@@ -145,7 +155,7 @@ internal class WingSpinnerAdapter(context: Context, entries: List<String>) : Arr
 internal fun Context.field(label: String, control: View): LinearLayout =
     LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(16), 0, 0)
+        setPadding(0, dp(10), 0, 0)
         addView(TextView(this@field).apply {
             text = label
             textSize = 14f
@@ -154,7 +164,7 @@ internal fun Context.field(label: String, control: View): LinearLayout =
         addView(control, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { setMargins(0, dp(6), 0, 0) })
+        ).apply { setMargins(0, dp(4), 0, 0) })
     }
 
 internal fun LinearLayout.addWeighted(view: View) {

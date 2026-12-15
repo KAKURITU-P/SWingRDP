@@ -94,17 +94,17 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         }
         // WingRDP's title block: 20sp strong text, 48dp side padding.
         homeHeader = title(getString(R.string.ux_app_name)).apply {
-            setPadding(dp(48), dp(40), dp(48), dp(16))
+            setPadding(horizontalMargin(), dp(16), horizontalMargin(), dp(8))
         }
         root.addView(homeHeader)
         status = label("", 14f, R.color.success).apply {
-            setPadding(dp(48), 0, dp(48), dp(16))
+            setPadding(horizontalMargin(), 0, horizontalMargin(), dp(8))
             setTextIsSelectable(true)
         }
         root.addView(status)
         returnSession = action(getString(R.string.ux_return_session), primary = true) { showWorkspace() }
         root.addView(returnSession, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(32), 0, dp(32), dp(8))
+            setMargins(horizontalMargin(), 0, horizontalMargin(), dp(8))
         })
 
         profilePage = ConnectionPage(
