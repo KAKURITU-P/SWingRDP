@@ -69,6 +69,13 @@ internal data class CertificateRejection(
             entered == normalizedFingerprint
     }
 
+    /**
+     * Copying the displayed value is only a convenience after the user has
+     * acknowledged the risk. It is not independent verification.
+     */
+    fun canCopyFingerprint(acknowledged: Boolean): Boolean =
+        acknowledged && canTrust && normalizedFingerprint.isNotEmpty()
+
     fun changedFrom(previousFingerprint: String?): Boolean {
         val previous = previousFingerprint
             ?.let { CertificateTrust.normalizeFingerprint(it) }
