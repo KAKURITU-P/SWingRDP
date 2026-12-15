@@ -83,6 +83,15 @@ class QualitySettingsTest {
     }
 
     @Test
+    fun audioQualityValuesMatchWingRdpAndAreNormalized() {
+        assertEquals(0, AppSettings.AUDIO_QUALITY_STANDARD)
+        assertEquals(1, AppSettings.AUDIO_QUALITY_LOW_BANDWIDTH)
+        assertEquals(AppSettings.AUDIO_QUALITY_STANDARD, AppSettings.normalizeAudioQuality(-1))
+        assertEquals(AppSettings.AUDIO_QUALITY_LOW_BANDWIDTH, AppSettings.normalizeAudioQuality(99))
+        assertEquals(AppSettings.AUDIO_QUALITY_LOW_BANDWIDTH, AppSettings.normalizeAudioQuality(1))
+    }
+
+    @Test
     fun lanEnablesSmoothingAndComposition() {
         val flags = AppSettings.recommendedCustomQuality(AppSettings.CONNECTION_LAN)
         assertTrue(flags and AppSettings.CUSTOM_FONT_SMOOTHING != 0)

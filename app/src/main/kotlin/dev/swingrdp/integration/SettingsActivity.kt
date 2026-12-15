@@ -37,6 +37,8 @@ class SettingsActivity : Activity() {
     private lateinit var qualitySpinner: Spinner
     private lateinit var qualityCustomButton: Button
     private var pendingCustomQuality = 0
+    private lateinit var audioSpinner: Spinner
+    private lateinit var audioQualitySpinner: Spinner
     private lateinit var immersive: Switch
     private lateinit var domainField: EditText
     private lateinit var trustContainer: LinearLayout
@@ -150,6 +152,35 @@ class SettingsActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         updateCustomQualityVisibility()
+        audioSpinner = spinner(
+            listOf(
+                getString(R.string.ux_audio_on),
+                getString(R.string.ux_audio_off),
+            ),
+            if (AppSettings.audioPlayback(this)) 0 else 1,
+        )
+        root.addView(field(getString(R.string.ux_audio_playback), audioSpinner))
+        audioQualitySpinner = spinner(
+            listOf(
+                getString(R.string.ux_audio_quality_standard),
+                getString(R.string.ux_audio_quality_low),
+            ),
+            AppSettings.audioQuality(this),
+        )
+        root.addView(field(getString(R.string.ux_audio_quality), audioQualitySpinner))
+        audioQualitySpinner.isEnabled = audioSpinner.selectedItemPosition == 0
+        audioSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                audioQualitySpinner.isEnabled = position == 0
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
 
         // ---- Display and layout ----
         root.addView(sectionHeading(getString(R.string.ux_display_layout)))
@@ -238,6 +269,8 @@ class SettingsActivity : Activity() {
         )
         AppSettings.setConnectionQuality(this, qualitySpinner.selectedItemPosition)
         AppSettings.setQualityCustom(this, pendingCustomQuality)
+        AppSettings.setAudioPlayback(this, audioSpinner.selectedItemPosition == 0)
+        AppSettings.setAudioQuality(this, audioQualitySpinner.selectedItemPosition)
         getSharedPreferences("interface", MODE_PRIVATE).edit()
             .putBoolean("immersiveSession", immersive.isChecked)
             .putString("inputPlacement", placements[placementSpinner.selectedItemPosition].name)

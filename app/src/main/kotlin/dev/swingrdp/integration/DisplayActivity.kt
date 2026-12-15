@@ -692,6 +692,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         rdp.reconnect(
             AppSettings.connectionQuality(this),
             AppSettings.qualityCustom(this),
+            AppSettings.audioPlayback(this),
+            AppSettings.audioQuality(this),
             CertificateTrust.fingerprintFor(trustStore, address.host(), address.port()).orEmpty(),
         )
     }
@@ -708,6 +710,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         rdp.start(
             profileAddress(profile), password, width, height, filesDir.absolutePath,
             AppSettings.connectionQuality(this), AppSettings.qualityCustom(this),
+            AppSettings.audioPlayback(this), AppSettings.audioQuality(this),
         )
     }
 
