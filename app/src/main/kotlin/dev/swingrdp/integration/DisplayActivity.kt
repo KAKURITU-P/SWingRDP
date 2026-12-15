@@ -9,7 +9,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -301,9 +303,12 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         selectable: Boolean = false,
         top: Int = 0,
         colorRes: Int = R.color.text_primary,
+        size: Float = 14f,
+        monospace: Boolean = false,
     ): TextView = TextView(this).apply {
         text = value
-        textSize = 14f
+        textSize = size
+        if (monospace) typeface = Typeface.MONOSPACE
         setTextColor(getColor(colorRes))
         setPadding(0, dp(top), 0, 0)
         if (selectable) setTextIsSelectable(true)
@@ -316,12 +321,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val offered = review.normalizedFingerprint.ifEmpty {
             getString(R.string.ux_certificate_unknown)
         }
-        val header = buildString {
-            append(getString(R.string.ux_certificate_endpoint, review.endpoint())).append("\n\n")
-            append(getString(R.string.ux_certificate_fingerprint_label)).append('\n')
-            append(offered)
-        }
-        val footer = buildString {
+        val details = buildString {
             append(getString(R.string.ux_certificate_subject, review.subject.ifEmpty { getString(R.string.ux_certificate_unknown) }))
             append('\n')
             append(getString(R.string.ux_certificate_issuer, review.issuer.ifEmpty { getString(R.string.ux_certificate_unknown) }))
@@ -343,12 +343,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 append('\n')
                 append(getString(R.string.ux_certificate_matches_saved)).append('\n')
             }
-            append('\n')
-            if (review.canTrust) {
-                append(getString(R.string.ux_certificate_verify_hint))
-            } else {
-                append(getString(R.string.ux_certificate_cannot_trust))
-            }
         }
         val comparison = if (review.canTrust) {
             editText(R.string.ux_certificate_compare_hint).apply {
@@ -361,24 +355,69 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         } else {
             null
         }
-        val matchStatus = if (review.canTrust) certificateText("", colorRes = R.color.text_hint) else null
+        val matchStatus = if (review.canTrust) {
+            certificateText("", colorRes = R.color.text_hint, size = 13f)
+        } else {
+            null
+        }
+        val detailsView = certificateText(details, selectable = true, top = 8, size = 13f)
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        var detailsExpanded = !review.canTrust || !landscape
+        detailsView.visibility = if (detailsExpanded) View.VISIBLE else View.GONE
+        val toggle = if (review.canTrust) {
+            TextView(this).apply {
+                textSize = 13f
+                setTextColor(getColor(R.color.accent))
+                minimumHeight = dp(48)
+                gravity = Gravity.CENTER_VERTICAL
+                text = getString(
+                    if (detailsExpanded) R.string.ux_certificate_details_hide
+                    else R.string.ux_certificate_details_show,
+                )
+                setOnClickListener {
+                    detailsExpanded = !detailsExpanded
+                    detailsView.visibility = if (detailsExpanded) View.VISIBLE else View.GONE
+                    text = getString(
+                        if (detailsExpanded) R.string.ux_certificate_details_hide
+                        else R.string.ux_certificate_details_show,
+                    )
+                }
+            }
+        } else {
+            null
+        }
+        val side = if (resources.configuration.screenWidthDp >= 600) dp(20) else dp(16)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
-            addView(certificateText(header, selectable = true))
+            // Explicit horizontal padding keeps text away from the dialog edge.
+            setPadding(side, dp(12), side, dp(12))
+            addView(certificateText(getString(R.string.ux_certificate_endpoint, review.endpoint())))
+            addView(certificateText(getString(R.string.ux_certificate_fingerprint_label), top = 8, colorRes = R.color.text_muted, size = 12f))
+            addView(certificateText(offered, selectable = true, top = 2, monospace = true))
             if (review.hostnameMismatch) {
                 addView(certificateText(
                     getString(R.string.ux_certificate_name_mismatch_warning),
-                    top = 8,
+                    top = 10,
                     colorRes = R.color.error,
+                    size = 13f,
                 ))
             }
             if (comparison != null && matchStatus != null) {
-                addView(certificateText(getString(R.string.ux_certificate_compare_label), top = 12))
+                addView(certificateText(getString(R.string.ux_certificate_compare_label), top = 12, size = 13f))
                 addView(comparison)
                 addView(matchStatus, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             }
-            addView(certificateText(footer, selectable = true, top = 12))
+            addView(certificateText(
+                getString(
+                    if (review.canTrust) R.string.ux_certificate_verify_hint
+                    else R.string.ux_certificate_cannot_trust,
+                ),
+                top = 10,
+                colorRes = if (review.canTrust) R.color.text_hint else R.color.error,
+                size = 13f,
+            ))
+            if (toggle != null) addView(toggle)
+            addView(detailsView)
         }
         val scroll = BoundedScrollView(this).apply { addView(content) }
         val builder = AlertDialog.Builder(this)

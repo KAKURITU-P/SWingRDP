@@ -179,6 +179,8 @@
     <string name="ux_certificate_compare_hint">サーバーで確認したSHA-256を貼り付け</string>
     <string name="ux_certificate_compare_match">SHA-256が一致しました</string>
     <string name="ux_certificate_compare_mismatch">SHA-256が一致しません</string>
+    <string name="ux_certificate_details_show">証明書の詳細を表示</string>
+    <string name="ux_certificate_details_hide">証明書の詳細を隠す</string>
     <string name="ux_certificate_review_title">サーバー証明書を確認</string>
     <string name="ux_certificate_change_title">サーバー証明書が変更されました</string>
     <string name="ux_certificate_accept">指紋を確認しました・接続</string>

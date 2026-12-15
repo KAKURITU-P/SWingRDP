@@ -179,6 +179,8 @@
     <string name="ux_certificate_compare_hint">Paste the SHA-256 verified on the server</string>
     <string name="ux_certificate_compare_match">SHA-256 matches</string>
     <string name="ux_certificate_compare_mismatch">SHA-256 does not match</string>
+    <string name="ux_certificate_details_show">Show certificate details</string>
+    <string name="ux_certificate_details_hide">Hide certificate details</string>
     <string name="ux_certificate_review_title">Review server certificate</string>
     <string name="ux_certificate_change_title">Server certificate changed</string>
     <string name="ux_certificate_accept">I verified the fingerprint · Connect</string>
