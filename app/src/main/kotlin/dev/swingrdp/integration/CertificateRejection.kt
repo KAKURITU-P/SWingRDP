@@ -10,8 +10,9 @@ package dev.swingrdp.integration
  *
  * The native callback fills this from the certificate itself, not from user
  * input. [canTrust] deliberately refuses to turn a pin into a blanket bypass:
- * a name mismatch, an invalid validity period, or a redirected/gateway
- * connection can never be approved by pinning the offered certificate.
+ * an invalid validity period or a redirected/gateway connection can never be
+ * approved by pinning the offered certificate. A name mismatch is reported as
+ * a warning and needs an exact, independently verified fingerprint.
  */
 internal data class CertificateRejection(
     val host: String,
