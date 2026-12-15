@@ -35,10 +35,25 @@ class CertificateRejectionTest {
     }
 
     @Test
-    fun hostnameMismatchIsNeverBypassedByAPin() {
+    fun hostnameMismatchIsWarnedButCanBeConfirmedByExactFingerprint() {
         val review = rejection(CertificateRejection.REASON_HOST_MISMATCH)
         assertTrue(review.hostnameMismatch)
-        assertFalse(review.canTrust)
+        assertTrue(review.canTrust)
+        assertTrue(review.canConfirm(pin))
+        assertTrue(review.canConfirm(pin.uppercase().chunked(2).joinToString(":")))
+        assertFalse(review.canConfirm(otherPin))
+        assertFalse(review.canConfirm(""))
+    }
+
+    @Test
+    fun selfSignedAndNameMismatchCanBothBeConfirmed() {
+        val review = rejection(
+            CertificateRejection.REASON_UNVERIFIED or CertificateRejection.REASON_HOST_MISMATCH,
+        )
+        assertTrue(review.unverifiedChain)
+        assertTrue(review.hostnameMismatch)
+        assertTrue(review.canTrust)
+        assertTrue(review.canConfirm(pin))
     }
 
     @Test
@@ -46,6 +61,7 @@ class CertificateRejectionTest {
         val review = rejection(CertificateRejection.REASON_EXPIRED)
         assertTrue(review.expired)
         assertFalse(review.canTrust)
+        assertFalse(review.canConfirm(pin))
     }
 
     @Test
@@ -89,6 +105,26 @@ class CertificateRejectionTest {
         assertFalse(review.changedFrom(null))
         // A changed certificate still requires an explicit decision.
         assertTrue(review.canTrust)
+        assertTrue(review.canConfirm(otherPin))
+        assertFalse(review.canConfirm(pin))
+    }
+
+    @Test
+    fun hardFailuresRejectEvenWithTheDisplayedFingerprint() {
+        listOf(
+            CertificateRejection.REASON_EXPIRED,
+            CertificateRejection.REASON_NOT_YET_VALID,
+            CertificateRejection.REASON_TIME_INVALID,
+            CertificateRejection.REASON_ENDPOINT_MISMATCH,
+            CertificateRejection.REASON_REDIRECT,
+            CertificateRejection.REASON_GATEWAY,
+            CertificateRejection.REASON_LEGACY,
+            CertificateRejection.REASON_UNPARSED,
+        ).forEach { reason ->
+            val review = rejection(reason)
+            assertFalse("reason $reason", review.canTrust)
+            assertFalse("reason $reason", review.canConfirm(pin))
+        }
     }
 
     @Test
@@ -99,6 +135,7 @@ class CertificateRejectionTest {
         assertTrue(review.unverifiedChain)
         assertTrue(review.expired)
         assertFalse(review.canTrust)
+        assertFalse(review.canConfirm(pin))
     }
 
     @Test

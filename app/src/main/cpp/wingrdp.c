@@ -1040,8 +1040,10 @@ static void cert_record_rejection(WingContext* c, const char* host, UINT16 port,
 /*
  * FreeRDP only calls this after its normal chain and hostname verification
  * failed. A saved SHA-256 may approve this one session, but only for the exact
- * requested endpoint, a matching hostname and a currently valid certificate.
- * Redirects, gateways and legacy RDP security are never approved here.
+ * requested endpoint and a currently valid certificate. A hostname mismatch is
+ * reported but may be overridden by the explicitly confirmed endpoint pin.
+ * Redirects, gateways, legacy RDP security, expiry and unparsable certificates
+ * are never approved here.
  */
 static int wing_verify_x509_cert(freerdp* instance, const BYTE* data, size_t length,
                                 const char* hostname, UINT16 port, DWORD flags)
@@ -1129,7 +1131,10 @@ static int wing_verify_x509_cert(freerdp* instance, const BYTE* data, size_t len
     if (pinConfigured && !pinMatches)
         reasons |= CERT_REJECT_PIN_MISMATCH;
 
-    const int hardReject = CERT_REJECT_HOST_MISMATCH | CERT_REJECT_EXPIRED |
+    /* A name mismatch is a warning for the user, not a reason to make an
+     * explicitly verified endpoint pin useless. Everything that cannot be
+     * explained by "untrusted issuer or different name" stays a hard reject. */
+    const int hardReject = CERT_REJECT_EXPIRED |
         CERT_REJECT_NOT_YET_VALID | CERT_REJECT_ENDPOINT_MISMATCH |
         CERT_REJECT_REDIRECT | CERT_REJECT_GATEWAY | CERT_REJECT_LEGACY |
         CERT_REJECT_UNPARSED | CERT_REJECT_TIME_INVALID;

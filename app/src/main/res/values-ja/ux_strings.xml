@@ -174,6 +174,11 @@
     <string name="ux_certificate_matches_saved">このSHA-256はこの接続先に保存済みの値と一致します。</string>
     <string name="ux_certificate_verify_hint">SHA-256指紋を、別の信頼できる経路（サーバー上での確認など）で照合してください。完全一致した場合だけ続行してください。ここに証明書が表示されることは、本物である証明にはなりません。</string>
     <string name="ux_certificate_cannot_trust">この証明書はこの画面から信頼できません。サーバー名・有効期間・接続方式を確認して再接続してください。</string>
+    <string name="ux_certificate_name_mismatch_warning">証明書の名前が接続先と一致しません。IPアドレスやVPN経由で接続する場合にも、この警告が表示されることがあります。接続先のサーバーで確認したSHA-256指紋と一致する場合に限り、この接続先の証明書として信頼できます。</string>
+    <string name="ux_certificate_copy_fingerprint">表示中のSHA-256をコピー</string>
+    <string name="ux_certificate_copied">SHA-256をコピーしました</string>
+    <string name="ux_certificate_compare_hint">サーバーで確認したSHA-256を貼り付け</string>
+    <string name="ux_certificate_compare_explanation">別の信頼できる経路で確認した指紋を入力または貼り付けてください。表示中の指紋と一致した場合のみ接続ボタンが有効になります。</string>
     <string name="ux_certificate_review_title">サーバー証明書を確認</string>
     <string name="ux_certificate_change_title">サーバー証明書が変更されました</string>
     <string name="ux_certificate_accept">指紋を確認しました・接続</string>
