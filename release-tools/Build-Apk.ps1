@@ -38,15 +38,25 @@ Copy-Item -LiteralPath "$repo/LICENSE" -Destination "$licenses/SWingRDP-LICENSE"
 # Only notices for components shipped in the Host APK. The archived NEXTVM
 # Input Runtime stays in the repository but is no longer distributed here.
 $notices = @(
-    'ANDROIDX-WINDOW-NOTICE.txt', 'FreeRDP-LICENSE.txt', 'Kotlin-NOTICE.txt',
-    'OpenSSL-LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'WingRDP-Input-NOTICE.txt',
-    'WingRDP-THIRD_PARTY_NOTICES.md'
+    'ANDROIDX-WINDOW-NOTICE.txt', 'Apache-2.0.txt', 'EdDSA-CC0-LICENSE.txt',
+    'FreeRDP-LICENSE.txt', 'Kotlin-NOTICE.txt', 'OpenSSL-LICENSE.txt',
+    'THIRD_PARTY_NOTICES.txt', 'WingRDP-Input-NOTICE.txt'
 )
 foreach ($name in $notices) {
     Copy-Item -LiteralPath "$repo/third-party/$name" -Destination $licenses
 }
 Copy-Item -LiteralPath "$repo/third-party/w2in/LICENSE" -Destination "$licenses/W2IN-LICENSE.txt"
 Copy-Item -LiteralPath "$repo/third-party/w2in/NOTICE" -Destination "$licenses/W2IN-NOTICE.txt"
+# The in-app license catalog reads these names from assets/licenses.
+$requiredLicenseAssets = @(
+    'SWingRDP-LICENSE', 'Apache-2.0.txt', 'ANDROIDX-WINDOW-NOTICE.txt',
+    'EdDSA-CC0-LICENSE.txt', 'FreeRDP-LICENSE.txt', 'Kotlin-NOTICE.txt',
+    'OpenSSL-LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'W2IN-LICENSE.txt',
+    'W2IN-NOTICE.txt', 'WingRDP-Input-NOTICE.txt'
+)
+foreach ($name in $requiredLicenseAssets) {
+    if (!(Test-Path -LiteralPath "$licenses/$name")) { throw "Missing license asset: $name" }
+}
 
 
 $gradleOutput = (New-Item -ItemType Directory -Force "$work/gradle-host").FullName

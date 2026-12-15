@@ -115,6 +115,29 @@
     <string name="ux_settings_discard">Back without saving</string>
     <string name="ux_settings_saved">Settings saved</string>
 
+    <!-- Application information and licenses -->
+    <string name="ux_app_info_title">Application information</string>
+    <string name="ux_app_version_value">Version %1$s (%2$d)</string>
+    <string name="ux_app_developer">Developer: %1$s</string>
+    <string name="ux_app_developer_name">かくりつ（KAKURITU-P）</string>
+    <string name="ux_app_organization_note">有限Tok［浪漫きこう］ is a fictional organization name used for personal open-source development. It is not a corporation.</string>
+    <string name="ux_app_project_name">KAKURITU-P/SWingRDP</string>
+    <string name="ux_app_license_section">Licenses</string>
+    <string name="ux_third_party_title">Third-party components</string>
+    <string name="ux_third_party_hint">Complete license texts and notices are bundled in this app and available offline.</string>
+    <string name="ux_w2in_boundary_title">W2IN Input packages</string>
+    <string name="ux_w2in_boundary">Input packages you install are separate products. Their license, copyright and developer information belong to each package; SWingRDP does not relicense them.</string>
+    <string name="ux_w2in_license_unavailable">The current W2IN package format does not provide license information. See the package\'s own distribution for its terms.</string>
+    <string name="ux_build_only_title">Build-only components</string>
+    <string name="ux_build_only_note">JUnit 4.13.2 and org.json 20240303 are used only for tests and are not included in this APK.</string>
+    <string name="ux_license_version">Version: %1$s</string>
+    <string name="ux_license_license">License: %1$s</string>
+    <string name="ux_license_copyright">Copyright: %1$s</string>
+    <string name="ux_license_notice">NOTICE</string>
+    <string name="ux_license_read_failed">The bundled license text could not be read.</string>
+    <string name="ux_open_project">Open project</string>
+    <string name="ux_open_link_failed">No app can open this link.\n%1$s</string>
+
     <!-- Connection status -->
     <string name="ux_status_ready">Ready</string>
     <string name="ux_status_connected">Connected</string>

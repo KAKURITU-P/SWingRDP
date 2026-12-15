@@ -201,7 +201,9 @@ class SettingsActivity : Activity() {
                     .setPositiveButton(android.R.string.ok, null).show()
             }
         })
-        root.addView(action(getString(R.string.ux_licenses), alt = true) { showLicenses() })
+        root.addView(action(getString(R.string.ux_licenses), alt = true) {
+            startActivity(Intent(this, AppInfoActivity::class.java))
+        })
 
         // ---- Save / discard ----
         root.addView(action(getString(R.string.ux_settings_save), primary = true) { save() })
@@ -255,24 +257,6 @@ class SettingsActivity : Activity() {
     private fun discard() {
         setResult(RESULT_CANCELED)
         finish()
-    }
-
-    private fun showLicenses() {
-        val files = assets.list("licenses").orEmpty().sorted()
-        AlertDialog.Builder(this).setTitle(R.string.ux_licenses).setItems(files.toTypedArray()) { _, index ->
-            val file = files[index]
-            val content = assets.open("licenses/$file").bufferedReader().use { it.readText() }
-            AlertDialog.Builder(this).setTitle(file)
-                .setView(ScrollView(this).apply {
-                    addView(TextView(this@SettingsActivity).apply {
-                        text = content
-                        textSize = 12f
-                        setTextColor(getColor(R.color.text_primary))
-                        setPadding(dp(18), dp(12), dp(18), dp(12))
-                    })
-                })
-                .setPositiveButton(android.R.string.ok, null).show()
-        }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun updateCustomQualityVisibility() {
