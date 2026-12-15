@@ -2,6 +2,7 @@
 package dev.swingrdp.integration
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.view.Gravity
 import android.view.View
@@ -12,15 +13,14 @@ import android.widget.TextView
 import dev.swingrdp.app.R
 import dev.swingrdp.w2in.InternalInputTransport
 import dev.swingrdp.w2in.W2inInputView
-import dev.swingrdp.w2in.W2inPackageStore
 
 /**
  * The Input half of the logical two-pane layout.
  *
  * The selected Input occupies the whole pane. Android Back opens one shared
- * menu for every Input: the Input list, add/manage, display mode and the
- * connection actions. Back again returns to the previous Input without
- * recreating its WebView or reconnecting RDP.
+ * menu for every Input: the Input list, add/manage, display mode and a
+ * secondary menu for the connection actions. Back again returns to the
+ * previous Input without recreating its WebView or reconnecting RDP.
  */
 internal class InputHostView(
     private val activity: Activity,
@@ -52,7 +52,13 @@ internal class InputHostView(
         addView(menu, LayoutParams(-1, -1))
         w2in.visibility = View.GONE
         menu.visibility = View.GONE
-        w2in.onPackageStarted = { applySelection(InputEntry.W2in(it), closeMenu = false) }
+        // Keep the pane on W2IN when a package actually starts (for example after
+        // a permission prompt). Do not call activate() again from here: the run
+        // notification can arrive while the session is still being created.
+        w2in.onPackageStarted = {
+            pad.visibility = View.GONE
+            w2in.visibility = View.VISIBLE
+        }
     }
 
     fun setDisplayTouch(enabled: Boolean): Boolean = pad.setDisplayTouch(enabled)
@@ -67,6 +73,9 @@ internal class InputHostView(
 
     /** Applies the persisted Input choice (used when a session starts). */
     fun restoreSelection() = applySelection(selection.selected(), closeMenu = false)
+
+    /** Rebuilds the built-in pad after its settings changed in another screen. */
+    fun reloadPad() = pad.reload()
 
     fun openMenu() {
         if (menuShown) return
@@ -128,21 +137,28 @@ internal class InputHostView(
 
     private fun rebuildMenu() {
         menu.removeAllViews()
-        menu.addView(TextView(activity).apply {
-            text = "Input メニュー"
-            textSize = 15f
-            setTypeface(null, 1)
-            setTextColor(activity.getColor(R.color.text_primary))
-            setPadding(dp(12), dp(10), dp(12), dp(2))
-        })
-        menu.addView(TextView(activity).apply {
-            text = "戻るで前の Input に戻る"
-            textSize = 11f
-            setTextColor(activity.getColor(R.color.text_muted))
-            setPadding(dp(12), 0, dp(12), dp(6))
+        // Fixed, compact header.
+        menu.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(2))
+            addView(TextView(activity).apply {
+                text = getString(R.string.ux_input_menu)
+                textSize = 15f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(activity.getColor(R.color.text_strong))
+            })
+            addView(TextView(activity).apply {
+                text = getString(R.string.ux_input_menu_hint)
+                textSize = 10f
+                setTextColor(activity.getColor(R.color.text_muted))
+            })
         })
 
-        val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        // Input list: the main content and the only scrolling region.
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
         content.addView(InputPickerView(activity).apply {
             onChosen = { entry -> applySelection(entry, closeMenu = true) }
             onAdd = {
@@ -156,45 +172,58 @@ internal class InputHostView(
                 actions.manageInputs()
             }
         })
-        content.addView(divider())
-        for ((label, run) in listOf(
-            "画面表示切替" to actions::toggleFullscreen,
-            "再接続" to actions::reconnect,
-            "切断" to actions::disconnect,
-            "接続画面" to actions::showConnectionScreen,
-            "設定" to actions::showSettings,
-        )) {
-            content.addView(menuAction(label) {
-                closeMenu()
-                run()
-            })
-        }
         menu.addView(
-            ScrollView(activity).apply { addView(content) },
+            ScrollView(activity).apply {
+                isFillViewport = true
+                addView(content)
+            },
             LinearLayout.LayoutParams(-1, 0, 1f),
         )
+
+        // Fixed footer: display switch plus the secondary connection menu.
+        menu.addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+            addView(footerAction(getString(R.string.ux_display_toggle)) { actions.toggleFullscreen() },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(2) })
+            addView(footerAction(getString(R.string.ux_more_actions)) { showMoreActions() },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(2) })
+        })
     }
 
-    private fun divider(): View = View(activity).apply {
-        setBackgroundColor(activity.getColor(R.color.border_alt))
-    }.also { view ->
-        view.layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(4)
-        }
+    /** Connection-related actions kept out of the Input list. */
+    private fun showMoreActions() {
+        val items = arrayOf(
+            getString(R.string.ux_reconnect),
+            getString(R.string.ux_disconnect),
+            getString(R.string.ux_connection_screen),
+            getString(R.string.ux_settings),
+        )
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.ux_session_menu)
+            .setItems(items) { _, index ->
+                closeMenu()
+                when (index) {
+                    0 -> actions.reconnect()
+                    1 -> actions.disconnect()
+                    2 -> actions.showConnectionScreen()
+                    3 -> actions.showSettings()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
-    private fun menuAction(label: String, run: () -> Unit): TextView = TextView(activity).apply {
+    private fun footerAction(label: String, run: () -> Unit): TextView = TextView(activity).apply {
         text = label
-        textSize = 14f
-        gravity = Gravity.CENTER_VERTICAL
-        setTextColor(activity.getColor(R.color.text_primary))
-        setPadding(dp(14), 0, dp(14), 0)
-        minimumHeight = dp(46)
-        background = activity.box(R.color.surface, R.color.border_alt)
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setTextColor(activity.getColor(R.color.button_text))
+        background = activity.box(R.color.button, R.color.border_alt)
         setOnClickListener { run() }
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
     }
+
+    private fun getString(id: Int) = activity.getString(id)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

@@ -3,12 +3,12 @@ package dev.swingrdp.integration
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -21,6 +21,8 @@ import dev.swingrdp.w2in.W2inApprovals
 import dev.swingrdp.w2in.W2inPackageStorage
 import dev.swingrdp.w2in.W2inPackageStore
 import dev.w2in.core.PackageReader
+import dev.w2in.core.PackageTrustRelation
+import dev.w2in.core.PackageUpdateMode
 import dev.w2in.core.W2in
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -28,99 +30,215 @@ import java.io.IOException
 /**
  * Dedicated W2IN Input management. It never runs a package and never starts
  * input delivery; running stays in the session Input pane.
+ *
+ * The visual language follows WingRDP: square 1dp-bordered rows, the shared
+ * color palette and plain section headings. Management functions follow the
+ * W2IN reference store: versions, rollback, permissions, saved data, import.
  */
 class InputManagerActivity : Activity() {
     private val store by lazy { W2inPackageStore(this) }
     private val approvals by lazy { W2inApprovals(this) }
-    private lateinit var list: LinearLayout
+    private var selected: W2inPackageStore.Installed? = null
     private var recovered = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(DisplayUi.wrap(newBase))
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(4))
-            addView(TextView(this@InputManagerActivity).apply {
-                text = "Input管理"
-                textSize = 18f
-                setTextColor(getColor(R.color.text_strong))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(action("Input追加") { startImport() }, LinearLayout.LayoutParams(dp(96), dp(44)))
-        })
-        list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-        }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        recoverOnce()
+        render()
         if (intent.getBooleanExtra(EXTRA_IMPORT, false)) startImport()
     }
 
     override fun onResume() {
         super.onResume()
-        if (!recovered) {
-            recovered = true
-            val recovery = store.recover()
-            if (recovery.rolledBack.isNotEmpty() || recovery.completed.isNotEmpty()) {
-                toast("中断された更新を復旧しました")
-            }
-        }
-        refresh()
+        recoverOnce()
+        render()
     }
 
-    private fun refresh() {
-        list.removeAllViews()
-        val packages = store.list()
-        if (packages.isEmpty()) {
-            list.addView(TextView(this).apply {
-                text = "導入済みの W2IN Input はありません。\n「Input追加」から .w2in を選択してください。"
-                textSize = 13f
-                setTextColor(getColor(R.color.text_muted))
-                setPadding(dp(12), dp(24), dp(12), dp(24))
-            })
+    /** Recovers an interrupted update before the package list is read. */
+    private fun recoverOnce() {
+        if (recovered) return
+        recovered = true
+        val recovery = store.recover()
+        if (recovery.rolledBack.isNotEmpty() || recovery.completed.isNotEmpty()) {
+            toast(getString(R.string.ux_recovered))
+        }
+    }
+
+    @Deprecated("Back leaves the package detail before the activity")
+    override fun onBackPressed() {
+        if (selected != null) {
+            selected = null
+            render()
             return
         }
-        val active = store.active()
-        for (installed in packages) {
-            list.addView(row(installed, installed.directory == active?.directory))
-        }
+        super.onBackPressed()
     }
 
-    private fun row(installed: W2inPackageStore.Installed, active: Boolean): View =
+    // ---- screens ----
+
+    private fun render() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.app_bg))
+        }
+        val target = selected
+        if (target == null) {
+            root.addView(header(getString(R.string.ux_input_management), add = true))
+            root.addView(
+                ScrollView(this).apply { addView(listContent()) },
+                LinearLayout.LayoutParams(-1, 0, 1f),
+            )
+        } else {
+            root.addView(detailHeader(target))
+            root.addView(
+                ScrollView(this).apply { addView(detailContent(target)) },
+                LinearLayout.LayoutParams(-1, 0, 1f),
+            )
+        }
+        setContentView(root)
+    }
+
+    private fun header(value: String, add: Boolean = false): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+            addView(TextView(this@InputManagerActivity).apply {
+                text = value
+                textSize = 20f
+                setTextColor(getColor(R.color.text_strong))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (add) {
+                addView(action(getString(R.string.ux_input_add), alt = true) { startImport() },
+                    LinearLayout.LayoutParams(dp(112), dp(44)))
+            }
+        }
+
+    private fun detailHeader(target: W2inPackageStore.Installed): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(action(getString(R.string.ux_back), alt = true) {
+                selected = null
+                render()
+            }, LinearLayout.LayoutParams(dp(104), dp(44)))
+            addView(LinearLayout(this@InputManagerActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, 0)
+                addView(packageIcon(target), LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginEnd = dp(12)
+                })
+                addView(LinearLayout(this@InputManagerActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@InputManagerActivity).apply {
+                        text = target.identity.name
+                        textSize = 18f
+                        setTextColor(getColor(R.color.text_strong))
+                    })
+                    addView(TextView(this@InputManagerActivity).apply {
+                        text = getString(R.string.ux_version_signature, target.identity.version, signatureSummary(target))
+                        textSize = 12f
+                        setTextColor(getColor(R.color.text_muted))
+                    })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        }
+
+    private fun listContent(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(4), dp(16), dp(16))
+        addView(hint(getString(R.string.ux_input_runs_elsewhere)))
+        val packages = store.list()
+        if (packages.isEmpty()) {
+            addView(hint(getString(R.string.ux_no_inputs)))
+            return@apply
+        }
+        for (installed in packages) addView(packageRow(installed))
+    }
+
+    private fun detailContent(target: W2inPackageStore.Installed): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(4), dp(16), dp(16))
+
+        fun heading(id: Int) {
+            addView(this@InputManagerActivity.sectionHeading(getString(id)))
+        }
+
+        heading(R.string.ux_package_information)
+        info(getString(R.string.ux_package_id), target.identity.id)
+        info(getString(R.string.ux_package_version), target.identity.version)
+        info(getString(R.string.ux_publisher),
+            target.identity.publisherName ?: getString(R.string.ux_publisher_unspecified))
+        info(getString(R.string.ux_signature), signatureSummary(target))
+        target.identity.signerKeySha256?.let { info(getString(R.string.ux_signer_key_sha256), it) }
+        info(getString(R.string.ux_package_sha256), target.identity.packageSha256)
+        info(getString(R.string.ux_version_state),
+            if (store.isCurrent(target)) getString(R.string.ux_current)
+            else getString(R.string.ux_retained))
+        info(getString(R.string.ux_version_count), store.versionsOf(target).size.toString())
+        info(getString(R.string.ux_saved_data),
+            if (hasStorage(target)) getString(R.string.ux_saved_data_present)
+            else getString(R.string.ux_saved_data_absent))
+
+        heading(R.string.ux_permissions)
+        val approved = approvals.approved(target)
+        if (target.manifest.permissionRequests.isEmpty()) {
+            addView(hint(getString(R.string.ux_no_permissions)))
+        } else {
+            for (request in target.manifest.permissionRequests) {
+                addView(permissionRow(
+                    request.permission.wire,
+                    request.required,
+                    request.reason,
+                    request.permission in approved,
+                ))
+            }
+        }
+        addView(action(getString(R.string.ux_change_permissions), alt = true) { showPermissions(target) })
+
+        heading(R.string.ux_versions)
+        addView(hint(getString(R.string.ux_versions_hint)))
+        for (version in store.versionsOf(target)) {
+            addView(versionRow(version))
+        }
+
+        heading(R.string.ux_management)
+        addView(action(getString(R.string.ux_update_from_file)) { startImport() })
+        addView(action(getString(R.string.ux_saved_data), alt = true) { showStorage(target) })
+        addView(action(getString(R.string.ux_delete_input), alt = true) { confirmDelete(target) })
+    }
+
+    // ---- rows ----
+
+    private fun packageRow(installed: W2inPackageStore.Installed): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(64)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = box(
-                if (active) R.color.surface_alt else R.color.surface,
-                if (active) R.color.accent else R.color.border_alt,
-                10,
-            )
-            val bitmap = installed.iconFile?.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
-            addView(if (bitmap != null) ImageView(this@InputManagerActivity).apply {
-                setImageDrawable(BitmapDrawable(resources, bitmap))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            } else TextView(this@InputManagerActivity).apply {
-                text = "W"
-                textSize = 20f
-                gravity = Gravity.CENTER
-                setTextColor(getColor(R.color.text_primary))
-                background = box(R.color.surface_alt, R.color.border_alt, 8)
-            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = box(R.color.surface, R.color.border_alt)
+            addView(packageIcon(installed), LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                marginEnd = dp(10)
+            })
             addView(LinearLayout(this@InputManagerActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@InputManagerActivity).apply {
-                    text = installed.identity.name + " " + installed.identity.version
+                    text = getString(R.string.ux_identity_title, installed.identity.name, installed.identity.version)
                     textSize = 14f
                     setTextColor(getColor(R.color.text_primary))
                 })
                 addView(TextView(this@InputManagerActivity).apply {
-                    text = installed.identity.id + " · " +
-                        (if (installed.identity.signatureVerified) "署名済み" else "未署名") +
-                        (if (active) " · 実行中" else "")
+                    text = if (store.isCurrent(installed)) {
+                        getString(R.string.ux_package_summary_current,
+                            installed.identity.id, signatureSummary(installed), getString(R.string.ux_current))
+                    } else {
+                        getString(R.string.ux_package_summary, installed.identity.id, signatureSummary(installed))
+                    }
                     textSize = 11f
                     setTextColor(getColor(R.color.text_muted))
                 })
@@ -130,110 +248,134 @@ class InputManagerActivity : Activity() {
                 textSize = 20f
                 setTextColor(getColor(R.color.text_muted))
             })
-            setOnClickListener { showPackage(installed) }
+            setOnClickListener {
+                selected = installed
+                render()
+            }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) }
         }
 
-    private fun showPackage(installed: W2inPackageStore.Installed) {
-        val approved = approvals.approved(installed)
-        val details = buildString {
-            append("パッケージID: ").append(installed.identity.id).append('\n')
-            append("版: ").append(installed.identity.version).append('\n')
-            append("発行元: ").append(installed.identity.publisherName ?: "未指定").append('\n')
-            append("署名: ").append(
-                if (installed.identity.signatureVerified) "検証済み (${installed.identity.signerKeyId ?: "鍵ID不明"})"
-                else if (installed.signature.present) "未検証" else "なし",
-            ).append('\n')
-            installed.identity.signerKeySha256?.let { append("署名鍵 SHA-256: ").append(it).append('\n') }
-            append("パッケージ SHA-256: ").append(installed.identity.packageSha256).append('\n')
-            append("現行: ").append(if (store.isCurrent(installed)) "はい" else "いいえ（保持版）").append('\n')
-            append("版数: ").append(store.versionsOf(installed).size).append('\n')
-            append("保存データ: ").append(if (hasStorage(installed)) "あり" else "なし").append('\n')
-            if (installed.manifest.permissionRequests.isNotEmpty()) {
-                append("権限:\n")
-                for (request in installed.manifest.permissionRequests) {
-                    append(if (request.permission in approved) "  ✓ " else "  - ")
-                    append(request.permission.wire)
-                    append(if (request.required) "（必須）" else "（任意）")
-                    append('\n')
+    private fun permissionRow(wire: String, required: Boolean, reason: String, approved: Boolean): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = box(R.color.surface, R.color.border_alt)
+            addView(TextView(this@InputManagerActivity).apply {
+                text = if (approved) "✓" else "–"
+                textSize = 16f
+                setTextColor(getColor(if (approved) R.color.accent else R.color.text_muted))
+                minimumWidth = dp(24)
+            })
+            addView(LinearLayout(this@InputManagerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@InputManagerActivity).apply {
+                    text = getString(
+                        R.string.ux_permission_line,
+                        wire,
+                        getString(if (required) R.string.ux_required else R.string.ux_optional),
+                    )
+                    textSize = 13f
+                    setTextColor(getColor(R.color.text_primary))
+                })
+                if (reason.isNotEmpty()) addView(TextView(this@InputManagerActivity).apply {
+                    text = reason
+                    textSize = 11f
+                    setTextColor(getColor(R.color.text_muted))
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
+        }
+
+    private fun versionRow(version: W2inPackageStore.Installed): View {
+        val current = store.isCurrent(version)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = box(
+                if (current) R.color.surface_alt else R.color.surface,
+                if (current) R.color.accent else R.color.border_alt,
+                if (current) 2 else 1,
+            )
+            addView(TextView(this@InputManagerActivity).apply {
+                text = version.identity.version
+                textSize = 14f
+                setTextColor(getColor(R.color.text_primary))
+                if (current) setTypeface(null, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@InputManagerActivity).apply {
+                text = if (current) getString(R.string.ux_current) else getString(R.string.ux_switch)
+                textSize = 12f
+                setTextColor(getColor(if (current) R.color.accent else R.color.text_muted))
+            })
+            setOnClickListener {
+                if (current) {
+                    toast(getString(R.string.ux_current_version_toast))
+                } else {
+                    confirmRollback(version)
                 }
             }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
         }
-        AlertDialog.Builder(this)
-            .setTitle(installed.identity.name)
-            .setIcon(iconDrawable(installed))
-            .setMessage(details)
-            .setPositiveButton("権限") { _, _ -> showPermissions(installed) }
-            .setNeutralButton("その他") { _, _ -> showMore(installed) }
-            .setNegativeButton("閉じる", null)
-            .show()
     }
 
-    private fun showMore(installed: W2inPackageStore.Installed) {
-        AlertDialog.Builder(this)
-            .setTitle(installed.identity.name)
-            .setItems(arrayOf("版の管理", "保存データ", "更新（ファイルから）", "削除")) { _, index ->
-                when (index) {
-                    0 -> showVersions(installed)
-                    1 -> showStorage(installed)
-                    2 -> startImport()
-                    3 -> confirmDelete(installed)
-                }
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
+    private fun info(label: String, value: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            addView(TextView(this@InputManagerActivity).apply {
+                text = label
+                textSize = 12f
+                setTextColor(getColor(R.color.label))
+            })
+            addView(TextView(this@InputManagerActivity).apply {
+                text = value
+                textSize = 13f
+                setTextColor(getColor(R.color.text_primary))
+                setTextIsSelectable(true)
+            })
+        }
+
+    // ---- actions ----
 
     private fun showPermissions(installed: W2inPackageStore.Installed) {
         val requests = installed.manifest.permissionRequests
         if (requests.isEmpty()) {
-            toast("この Input は権限を要求していません")
+            toast(getString(R.string.ux_no_permissions))
             return
         }
         val approved = approvals.approved(installed)
         val labels = requests.map {
-            it.permission.wire + (if (it.required) "（必須）" else "（任意）") +
-                if (it.reason.isNotEmpty()) " · ${it.reason}" else ""
+            it.permission.wire + " (" + getString(if (it.required) R.string.ux_required else R.string.ux_optional) + ")" +
+                if (it.reason.isNotEmpty()) " · " + it.reason else ""
         }.toTypedArray()
         val checked = requests.map { it.permission in approved }.toBooleanArray()
         AlertDialog.Builder(this)
-            .setTitle("権限の承認・取消")
+            .setTitle(R.string.ux_permission_approval)
             .setMultiChoiceItems(labels, checked) { _, index, value -> checked[index] = value }
-            .setPositiveButton("適用") { _, _ ->
+            .setPositiveButton(R.string.ux_apply) { _, _ ->
                 approvals.set(
                     installed,
                     requests.filterIndexed { index, _ -> checked[index] }.map { it.permission }.toSet(),
                 )
-                toast("権限を更新しました")
+                toast(getString(R.string.ux_permissions_updated))
+                render()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.ux_cancel, null)
             .show()
     }
 
-    private fun showVersions(installed: W2inPackageStore.Installed) {
-        val versions = store.versionsOf(installed)
-        val labels = versions.map {
-            it.identity.version + (if (store.isCurrent(it)) "（現行）" else "")
-        }.toTypedArray()
+    private fun confirmRollback(version: W2inPackageStore.Installed) {
         AlertDialog.Builder(this)
-            .setTitle("版の管理")
-            .setItems(labels) { _, index ->
-                val version = versions[index]
-                if (store.isCurrent(version)) {
-                    toast("現行版です")
-                    return@setItems
-                }
-                AlertDialog.Builder(this)
-                    .setTitle("ロールバック")
-                    .setMessage("${version.identity.version} を現行に戻します。保存データの互換性は保証されません。")
-                    .setPositiveButton("切り替え") { _, _ ->
-                        store.rollback(version)
-                        refresh()
-                    }
-                    .setNegativeButton("取消", null)
-                    .show()
+            .setTitle(R.string.ux_switch)
+            .setMessage(getString(R.string.ux_rollback_question, version.identity.version))
+            .setPositiveButton(R.string.ux_switch) { _, _ ->
+                store.rollback(version)
+                selected = version
+                render()
             }
-            .setNegativeButton("閉じる", null)
+            .setNegativeButton(R.string.ux_cancel, null)
             .show()
     }
 
@@ -248,45 +390,51 @@ class InputManagerActivity : Activity() {
     private fun showStorage(installed: W2inPackageStore.Installed) {
         val hasData = hasStorage(installed)
         AlertDialog.Builder(this)
-            .setTitle("保存データ")
-            .setMessage(if (hasData) "この Input の W2IN 専用保存データがあります。" else "保存データはありません。")
-            .setPositiveButton(if (hasData) "削除" else "閉じる") { _, _ ->
+            .setTitle(R.string.ux_saved_data)
+            .setMessage(if (hasData) R.string.ux_storage_present else R.string.ux_storage_absent)
+            .setPositiveButton(if (hasData) R.string.ux_delete else R.string.ux_close) { _, _ ->
                 if (!hasData) return@setPositiveButton
                 AlertDialog.Builder(this)
-                    .setTitle("保存データを削除")
-                    .setMessage("元に戻せません。WebView の localStorage 等は別に残ります。")
-                    .setPositiveButton("削除") { _, _ ->
+                    .setTitle(R.string.ux_storage_delete_title)
+                    .setMessage(R.string.ux_storage_delete_message)
+                    .setPositiveButton(R.string.ux_delete) { _, _ ->
                         W2inPackageStorage.delete(
                             this,
                             installed.identity.id,
                             installed.identity.signerKeySha256,
                             installed.installId,
                         )
-                        toast("保存データを削除しました")
+                        toast(getString(R.string.ux_storage_deleted))
+                        render()
                     }
-                    .setNegativeButton("取消", null)
+                    .setNegativeButton(R.string.ux_cancel, null)
                     .show()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.ux_cancel, null)
             .show()
     }
 
     private fun confirmDelete(installed: W2inPackageStore.Installed) {
         if (!store.isCurrent(installed)) {
             AlertDialog.Builder(this)
-                .setTitle("保持版を削除")
-                .setMessage("${installed.identity.name} ${installed.identity.version} を削除します。")
-                .setPositiveButton("削除") { _, _ -> store.deleteVersion(installed); refresh() }
-                .setNegativeButton("取消", null)
+                .setTitle(R.string.ux_delete_retained_title)
+                .setMessage(getString(R.string.ux_delete_retained_message,
+                    installed.identity.name, installed.identity.version))
+                .setPositiveButton(R.string.ux_delete) { _, _ ->
+                    store.deleteVersion(installed)
+                    selected = null
+                    render()
+                }
+                .setNegativeButton(R.string.ux_cancel, null)
                 .show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Input を削除")
-            .setMessage("${installed.identity.name} の全版と現行参照を削除します。保存データは別に選択できます。")
-            .setPositiveButton("Input のみ") { _, _ -> uninstall(installed, false) }
-            .setNeutralButton("データも削除") { _, _ -> uninstall(installed, true) }
-            .setNegativeButton("取消", null)
+            .setTitle(R.string.ux_delete_input_title)
+            .setMessage(getString(R.string.ux_delete_input_message, installed.identity.name))
+            .setPositiveButton(R.string.ux_delete_input_only) { _, _ -> uninstall(installed, false) }
+            .setNeutralButton(R.string.ux_delete_input_and_data) { _, _ -> uninstall(installed, true) }
+            .setNegativeButton(R.string.ux_cancel, null)
             .show()
     }
 
@@ -301,7 +449,8 @@ class InputManagerActivity : Activity() {
         }
         store.uninstall(installed)
         approvals.revokeAll(installed)
-        refresh()
+        selected = null
+        render()
     }
 
     // ---- import ----
@@ -313,7 +462,7 @@ class InputManagerActivity : Activity() {
         try {
             startActivityForResult(intent, REQUEST_IMPORT)
         } catch (_: Exception) {
-            toast("ファイル選択を開けません")
+            toast(getString(R.string.ux_file_picker_failed))
         }
     }
 
@@ -331,60 +480,61 @@ class InputManagerActivity : Activity() {
         val bytes = try {
             readBounded(uri)
         } catch (error: Exception) {
-            alert("取り込めません", error.message ?: "ファイルを読み取れません")
+            alert(getString(R.string.ux_import_cannot),
+                error.message ?: getString(R.string.ux_import_read_failed))
             return
         }
-        val preview = try {
+        try {
             PackageReader.read(bytes)
         } catch (error: Exception) {
-            alert("取り込めません", "W2IN パッケージとして検証できません: ${error.message}")
+            alert(getString(R.string.ux_import_cannot), getString(R.string.ux_import_invalid, error.message))
             return
         }
         val prepared = try {
             store.prepare(bytes, "document:$uri")
         } catch (_: W2inPackageStore.AmbiguousTarget) {
-            alert("取り込めません", "同じパッケージIDの未署名インストールが複数あります。先に整理してください。")
+            alert(getString(R.string.ux_import_cannot), getString(R.string.ux_import_ambiguous))
             return
         } catch (error: W2inPackageStore.AlreadyInstalled) {
-            alert("取り込み済み", "同じ内容は ${error.installed.identity.version} として導入済みです。版の管理から切り替えてください。")
+            alert(getString(R.string.ux_import_already),
+                getString(R.string.ux_import_already_message, error.installed.identity.version))
             return
         } catch (error: Exception) {
-            alert("取り込めません", error.message ?: "展開に失敗しました")
+            alert(getString(R.string.ux_import_cannot),
+                error.message ?: getString(R.string.ux_import_extract_failed))
             return
         }
 
         val assessment = prepared.assessment
         val message = buildString {
             append(prepared.next.identity.name).append(' ').append(prepared.next.identity.version)
-            prepared.target?.let { append("\n現在: ").append(it.identity.version) }
-            append("\n判定: ").append(updateLabel(assessment.mode))
-            if (assessment.trust != dev.w2in.core.PackageTrustRelation.SAME_SIGNER) {
-                append("\n信頼主体: ").append(trustLabel(assessment.trust))
-                append("\n権限・保存データ・WebView origin は引き継がれません。")
+            prepared.target?.let { append("\n").append(getString(R.string.ux_import_current, it.identity.version)) }
+            append("\n").append(getString(R.string.ux_import_assessment, updateLabel(assessment.mode)))
+            if (assessment.trust != PackageTrustRelation.SAME_SIGNER) {
+                append("\n").append(getString(R.string.ux_import_trust, trustLabel(assessment.trust)))
+                append("\n").append(getString(R.string.ux_import_trust_warning))
             } else if (assessment.keepsStorageNamespace) {
-                append("\n保存データ: 維持")
+                append("\n").append(getString(R.string.ux_import_storage_kept))
             }
             if (assessment.addedPermissions.isNotEmpty()) {
-                append("\n新しい権限: ").append(assessment.addedPermissions.joinToString())
+                append("\n").append(getString(R.string.ux_import_new_permissions,
+                    assessment.addedPermissions.joinToString()))
             }
             if (assessment.permissionChanges.any { it.kind.name == "NOW_REQUIRED" }) {
-                append("\n任意から必須へ変わった権限があります。")
+                append("\n").append(getString(R.string.ux_import_now_required))
             }
-            if (assessment.mode == dev.w2in.core.PackageUpdateMode.DOWNGRADE) {
-                append("\nダウングレードです。")
+            if (assessment.mode == PackageUpdateMode.DOWNGRADE) {
+                append("\n").append(getString(R.string.ux_import_downgrade))
             }
-            append("\n\n実行は開始しません。導入後に Input メニューから選択してください。")
+            append("\n\n").append(getString(R.string.ux_import_not_run))
         }
         AlertDialog.Builder(this)
-            .setTitle("Input の確認")
+            .setTitle(R.string.ux_import_title)
             .setMessage(message)
-            .setPositiveButton("導入") { _, _ -> commitPrepared(prepared) }
-            .setNegativeButton("取消") { _, _ -> store.discard(prepared) }
+            .setPositiveButton(R.string.ux_import_install) { _, _ -> commitPrepared(prepared) }
+            .setNegativeButton(R.string.ux_cancel) { _, _ -> store.discard(prepared) }
             .setOnCancelListener { store.discard(prepared) }
             .show()
-        if (preview.identity.signerKeySha256 == null) {
-            // The message already warns about the unsigned origin.
-        }
     }
 
     private fun commitPrepared(prepared: W2inPackageStore.Prepared) {
@@ -392,10 +542,12 @@ class InputManagerActivity : Activity() {
             store.commit(prepared)
         } catch (error: Exception) {
             store.discard(prepared)
-            alert("適用できません", error.message ?: "更新に失敗しました。旧版は維持されています。")
+            alert(getString(R.string.ux_import_failed),
+                error.message ?: getString(R.string.ux_import_failed_message))
             return
         }
-        refresh()
+        selected = installed
+        render()
         val previous = prepared.target
         if (prepared.assessment.requiresDataMigrationDecision && previous != null &&
             W2inPackageStorage.hasData(
@@ -406,12 +558,9 @@ class InputManagerActivity : Activity() {
             )
         ) {
             AlertDialog.Builder(this)
-                .setTitle("保存データの移行")
-                .setMessage(
-                    "旧版の W2IN 専用保存データを新しい信頼主体へコピーできます。元データは残ります。" +
-                        "WebView の localStorage 等は移行されません。",
-                )
-                .setPositiveButton("移行する") { _, _ ->
+                .setTitle(R.string.ux_storage_migration)
+                .setMessage(R.string.ux_storage_migration_message)
+                .setPositiveButton(R.string.ux_migrate) { _, _ ->
                     try {
                         val count = W2inPackageStorage.copyInto(
                             this,
@@ -422,39 +571,67 @@ class InputManagerActivity : Activity() {
                             installed.identity.signerKeySha256,
                             installed.installId,
                         )
-                        toast("${count} 件を移行しました")
+                        toast(getString(R.string.ux_migrated, count))
+                        render()
                     } catch (error: Exception) {
-                        alert("移行できません", error.message ?: "保存データを移行できません")
+                        alert(getString(R.string.ux_migration_failed),
+                            error.message ?: getString(R.string.ux_migration_failed_message))
                     }
                 }
-                .setNegativeButton("移行しない", null)
+                .setNegativeButton(R.string.ux_do_not_migrate, null)
                 .show()
         }
     }
 
-    private fun updateLabel(mode: dev.w2in.core.PackageUpdateMode): String = when (mode) {
-        dev.w2in.core.PackageUpdateMode.INSTALL -> "新規導入"
-        dev.w2in.core.PackageUpdateMode.UPDATE -> "更新"
-        dev.w2in.core.PackageUpdateMode.REINSTALL -> "再導入（同一版または比較不能）"
-        dev.w2in.core.PackageUpdateMode.DOWNGRADE -> "ダウングレード"
-        dev.w2in.core.PackageUpdateMode.TRUST_CHANGE -> "信頼主体の変更（通常の更新ではありません）"
-    }
+    private fun updateLabel(mode: PackageUpdateMode): String = getString(
+        when (mode) {
+            PackageUpdateMode.INSTALL -> R.string.ux_update_install
+            PackageUpdateMode.UPDATE -> R.string.ux_update_update
+            PackageUpdateMode.REINSTALL -> R.string.ux_update_reinstall
+            PackageUpdateMode.DOWNGRADE -> R.string.ux_update_downgrade
+            PackageUpdateMode.TRUST_CHANGE -> R.string.ux_update_trust_change
+        },
+    )
 
-    private fun trustLabel(relation: dev.w2in.core.PackageTrustRelation): String = when (relation) {
-        dev.w2in.core.PackageTrustRelation.SAME_SIGNER -> "同一署名鍵"
-        dev.w2in.core.PackageTrustRelation.SIGNER_CHANGED -> "署名鍵が変更"
-        dev.w2in.core.PackageTrustRelation.SIGNATURE_REMOVED -> "署名が削除"
-        dev.w2in.core.PackageTrustRelation.SIGNATURE_ADDED -> "未署名から署名付き"
-        dev.w2in.core.PackageTrustRelation.UNSIGNED_TO_UNSIGNED -> "未署名（同一インストールID）"
-        dev.w2in.core.PackageTrustRelation.UNSIGNED_INSTALL_CHANGED -> "未署名のインストールIDが変更"
+    private fun trustLabel(relation: PackageTrustRelation): String = getString(
+        when (relation) {
+            PackageTrustRelation.SAME_SIGNER -> R.string.ux_trust_same
+            PackageTrustRelation.SIGNER_CHANGED -> R.string.ux_trust_signer_changed
+            PackageTrustRelation.SIGNATURE_REMOVED -> R.string.ux_trust_signature_removed
+            PackageTrustRelation.SIGNATURE_ADDED -> R.string.ux_trust_signature_added
+            PackageTrustRelation.UNSIGNED_TO_UNSIGNED -> R.string.ux_trust_unsigned_same
+            PackageTrustRelation.UNSIGNED_INSTALL_CHANGED -> R.string.ux_trust_unsigned_changed
+        },
+    )
+
+    private fun signatureSummary(installed: W2inPackageStore.Installed): String = when {
+        installed.identity.signatureVerified -> getString(
+            R.string.ux_signature_verified,
+            installed.identity.signerKeyId ?: getString(R.string.ux_key_id_unknown),
+        )
+        installed.signature.present -> getString(R.string.ux_signature_unverified)
+        else -> getString(R.string.ux_signature_none)
     }
 
     // ---- helpers ----
 
-    private fun iconDrawable(installed: W2inPackageStore.Installed): android.graphics.drawable.Drawable? =
-        installed.iconFile?.takeIf { it.isFile }
-            ?.let { BitmapFactory.decodeFile(it.absolutePath) }
-            ?.let { BitmapDrawable(resources, it) }
+    private fun packageIcon(installed: W2inPackageStore.Installed): View {
+        val bitmap = installed.iconFile?.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        return if (bitmap != null) {
+            ImageView(this).apply {
+                setImageDrawable(BitmapDrawable(resources, bitmap))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        } else {
+            TextView(this).apply {
+                text = "W"
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(getColor(R.color.text_primary))
+                background = box(R.color.surface_alt, R.color.border_alt)
+            }
+        }
+    }
 
     private fun readBounded(uri: Uri): ByteArray {
         val input = contentResolver.openInputStream(uri) ?: throw IOException("unreadable")
@@ -466,27 +643,38 @@ class InputManagerActivity : Activity() {
                 val read = it.read(buffer)
                 if (read < 0) break
                 total += read
-                if (total > W2in.MAX_PACKAGE_BYTES) throw IOException("ファイルが大きすぎます")
+                if (total > W2in.MAX_PACKAGE_BYTES) throw IOException(getString(R.string.ux_file_too_large))
                 output.write(buffer, 0, read)
             }
             output.toByteArray()
         }
     }
 
-    private fun displayName(uri: Uri): String? = try {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    } catch (_: Exception) {
-        null
-    }
+    private fun action(label: String, primary: Boolean = false, alt: Boolean = false, run: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(if (primary) R.color.on_accent else R.color.button_text))
+            background = box(
+                when {
+                    primary -> R.color.accent
+                    alt -> R.color.button_alt
+                    else -> R.color.button
+                },
+                R.color.border_alt,
+            )
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { run() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+        }
 
-    private fun action(label: String, run: () -> Unit): TextView = TextView(this).apply {
-        text = label
+    private fun hint(value: String): TextView = TextView(this).apply {
+        text = value
         textSize = 13f
-        gravity = Gravity.CENTER
-        setTextColor(getColor(R.color.button_text))
-        background = box(R.color.button, R.color.border_alt, 8)
-        setOnClickListener { run() }
+        setTextColor(getColor(R.color.text_hint))
+        setPadding(dp(4), dp(8), dp(4), dp(8))
     }
 
     private fun alert(title: String, message: String) {
@@ -504,7 +692,7 @@ class InputManagerActivity : Activity() {
         private const val REQUEST_IMPORT = 4091
         private const val EXTRA_IMPORT = "import"
 
-        fun intent(context: android.content.Context, import: Boolean = false): Intent =
+        fun intent(context: Context, import: Boolean = false): Intent =
             Intent(context, InputManagerActivity::class.java).putExtra(EXTRA_IMPORT, import)
     }
 }

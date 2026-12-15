@@ -7,6 +7,7 @@ package dev.swingrdp.integration
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
@@ -17,13 +18,8 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.PopupMenu
-import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import dev.swingrdp.app.R
-import dev.swingrdp.w2in.W2inInputView
 import java.util.function.Consumer
 
 class DisplayActivity : Activity(), SurfaceHolder.Callback {
@@ -52,10 +48,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var status: TextView
     private lateinit var homeHeader: View
     private lateinit var returnSession: View
+    private var appliedLanguage = ""
+    private var appliedTheme = ""
     private val observer = Consumer<String> { message -> renderState(message) }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(DisplayUi.wrap(newBase))
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        appliedLanguage = DisplayUi.language(this)
+        appliedTheme = DisplayUi.theme(this)
         expandedViewport = resources.configuration.screenWidthDp >= 600
         ratio = readSplitRatio()
         showingProfiles = state?.getBoolean("profiles") ?: false
@@ -68,27 +72,29 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             setBackgroundColor(getColor(R.color.app_bg))
             setOnApplyWindowInsetsListener { view, insets ->
                 val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                view.setPadding(edge.left + dp(12), edge.top + dp(5), edge.right + dp(12), edge.bottom + dp(8))
+                view.setPadding(edge.left, edge.top, edge.right, edge.bottom)
                 insets
             }
         }
-        homeHeader = label("SWingRDP", 25f, R.color.text_strong).apply {
-            setTypeface(null, 1)
-            setPadding(dp(4), dp(6), dp(4), dp(8))
+        // WingRDP's title block: 20sp strong text, 48dp side padding.
+        homeHeader = title(getString(R.string.ux_app_name)).apply {
+            setPadding(dp(48), dp(40), dp(48), dp(16))
         }
         root.addView(homeHeader)
-        returnSession = action(getString(R.string.ux_return_session), true) { showWorkspace() }
-        root.addView(returnSession)
-        status = label("", 13f, R.color.text_muted).apply {
-            setPadding(dp(6), dp(3), dp(6), dp(8))
+        status = label("", 14f, R.color.success).apply {
+            setPadding(dp(48), 0, dp(48), dp(16))
             setTextIsSelectable(true)
         }
         root.addView(status)
+        returnSession = action(getString(R.string.ux_return_session), primary = true) { showWorkspace() }
+        root.addView(returnSession, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(32), 0, dp(32), dp(8))
+        })
 
         profilePage = ConnectionPage(
             this, ::connect, ::saveProfiles,
             { startActivity(Intent(this, InputManagerActivity::class.java)) },
-            ::showAdvancedSettings,
+            ::openSettings,
         )
         profilePage.load(profiles, profileStoreAvailable, state?.getBundle("connectionForm"))
         root.addView(profilePage, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -137,7 +143,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                     rdp.observe(observer)
                 }
 
-                override fun showSettings() = this@DisplayActivity.showSettings()
+                override fun showSettings() = openSettings()
                 override fun addInput() = startActivity(InputManagerActivity.intent(this@DisplayActivity, import = true))
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
@@ -177,18 +183,64 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun renderState(message: String) {
         val live = rdp.isActive
         val session = live && !showingProfiles
-        status.text = when {
-            message == "Connected" -> "接続中"
-            message == "Disconnected" -> if (profileStoreAvailable) "" else "保存済みの接続先を読み込めません。"
-            message.startsWith("Connecting") -> "RDP サーバーへ接続しています…"
-            message.startsWith("Disconnecting") -> "切断しています…"
-            "certificate rejected:" in message -> "サーバー証明書を信頼できません。接続先の証明書を確認してください。\n受信した SHA-256\n" + message.substringAfter("certificate rejected:").trim()
-            "TLS negotiation failed" in message -> "TLS 接続に失敗しました。接続先・ポート・サーバーの TLS 設定を確認してください。 (0x00020008)"
-            "connection or login failed" in message -> "RDP 接続を開始できませんでした。接続先と認証情報を確認してください。 " + message.substringAfterLast("failed ")
-            "cancelled" in message || message.endsWith(": disconnected") -> "切断しました"
-            message.startsWith("Enter connection") -> "保存済みの接続先を選択してください。"
-            else -> message
+        val text: String
+        val color: Int
+        when {
+            message == "Connected" -> {
+                text = getString(R.string.ux_status_connected)
+                color = R.color.success
+            }
+            message == "Disconnected" -> {
+                text = if (profileStoreAvailable) getString(R.string.ux_status_ready)
+                else getString(R.string.ux_profiles_unreadable)
+                color = if (profileStoreAvailable) R.color.text_muted else R.color.error
+            }
+            message.startsWith("Disconnected:") -> {
+                text = getString(R.string.ux_status_disconnected)
+                color = R.color.text_muted
+            }
+            message.startsWith("Connecting") -> {
+                text = getString(R.string.ux_status_connecting)
+                color = R.color.text_muted
+            }
+            message.startsWith("Disconnecting") -> {
+                text = getString(R.string.ux_status_disconnecting)
+                color = R.color.text_muted
+            }
+            "certificate rejected:" in message -> {
+                text = getString(
+                    R.string.ux_status_certificate_rejected,
+                    message.substringAfter("certificate rejected:").trim(),
+                )
+                color = R.color.error
+            }
+            "TLS negotiation failed" in message -> {
+                text = getString(R.string.ux_status_tls_failed)
+                color = R.color.error
+            }
+            "connection or login failed" in message -> {
+                text = getString(R.string.ux_status_connect_failed, message.substringAfterLast("failed "))
+                color = R.color.error
+            }
+            "cancelled" in message || message.endsWith(": disconnected") -> {
+                text = getString(R.string.ux_status_disconnected)
+                color = R.color.text_muted
+            }
+            message.startsWith("Enter connection") -> {
+                text = getString(R.string.ux_status_choose_profile)
+                color = R.color.text_muted
+            }
+            message.startsWith("FreeRDP is unavailable") -> {
+                text = getString(R.string.ux_status_engine_unavailable)
+                color = R.color.error
+            }
+            else -> {
+                text = message
+                color = R.color.text_muted
+            }
         }
+        status.text = text
+        status.setTextColor(getColor(color))
         homeHeader.visibility = if (session) View.GONE else View.VISIBLE
         returnSession.visibility = if (live && showingProfiles) View.VISIBLE else View.GONE
         status.visibility = if (status.text.isEmpty() || (session && rdp.isConnected)) View.GONE else View.VISIBLE
@@ -226,16 +278,27 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val fingerprint = rdp.offeredCertificate()
         val address = rdp.lastAddress()
         val previous = address.fingerprint()
-        val reason = if (previous.isEmpty()) "この証明書を通常の信頼チェーンで検証できませんでした。"
-            else "この接続先の登録済み SHA-256 と一致しません。"
-        val note = "$reason\n\n接続先\n" + address.host() + " · " + address.port() + "\n\n" +
-            "提示された SHA-256\n$fingerprint\n\n" +
-            "サーバー管理者と指紋を照合してください。承認後に接続に成功すると、この接続先に記録します。"
+        val reason = if (previous.isEmpty()) {
+            getString(R.string.ux_certificate_untrusted)
+        } else {
+            getString(R.string.ux_certificate_changed)
+        }
+        val note = buildString {
+            append(reason).append("\n\n")
+            append(getString(R.string.ux_certificate_endpoint)).append('\n')
+            append(address.host()).append(" · ").append(address.port()).append("\n\n")
+            append(getString(R.string.ux_certificate_offered)).append('\n')
+            append(fingerprint).append("\n\n")
+            append(getString(R.string.ux_certificate_verify_hint))
+        }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(if (previous.isEmpty()) "サーバー証明書を確認" else "証明書の変更を確認")
+            .setTitle(
+                if (previous.isEmpty()) R.string.ux_certificate_review_title
+                else R.string.ux_certificate_change_title,
+            )
             .setMessage(note)
-            .setNegativeButton("キャンセル") { _, _ -> rdp.dismissCertificate(fingerprint) }
-            .setPositiveButton("照合済み・接続") { _, _ ->
+            .setNegativeButton(R.string.ux_cancel) { _, _ -> rdp.dismissCertificate(fingerprint) }
+            .setPositiveButton(R.string.ux_certificate_accept) { _, _ ->
                 startSessionService()
                 rdp.retryWithCertificate(address, fingerprint)
             }
@@ -279,7 +342,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun saveProfiles(next: MutableList<ProfileStore.Profile>): Boolean {
         try { ProfileStore.save(this, next) }
         catch (_: Exception) {
-            AlertDialog.Builder(this).setTitle("接続先を保存できません").setPositiveButton("閉じる", null).show()
+            AlertDialog.Builder(this).setTitle(R.string.ux_profiles_save_failed)
+                .setPositiveButton(R.string.ux_close, null).show()
             return false
         }
         profiles = next
@@ -289,7 +353,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun connect(profile: ProfileStore.Profile, password: String) {
         if (rdp.isActive) {
             if (rdp.lastAddress() == profile.address()) showWorkspace()
-            else AlertDialog.Builder(this).setMessage("別の接続が使用中です。切断後に接続先を変更してください。")
+            else AlertDialog.Builder(this).setMessage(R.string.ux_connection_in_use)
                 .setPositiveButton(android.R.string.ok, null).show()
             return
         }
@@ -338,134 +402,42 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             tcp != LoopbackInputServer.Connection.OFF) View.VISIBLE else View.GONE
         inputStatus.text = when (tcp) {
             LoopbackInputServer.Connection.OFF -> ""
-            LoopbackInputServer.Connection.LISTENING -> "Legacy TCP 受付中 · クライアント未接続（接続元未認証）"
-            LoopbackInputServer.Connection.CONNECTED -> "Legacy TCP 接続中 · 最初の入力を待っています（接続元未認証）"
-            LoopbackInputServer.Connection.ACTIVE -> "Legacy TCP 入力受信中（接続元未認証）"
-            LoopbackInputServer.Connection.PAUSED -> "Legacy TCP 一時停止"
+            LoopbackInputServer.Connection.LISTENING -> getString(R.string.ux_legacy_listening)
+            LoopbackInputServer.Connection.CONNECTED -> getString(R.string.ux_legacy_connected)
+            LoopbackInputServer.Connection.ACTIVE -> getString(R.string.ux_legacy_active)
+            LoopbackInputServer.Connection.PAUSED -> getString(R.string.ux_legacy_paused)
         }
     }
 
-    private fun showAdvancedSettings() {
-        val form = settingsForm()
-        fun section(title: Int) {
-            form.addView(label(getString(title), 16f, R.color.text_strong).apply {
-                setTypeface(null, 1)
-                setPadding(0, dp(16), 0, dp(6))
-            })
-        }
-        section(R.string.ux_general)
-        form.addView(Switch(this).apply {
-            setText(R.string.ux_hide_system_bars)
-            isChecked = uiPrefs.getBoolean("immersiveSession", false)
-            setOnCheckedChangeListener { _, enabled ->
-                uiPrefs.edit().putBoolean("immersiveSession", enabled).apply()
-                rdp.observe(observer)
-            }
-        })
-        section(R.string.ux_rdp)
-        form.addView(action(getString(R.string.ux_connection_options)) { profilePage.showConnectionOptions() })
-        section(R.string.ux_display_layout)
-        addDisplaySettings(form)
-        section(R.string.ux_input_interaction)
-        addInputSettings(form)
-        section(R.string.ux_input_apks)
-        form.addView(action("Input管理") { startActivity(Intent(this, InputManagerActivity::class.java)) })
-        section(R.string.ux_app_info)
-        form.addView(label("SWingRDP " + packageManager.getPackageInfo(packageName, 0).versionName))
-        form.addView(action(getString(R.string.ux_releases)) {
-            val uri = android.net.Uri.parse("https://github.com/KAKURITU-P/SWingRDP/releases")
-            try { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            catch (_: android.content.ActivityNotFoundException) {
-                AlertDialog.Builder(this).setMessage(uri.toString()).setPositiveButton(android.R.string.ok, null).show()
-            }
-        })
-        form.addView(action(getString(R.string.ux_licenses)) { showLicenses() })
-        showSettingsDialog(R.string.ux_advanced, form)
+    /** Opens the dedicated settings screen with the current form and layout state. */
+    private fun openSettings() {
+        val options = profilePage.connectionOptions()
+        val intent = Intent(this, SettingsActivity::class.java)
+            .putExtra(SettingsActivity.EXTRA_DOMAIN, options.getString("domain"))
+            .putExtra(SettingsActivity.EXTRA_FINGERPRINT, options.getString("fingerprint"))
+            .putExtra(SettingsActivity.EXTRA_HOST, options.getString("host"))
+            .putExtra(SettingsActivity.EXTRA_PORT, options.getString("port"))
+            .putExtra(SettingsActivity.EXTRA_RATIO, ratio)
+            .putExtra(SettingsActivity.EXTRA_RATIO_KEY, ratioKey())
+            .putExtra(SettingsActivity.EXTRA_PLACEMENT, workspace.placement.name)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_SETTINGS)
     }
 
-    private fun showLicenses() {
-        val files = assets.list("licenses").orEmpty().sorted()
-        AlertDialog.Builder(this).setTitle(R.string.ux_licenses).setItems(files.toTypedArray()) { _, index ->
-            val file = files[index]
-            val content = assets.open("licenses/$file").bufferedReader().use { it.readText() }
-            val form = settingsForm().apply { addView(label(content, 12f)) }
-            AlertDialog.Builder(this).setTitle(file).setView(ScrollView(this).apply { addView(form) })
-                .setPositiveButton(android.R.string.ok, null).show()
-        }.setNegativeButton(android.R.string.cancel, null).show()
-    }
-
-    private fun settingsForm() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(6), dp(18), dp(12))
-    }
-
-    private fun showSettingsDialog(title: Int, form: LinearLayout) {
-        AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(form) })
-            .setPositiveButton(android.R.string.ok, null).show()
-    }
-
-    private fun showSettings() {
-        val form = settingsForm()
-        addDisplaySettings(form)
-        showSettingsDialog(R.string.ux_display_settings, form)
-    }
-
-    private fun addDisplaySettings(form: LinearLayout) {
-        val placements = WorkspacePanes.Placement.entries
-        form.addView(label("表示とInputの配置"))
-        val placement = android.widget.Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(this@DisplayActivity, android.R.layout.simple_spinner_dropdown_item,
-                placements.map { it.label })
-            setSelection(placements.indexOf(workspace.placement))
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, index: Int, id: Long) {
-                    workspace.placement = placements[index]
-                    uiPrefs.edit().putString("inputPlacement", placements[index].name).apply()
-                }
+    private fun applyLegacyTcp(enabled: Boolean) {
+        if (enabled == HostRuntime.legacy.isEnabled) return
+        if (!enabled) {
+            HostRuntime.legacy.close()
+        } else {
+            try {
+                input.release()
+                HostRuntime.legacy.start()
+            } catch (_: java.io.IOException) {
+                AlertDialog.Builder(this).setMessage(R.string.ux_tcp_port_error)
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
         }
-        form.addView(placement)
-        if (workspace.inHingeLayout) form.addView(label("現在はヒンジを避ける配置が優先されます。", 12f, R.color.text_muted))
-        val value = label(if (expandedViewport) "広いウィンドウでの面積" else "コンパクトなウィンドウでの面積")
-        form.addView(value)
-        val ratioText = label("")
-        form.addView(ratioText)
-        fun ratioLabel() {
-            ratioText.text = if (ratio == 47) "入力 : 表示 = 27 : 31（初期値）" else "入力 $ratio% / 表示 ${100 - ratio}%"
-        }
-        ratioLabel()
-        val slider = SeekBar(this).apply { max = 40; progress = ratio - 25 }
-        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onStartTrackingTouch(bar: SeekBar) {}
-            override fun onStopTrackingTouch(bar: SeekBar) { uiPrefs.edit().putInt(ratioKey(), ratio).apply() }
-            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                ratio = progress + 25; ratioLabel(); applySplit()
-            }
-        })
-        form.addView(slider)
-        form.addView(action("初期比率に戻す") {
-            slider.progress = 22; uiPrefs.edit().putInt(ratioKey(), 47).apply()
-        })
-    }
-
-    private fun addInputSettings(form: LinearLayout) {
-        form.addView(action(getString(R.string.ux_builtin_settings)) { input.showSettings() })
-        val legacy = Switch(this).apply {
-            setText(R.string.ux_legacy_tcp)
-            isChecked = HostRuntime.legacy.isEnabled
-            setOnCheckedChangeListener { _, enabled ->
-                if (!enabled) HostRuntime.legacy.close()
-                else try { input.release(); HostRuntime.legacy.start() }
-                catch (_: java.io.IOException) {
-                    isChecked = false
-                    AlertDialog.Builder(this@DisplayActivity).setMessage("TCP ポート 3390 を開けません。")
-                        .setPositiveButton("閉じる", null).show()
-                }
-            }
-        }
-        form.addView(legacy)
-        form.addView(label(getString(R.string.ux_legacy_explanation), 12f, R.color.text_muted))
+        renderInputStatus()
     }
 
     private fun updateSurface() {
@@ -505,24 +477,53 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     /** Fullscreen keeps a path to restore, disconnect, reconnect or change settings. */
     private fun showFullscreenMenu() {
-        val items = arrayOf("分割表示に戻す", "再接続", "切断", "設定", "接続画面")
+        val items = arrayOf(
+            getString(R.string.ux_split_screen),
+            getString(R.string.ux_reconnect),
+            getString(R.string.ux_disconnect),
+            getString(R.string.ux_settings),
+            getString(R.string.ux_connection_screen),
+        )
         AlertDialog.Builder(this)
-            .setTitle("SWingRDP")
+            .setTitle(R.string.ux_app_name)
             .setItems(items) { _, index ->
                 when (index) {
                     0 -> { hidePanel = false; applySplit(); rdp.observe(observer) }
                     1 -> rdp.reconnect()
                     2 -> rdp.stop()
-                    3 -> showSettings()
+                    3 -> openSettings()
                     4 -> { showingProfiles = true; rdp.observe(observer) }
                 }
             }
-            .setNegativeButton("閉じる", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    @Deprecated("Activity result for the W2IN input pane")
+    @Deprecated("Activity result for Settings and the W2IN input pane")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_SETTINGS) {
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                profilePage.applyConnectionOptions(
+                    data.getStringExtra(SettingsActivity.EXTRA_DOMAIN_RESULT).orEmpty(),
+                    data.getStringExtra(SettingsActivity.EXTRA_FINGERPRINT_RESULT).orEmpty(),
+                )
+                applyLegacyTcp(
+                    data.getBooleanExtra(SettingsActivity.EXTRA_LEGACY_RESULT, HostRuntime.legacy.isEnabled),
+                )
+                ratio = readSplitRatio()
+                WorkspacePanes.Placement.entries
+                    .firstOrNull { it.name == uiPrefs.getString("inputPlacement", null) }
+                    ?.let { workspace.placement = it }
+                applySplit()
+                inputHost.reloadPad()
+                if (DisplayUi.language(this) != appliedLanguage || DisplayUi.theme(this) != appliedTheme) {
+                    recreate()
+                    return
+                }
+                rdp.observe(observer)
+            }
+            return
+        }
         if (::inputHost.isInitialized && inputHost.onActivityResult(requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
     }
@@ -537,5 +538,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         rdp.unobserve(observer)
         rdp.unobservePointer(cursorObserver)
         super.onDestroy()
+    }
+
+    private companion object {
+        const val REQ_SETTINGS = 4100
     }
 }

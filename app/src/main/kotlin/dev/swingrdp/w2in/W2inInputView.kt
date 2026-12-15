@@ -12,6 +12,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.webkit.WebView
 import android.widget.LinearLayout
+import dev.swingrdp.app.R
 import dev.w2in.core.SecurityNotice
 import dev.w2in.core.TransportState
 import dev.w2in.core.Viewport
@@ -152,29 +153,32 @@ internal class W2inInputView(
         }
         val requests = installed.manifest.permissionRequests.filter { it.permission in pending }
         val message = buildString {
-            append(installed.identity.name).append(" は次の権限を要求しています。\n\n")
+            append(activity.getString(R.string.ux_input_permission_message, installed.identity.name)).append("\n\n")
             for (request in requests) {
-                append(if (request.required) "必須: " else "任意: ")
+                append(activity.getString(
+                    if (request.required) R.string.ux_input_permission_required
+                    else R.string.ux_input_permission_optional,
+                ))
                 append(request.permission.runtimeDescription)
                 if (request.reason.isNotEmpty()) append("\n  ").append(request.reason)
                 append('\n')
             }
             if (installed.identity.signerKeySha256 == null) {
-                append("\nこのパッケージは未署名です。提供元を確認してください。")
+                append("\n").append(activity.getString(R.string.ux_input_permission_unsigned))
             }
         }
         AlertDialog.Builder(activity)
-            .setTitle("Input の権限")
+            .setTitle(R.string.ux_input_permission_title)
             .setMessage(message)
-            .setPositiveButton("すべて許可") { _, _ ->
+            .setPositiveButton(R.string.ux_allow_all) { _, _ ->
                 approvals.approve(installed, pending.toSet())
                 run(installed)
             }
-            .setNeutralButton("必須のみ") { _, _ ->
+            .setNeutralButton(R.string.ux_required_only) { _, _ ->
                 approvals.approve(installed, requests.filter { it.required }.map { it.permission }.toSet())
                 run(installed)
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(R.string.ux_cancel, null)
             .show()
     }
 
@@ -358,7 +362,7 @@ internal class W2inInputView(
                 val read = it.read(buffer)
                 if (read < 0) break
                 total += read
-                if (total > limit) throw IOException("ファイルが大きすぎます")
+                if (total > limit) throw IOException(activity.getString(R.string.ux_file_too_large))
                 output.write(buffer, 0, read)
             }
             output.toByteArray()

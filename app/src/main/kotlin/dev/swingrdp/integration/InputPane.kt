@@ -113,7 +113,10 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
         return true
     }
 
-    fun showSettings() = settings.show {
+    fun showSettings() = settings.show { reload() }
+
+    /** Rebuilds the pad after its saved settings changed elsewhere. */
+    fun reload() {
         release()
         removeAllViews()
         buildUi()
