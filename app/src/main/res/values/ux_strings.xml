@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ux_app_name">SWingRDP</string>
+
+    <!-- Connection form -->
     <string name="ux_connection_preset">Connection preset</string>
-    <string name="ux_new_preset">New connection</string>
+    <string name="ux_connection_preset_hint">Choose a saved connection</string>
+    <string name="ux_no_presets">No saved presets</string>
+    <string name="ux_choose_preset">Choose a preset</string>
     <string name="ux_preset_name">Preset name</string>
     <string name="ux_host">Host name or IP address</string>
     <string name="ux_port">Port</string>
@@ -16,43 +21,221 @@
     <string name="ux_invalid_ratio">Enter the ratio as width:height</string>
     <string name="ux_invalid_pixels">Enter width x height between 640 × 480 and 3840 × 2160</string>
     <string name="ux_input">Input</string>
-    <string name="ux_built_in_input">Built-in Input</string>
-    <string name="ux_active_input">%1$s (active)</string>
-    <string name="ux_switch_input">Switch Input</string>
     <string name="ux_connect">Connect</string>
     <string name="ux_save_preset">Save preset</string>
     <string name="ux_delete_preset">Delete preset</string>
     <string name="ux_delete_question">Delete this connection preset?</string>
     <string name="ux_advanced">Advanced settings</string>
-    <string name="ux_general">General</string>
-    <string name="ux_hide_system_bars">Hide system bars during a session</string>
-    <string name="ux_rdp">RDP connection</string>
-    <string name="ux_connection_options">Domain and certificate</string>
-    <string name="ux_domain">Domain (optional)</string>
-    <string name="ux_certificate_fingerprint">Verified certificate SHA-256 (optional)</string>
-    <string name="ux_certificate_explanation">Confirm the fingerprint with the server administrator before trusting a certificate outside the standard trust chain. Changes apply to the current form.</string>
-    <string name="ux_invalid_fingerprint">Enter 64 hexadecimal digits for SHA-256</string>
-    <string name="ux_display_layout">Display and layout</string>
-    <string name="ux_display_settings">Display settings</string>
-    <string name="ux_input_interaction">Input and interaction</string>
-    <string name="ux_input_apks">Input</string>
-    <string name="ux_app_info">Application information, updates and licenses</string>
-    <string name="ux_releases">GitHub Releases</string>
-    <string name="ux_licenses">Open-source licenses</string>
-    <string name="ux_builtin_settings">Built-in Input settings</string>
-    <string name="ux_legacy_tcp">Allow external Input (local TCP)</string>
-    <string name="ux_legacy_explanation">Other apps on this device can connect to 127.0.0.1:3390 without authentication while this is enabled.</string>
-    <string name="ux_tcp_disabled_apply">Apply with TCP off</string>
-    <string name="ux_tcp_enable_apply">Enable and apply</string>
-    <string name="ux_tcp_port_error">Could not open TCP port 3390.</string>
-    <string name="ux_input_unavailable">Check the Input APK and compatible Runtime</string>
-    <string name="ux_return_session">Return to session</string>
+    <string name="ux_error_ipv6">Check the IPv6 address format</string>
+    <string name="ux_error_host">Check the host name or IP address</string>
+    <string name="ux_error_port">Enter a port between 1 and 65535</string>
+    <string name="ux_error_user">Enter a username</string>
+    <string name="ux_error_user_domain">The username or domain is invalid</string>
+
+    <!-- Input entries -->
+    <string name="ux_input_trackpad">Built-in Trackpad</string>
+    <string name="ux_input_trackpad_subtitle">Keyboard and trackpad</string>
+    <string name="ux_input_version_signed">%1$s · Signed</string>
+    <string name="ux_input_version_unsigned">%1$s · Unsigned</string>
+    <string name="ux_input_add">Add Input</string>
+    <string name="ux_input_manage">Manage Inputs</string>
+
+    <!-- Session Input menu -->
+    <string name="ux_input_menu">Input</string>
+    <string name="ux_input_menu_hint">Back returns to the selected Input</string>
+    <string name="ux_display_toggle">Display / Input</string>
+    <string name="ux_more_actions">More</string>
     <string name="ux_session_menu">Session menu</string>
-    <string name="ux_fullscreen">Fullscreen</string>
     <string name="ux_split_screen">Split screen</string>
     <string name="ux_connection_screen">Connection screen</string>
     <string name="ux_reconnect">Reconnect</string>
     <string name="ux_disconnect">Disconnect</string>
+    <string name="ux_return_session">Return to session</string>
     <string name="ux_session_notification">SWingRDP session</string>
-    <string name="ux_background_unavailable">Android could not enable background session service</string>
+    <string name="ux_background_unavailable">Android could not enable the background session service</string>
+
+    <!-- Settings -->
+    <string name="ux_settings">Settings</string>
+    <string name="ux_general">General</string>
+    <string name="ux_ui_language">Display language</string>
+    <string name="ux_follow_system">Follow system</string>
+    <string name="ux_language_ja">Japanese</string>
+    <string name="ux_language_en">English</string>
+    <string name="ux_theme">Theme</string>
+    <string name="ux_theme_dark">Dark</string>
+    <string name="ux_theme_light">Light</string>
+    <string name="ux_hide_system_bars">Hide system bars during a session</string>
+    <string name="ux_rdp">RDP connection</string>
+    <string name="ux_domain">Domain (optional)</string>
+    <string name="ux_certificate_fingerprint">Certificate SHA-256 (optional)</string>
+    <string name="ux_certificate_explanation">Confirm the fingerprint with the server administrator before trusting a certificate outside the standard trust chain. Changes apply to the connection being edited.</string>
+    <string name="ux_invalid_fingerprint">Enter 64 hexadecimal digits for SHA-256</string>
+    <string name="ux_certificate_target">Applies to %1$s:%2$s</string>
+    <string name="ux_display_layout">Display and layout</string>
+    <string name="ux_input_placement">Input placement</string>
+    <string name="ux_placement_auto">Automatic</string>
+    <string name="ux_placement_stacked">Stacked (top/bottom)</string>
+    <string name="ux_placement_side_by_side">Side by side (left/right)</string>
+    <string name="ux_input_area">Input area</string>
+    <string name="ux_ratio_default">Input : Display = 27 : 31 (default)</string>
+    <string name="ux_ratio_value">Input %1$d%% / Display %2$d%%</string>
+    <string name="ux_ratio_reset">Reset to default ratio</string>
+    <string name="ux_input_interaction">Input and interaction</string>
+    <string name="ux_builtin_settings">Built-in Input settings</string>
+    <string name="ux_legacy_tcp">Allow external Input (local TCP)</string>
+    <string name="ux_legacy_explanation">Other apps on this device can connect to 127.0.0.1:3390 without authentication while this is enabled.</string>
+    <string name="ux_tcp_port_error">Could not open TCP port 3390.</string>
+    <string name="ux_manage_w2in">Manage W2IN Inputs</string>
+    <string name="ux_app_info">Application information, updates and licenses</string>
+    <string name="ux_app_version">SWingRDP %1$s</string>
+    <string name="ux_releases">GitHub Releases</string>
+    <string name="ux_licenses">Open-source licenses</string>
+    <string name="ux_settings_save">Save settings &amp; return</string>
+    <string name="ux_settings_discard">Back without saving</string>
+    <string name="ux_settings_saved">Settings saved</string>
+
+    <!-- Connection status -->
+    <string name="ux_status_ready">Ready</string>
+    <string name="ux_status_connected">Connected</string>
+    <string name="ux_status_connecting">Connecting to the RDP server…</string>
+    <string name="ux_status_disconnecting">Disconnecting…</string>
+    <string name="ux_status_disconnected">Disconnected</string>
+    <string name="ux_status_certificate_rejected">The server certificate cannot be trusted. Check it before connecting.\nReceived SHA-256\n%1$s</string>
+    <string name="ux_status_tls_failed">TLS negotiation failed. Check the host, port and the TLS configuration of the server. (0x00020008)</string>
+    <string name="ux_status_connect_failed">Could not start the RDP connection. Check the host and credentials. %1$s</string>
+    <string name="ux_status_choose_profile">Choose a saved connection.</string>
+    <string name="ux_status_engine_unavailable">The RDP engine is unavailable on this device.</string>
+    <string name="ux_profiles_unreadable">Saved connections could not be read.</string>
+    <string name="ux_profiles_save_failed">Cannot save connections</string>
+    <string name="ux_connection_in_use">Another connection is active. Disconnect before changing the target.</string>
+
+    <!-- Certificate review -->
+    <string name="ux_certificate_untrusted">This certificate could not be verified with the normal trust chain.</string>
+    <string name="ux_certificate_changed">This does not match the saved SHA-256 for this host.</string>
+    <string name="ux_certificate_endpoint">Server</string>
+    <string name="ux_certificate_offered">Offered SHA-256</string>
+    <string name="ux_certificate_verify_hint">Compare the fingerprint with the server administrator. After approval, a successful connection records it for this host.</string>
+    <string name="ux_certificate_review_title">Review server certificate</string>
+    <string name="ux_certificate_change_title">Review certificate change</string>
+    <string name="ux_certificate_accept">Verified · Connect</string>
+    <string name="ux_cancel">Cancel</string>
+    <string name="ux_close">Close</string>
+
+    <!-- Legacy TCP status -->
+    <string name="ux_legacy_listening">Legacy TCP listening · no client (unauthenticated)</string>
+    <string name="ux_legacy_connected">Legacy TCP client connected · waiting for input (unauthenticated)</string>
+    <string name="ux_legacy_active">Receiving Legacy TCP input (unauthenticated)</string>
+    <string name="ux_legacy_paused">Legacy TCP paused</string>
+
+    <!-- Input management -->
+    <string name="ux_input_management">Input management</string>
+    <string name="ux_input_runs_elsewhere">Imported Inputs run only in the session Input pane; this screen never starts one.</string>
+    <string name="ux_no_inputs">No W2IN Inputs installed.\nChoose “Add Input” to select a .w2in file.</string>
+    <string name="ux_current">Current</string>
+    <string name="ux_retained">Retained</string>
+    <string name="ux_back">‹ Back</string>
+    <string name="ux_switch">Switch</string>
+    <string name="ux_rollback_question">Make %1$s current? Saved-data compatibility is not guaranteed.</string>
+    <string name="ux_current_version_toast">This is the current version.</string>
+    <string name="ux_package_information">Package information</string>
+    <string name="ux_identity_title">%1$s %2$s</string>
+    <string name="ux_version_signature">%1$s · %2$s</string>
+    <string name="ux_package_summary">%1$s · %2$s</string>
+    <string name="ux_package_summary_current">%1$s · %2$s · %3$s</string>
+    <string name="ux_permission_line">%1$s (%2$s)</string>
+    <string name="ux_package_id">Package ID</string>
+    <string name="ux_package_version">Version</string>
+    <string name="ux_publisher">Publisher</string>
+    <string name="ux_publisher_unspecified">Unspecified</string>
+    <string name="ux_signature">Signature</string>
+    <string name="ux_signature_verified">Verified (%1$s)</string>
+    <string name="ux_signature_unverified">Not verified</string>
+    <string name="ux_signature_none">None</string>
+    <string name="ux_key_id_unknown">unknown key ID</string>
+    <string name="ux_signer_key_sha256">Signer key SHA-256</string>
+    <string name="ux_package_sha256">Package SHA-256</string>
+    <string name="ux_version_state">Version state</string>
+    <string name="ux_version_count">Installed versions</string>
+    <string name="ux_saved_data">Saved data</string>
+    <string name="ux_saved_data_present">Present</string>
+    <string name="ux_saved_data_absent">None</string>
+    <string name="ux_permissions">Permissions</string>
+    <string name="ux_no_permissions">This Input requests no permissions.</string>
+    <string name="ux_required">required</string>
+    <string name="ux_optional">optional</string>
+    <string name="ux_change_permissions">Change permissions</string>
+    <string name="ux_permission_approval">Approve or revoke permissions</string>
+    <string name="ux_apply">Apply</string>
+    <string name="ux_permissions_updated">Permissions updated</string>
+    <string name="ux_versions">Versions</string>
+    <string name="ux_versions_hint">Tap a retained version to make it current.</string>
+    <string name="ux_management">Management</string>
+    <string name="ux_update_from_file">Update from file</string>
+    <string name="ux_delete_input">Delete Input</string>
+    <string name="ux_delete">Delete</string>
+    <string name="ux_recovered">Interrupted update recovered</string>
+    <string name="ux_storage_present">This Input has W2IN-only saved data.</string>
+    <string name="ux_storage_absent">No saved data.</string>
+    <string name="ux_storage_delete_title">Delete saved data</string>
+    <string name="ux_storage_delete_message">This cannot be undone. WebView localStorage and similar remain.</string>
+    <string name="ux_storage_deleted">Saved data deleted</string>
+    <string name="ux_delete_retained_title">Delete retained version</string>
+    <string name="ux_delete_retained_message">Delete %1$s %2$s?</string>
+    <string name="ux_delete_input_title">Delete Input</string>
+    <string name="ux_delete_input_message">Delete every version and the current reference of %1$s? Saved data can be deleted separately.</string>
+    <string name="ux_delete_input_only">Input only</string>
+    <string name="ux_delete_input_and_data">Delete data too</string>
+    <string name="ux_file_picker_failed">Cannot open the file picker</string>
+    <string name="ux_file_too_large">The file is too large</string>
+
+    <!-- Input import -->
+    <string name="ux_import_title">Review Input</string>
+    <string name="ux_import_cannot">Cannot import</string>
+    <string name="ux_import_read_failed">The file could not be read</string>
+    <string name="ux_import_invalid">Not a valid W2IN package: %1$s</string>
+    <string name="ux_import_ambiguous">Multiple unsigned installs share this package ID. Clean them up first.</string>
+    <string name="ux_import_already">Already installed</string>
+    <string name="ux_import_already_message">The same content is installed as %1$s. Switch versions from Versions.</string>
+    <string name="ux_import_extract_failed">The package could not be extracted</string>
+    <string name="ux_import_current">Current: %1$s</string>
+    <string name="ux_import_assessment">Assessment: %1$s</string>
+    <string name="ux_import_trust">Trust: %1$s</string>
+    <string name="ux_import_trust_warning">Permissions, saved data and the WebView origin are not carried over.</string>
+    <string name="ux_import_storage_kept">Saved data: kept</string>
+    <string name="ux_import_new_permissions">New permissions: %1$s</string>
+    <string name="ux_import_now_required">A permission changed from optional to required.</string>
+    <string name="ux_import_downgrade">This is a downgrade.</string>
+    <string name="ux_import_not_run">Nothing starts now. Select the Input from the session Input menu after installing.</string>
+    <string name="ux_import_install">Install</string>
+    <string name="ux_import_failed">Cannot apply</string>
+    <string name="ux_import_failed_message">The update failed. The previous version is kept.</string>
+    <string name="ux_storage_migration">Migrate saved data</string>
+    <string name="ux_storage_migration_message">Old saved data can be copied to the new trust identity. The original stays. WebView localStorage is not migrated.</string>
+    <string name="ux_migrate">Migrate</string>
+    <string name="ux_do_not_migrate">Do not migrate</string>
+    <string name="ux_migrated">%1$d items migrated</string>
+    <string name="ux_migration_failed">Cannot migrate</string>
+    <string name="ux_migration_failed_message">Saved data could not be migrated</string>
+
+    <!-- Package assessment labels -->
+    <string name="ux_update_install">New install</string>
+    <string name="ux_update_update">Update</string>
+    <string name="ux_update_reinstall">Reinstall (same version or incomparable)</string>
+    <string name="ux_update_downgrade">Downgrade</string>
+    <string name="ux_update_trust_change">Trust identity change (not a normal update)</string>
+    <string name="ux_trust_same">Same signing key</string>
+    <string name="ux_trust_signer_changed">Signing key changed</string>
+    <string name="ux_trust_signature_removed">Signature removed</string>
+    <string name="ux_trust_signature_added">Unsigned to signed</string>
+    <string name="ux_trust_unsigned_same">Unsigned (same install ID)</string>
+    <string name="ux_trust_unsigned_changed">Unsigned install ID changed</string>
+
+    <!-- W2IN Input permission prompt -->
+    <string name="ux_input_permission_title">Input permissions</string>
+    <string name="ux_input_permission_message">%1$s requests the following permissions.</string>
+    <string name="ux_input_permission_required">Required: </string>
+    <string name="ux_input_permission_optional">Optional: </string>
+    <string name="ux_input_permission_unsigned">This package is unsigned. Check where it came from.</string>
+    <string name="ux_allow_all">Allow all</string>
+    <string name="ux_required_only">Required only</string>
 </resources>

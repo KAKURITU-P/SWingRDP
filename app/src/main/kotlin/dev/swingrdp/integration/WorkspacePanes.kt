@@ -5,11 +5,12 @@ import android.content.Context
 import android.graphics.Rect
 import android.view.View
 import android.widget.FrameLayout
+import dev.swingrdp.app.R
 import kotlin.math.abs
 
 /** Resolves local pane geometry without changing the remote desktop's dimensions. */
 internal class WorkspacePanes(context: Context) : FrameLayout(context) {
-    enum class Placement(val label: String) { AUTO("自動"), STACKED("上下"), SIDE_BY_SIDE("左右") }
+    enum class Placement { AUTO, STACKED, SIDE_BY_SIDE }
     data class Fold(val bounds: Rect, val vertical: Boolean)
     data class Regions(val display: Rect, val input: Rect?, val sideBySide: Boolean, val hingeUsed: Boolean)
 
@@ -121,3 +122,12 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
         }
     }
 }
+
+/** Localized name for the Input placement choices. */
+internal fun WorkspacePanes.Placement.label(context: Context): String = context.getString(
+    when (this) {
+        WorkspacePanes.Placement.AUTO -> R.string.ux_placement_auto
+        WorkspacePanes.Placement.STACKED -> R.string.ux_placement_stacked
+        WorkspacePanes.Placement.SIDE_BY_SIDE -> R.string.ux_placement_side_by_side
+    },
+)

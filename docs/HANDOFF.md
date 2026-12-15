@@ -97,6 +97,16 @@ WingRDP本家 `main-client/.../MainActivity.kt` の接続フォームと比較�
 - Legacy TCPは既定無効・明示的な有効化・IPv4 `127.0.0.1:3390`。接続元認証がないことを利用者向けにも明記する。
 - 旧Runtimeを維持する構成ではHostとの別UIDを保つ。W2IN側はWebコンテンツ、origin、世代、権限、ネットワークを制限し、ブリッジはHost側で認可する。異なる信頼境界として検証する。
 
+## WingRDP UI移植（2026-12-15、feature/wingrdp-faithful-ui）
+
+- WingRDP `f2656aa`（v1.4.2）をUIの原本として、`WingUi` を共通デザイン基盤に拡張した。配色は本家と同一、タイトル20sp・48/40/48/16、接続フォーム32dp、設定24dp、角丸なし1dp境界の48dp箱型部品、アンカー付きSpinner、accentの主操作とbuttonの副操作を踏襲した。
+- 接続画面: プリセットをAlertDialogからSpinnerへ変更。Inputは現在値を表示するコンパクトなSpinnerへ変更し、全一覧を常時展開しない。パスワードは `PasswordTransformationMethod` で既定マスク。詳細設定は専用 `SettingsActivity` に分離した。
+- 設定画面: 表示言語・テーマ・システムバー・ドメイン・証明書・Input配置・分割比率・内蔵Input設定・Legacy TCP・W2IN Input管理・アプリ情報をまとめ、保存／破棄／Backを本家に合わせた。Legacy TCPは保存時にDisplay側で適用する。
+- 接続中のInputメニュー: 固定ヘッダー・スクロール領域・固定フッターに再構成。Input一覧を主役にし、表示切替をフッター、再接続・切断・接続画面・設定を二次メニューへ分離した。Back／IME／全画面復帰と、同一Input復帰時のTransport再接続の既存動作は維持した。
+- Input管理: 一覧と詳細の2段にし、版・ロールバック・権限・保存データ・移行・削除・取込の既存機能を維持したまま、WingRDPの配色・余白・箱型部品へ統一した。
+- 文言はすべて `ux_strings.xml`（英語）と `values-ja/ux_strings.xml`（日本語）へ移動した。
+- 検証: Debugビルド、Host JVMテスト、Lint、既存WingRDP鍵（証明書SHA-256 `7fbd1083…`）によるRelease署名に成功。検証APKは `build/ui-port/SWingRDP.apk`。実機での目視・操作、Fold、回転、Activity再生成は未検証。詳細は [WingRDP UI移植](wingrdp-ui-port.md)。
+
 ## 再開手順と完了条件
 
 リポジトリルートで最初に `git status --short --branch` を実行し、現在の枝と手元の変更を確認します。上流は別担当が開発中です。W2Inの現行仕様・Release・SDK／Schemaを固定コミットと比較し、前提が変わっていれば先に計画を更新してください。
