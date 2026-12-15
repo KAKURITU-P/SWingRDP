@@ -41,6 +41,9 @@ internal data class CertificateRejection(
     val timeInvalid: Boolean get() = has(REASON_TIME_INVALID)
     val unverifiedChain: Boolean get() = has(REASON_UNVERIFIED)
 
+    /** A changed or replaced pin must stay visible outside collapsible details. */
+    val requiresChangeWarning: Boolean get() = changed || pinMismatch
+
     /**
      * True when the failure may be overridden by an explicitly verified pin.
      *
