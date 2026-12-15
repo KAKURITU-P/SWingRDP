@@ -13,6 +13,9 @@ public final class FreerdpSession {
         void cursorBitmap(FreerdpSession session, byte[] rgba, int hotX, int hotY, int width, int height);
         void cursorPos(FreerdpSession session, int x, int y);
         void cursorVisibility(FreerdpSession session, boolean visible);
+        void certificateRejected(FreerdpSession session, String host, int port, String fingerprint,
+                                 String subject, String issuer, String notBefore, String notAfter,
+                                 int flags, int reasons);
     }
     private final Listener listener;
 
@@ -39,6 +42,12 @@ public final class FreerdpSession {
     public void onCursorHide() { listener.cursorVisibility(this, false); }
     public void onCursorDefault() { listener.cursorVisibility(this, true); }
     public void onRemoteClipboardChanged(String text) {}
+    public void onCertificateRejected(String host, int port, String fingerprint, String subject,
+                                      String issuer, String notBefore, String notAfter,
+                                      int flags, int reasons) {
+        listener.certificateRejected(this, host, port, fingerprint, subject, issuer,
+            notBefore, notAfter, flags, reasons);
+    }
 
     private native int nativeConnect(Surface surface, String host, int port, String username,
         String password, String domain, int width, int height, String directory, int quality,

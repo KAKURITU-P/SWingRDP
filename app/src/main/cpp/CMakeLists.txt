@@ -4,6 +4,10 @@ project(wingrdp LANGUAGES C)
 # 事前ビルドした FreeRDP（install prefix）へのパスは Gradle から渡す
 set(FREERDP_INSTALL_ROOT "" CACHE PATH "FreeRDP install root")
 
+# OpenSSL headers matching the copy FreeRDP was built against. FreeRDP
+# exports the OpenSSL symbols on Android, so no extra link library is needed.
+set(OPENSSL_INCLUDE_DIR "" CACHE PATH "OpenSSL include directory used by FreeRDP")
+
 add_library(wingrdp SHARED wingrdp.c surface_renderer.c)
 
 target_include_directories(wingrdp PRIVATE
@@ -11,6 +15,9 @@ target_include_directories(wingrdp PRIVATE
     ${FREERDP_INSTALL_ROOT}/include/freerdp3
     ${FREERDP_INSTALL_ROOT}/include/winpr3
 )
+if (OPENSSL_INCLUDE_DIR)
+    target_include_directories(wingrdp PRIVATE ${OPENSSL_INCLUDE_DIR})
+endif()
 
 # 事前ビルドされた FreeRDP / WinPR をインポート
 add_library(freerdp3 SHARED IMPORTED)

@@ -3,4 +3,5 @@ Copyright 2026 かくりつ（確率P）.
 Licensed under the Apache License, Version 2.0. See SWingRDP-LICENSE in this directory.
 SWingRDP adapts PadActivity, KeyboardView, KeyLayout, TouchPadView, settings and the pad resources.
 SWingRDP also adapts the WingRDP Display UI patterns and the FreeRDP JNI session wrapper from the same upstream commit.
+SWingRDP adapts the certificate review and trust helpers from WingRDP v1.5.0.
 Upstream source: https://github.com/KAKURITU-P/WingRDP/tree/f2656aa0c01b873eceffe755f3270c03134f9019

@@ -39,7 +39,8 @@ class SettingsActivity : Activity() {
     private var pendingCustomQuality = 0
     private lateinit var immersive: Switch
     private lateinit var domainField: EditText
-    private lateinit var fingerprintField: EditText
+    private lateinit var trustContainer: LinearLayout
+    private lateinit var trustStore: CertificateTrust.Store
     private lateinit var placementSpinner: Spinner
     private lateinit var ratioSlider: SeekBar
     private lateinit var ratioLabel: TextView
@@ -63,9 +64,7 @@ class SettingsActivity : Activity() {
         val placement = intent.getStringExtra(EXTRA_PLACEMENT)
             ?.let { name -> placements.firstOrNull { it.name == name } } ?: WorkspacePanes.Placement.AUTO
         val domain = intent.getStringExtra(EXTRA_DOMAIN).orEmpty()
-        val fingerprint = intent.getStringExtra(EXTRA_FINGERPRINT).orEmpty()
-        val host = intent.getStringExtra(EXTRA_HOST).orEmpty()
-        val port = intent.getStringExtra(EXTRA_PORT).orEmpty()
+        trustStore = CertificateTrustStore.from(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -106,19 +105,11 @@ class SettingsActivity : Activity() {
         root.addView(sectionHeading(getString(R.string.ux_rdp)))
         domainField = editText(R.string.ux_domain).apply { setText(domain) }
         root.addView(domainField)
-        fingerprintField = editText(R.string.ux_certificate_fingerprint).apply {
-            setText(fingerprint)
-            setTextIsSelectable(true)
-        }
-        root.addView(fingerprintField)
-        root.addView(hintText(getString(R.string.ux_certificate_explanation)))
-        if (host.isNotEmpty()) {
-            root.addView(label(
-                getString(R.string.ux_certificate_target, host, port.ifEmpty { "3389" }),
-                12f,
-                R.color.text_muted,
-            ).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
-        }
+        root.addView(sectionHeading(getString(R.string.ux_certificates)))
+        root.addView(hintText(getString(R.string.ux_certificates_hint)))
+        trustContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(trustContainer)
+        renderCertificateTrust()
         qualitySpinner = spinner(
             listOf(
                 getString(R.string.ux_quality_auto),
@@ -228,12 +219,6 @@ class SettingsActivity : Activity() {
     }
 
     private fun save() {
-        val fingerprint = ProfileStore.normalizeFingerprint(fingerprintField.text.toString())
-        if (fingerprint == null) {
-            fingerprintField.error = getString(R.string.ux_invalid_fingerprint)
-            fingerprintField.requestFocus()
-            return
-        }
         DisplayUi.save(
             this,
             languageValues[languageSpinner.selectedItemPosition],
@@ -249,7 +234,6 @@ class SettingsActivity : Activity() {
         Toast.makeText(this, R.string.ux_settings_saved, Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK, Intent()
             .putExtra(EXTRA_DOMAIN_RESULT, domainField.text.toString())
-            .putExtra(EXTRA_FINGERPRINT_RESULT, fingerprint)
             .putExtra(EXTRA_LEGACY_RESULT, legacy.isChecked))
         finish()
     }
@@ -257,6 +241,94 @@ class SettingsActivity : Activity() {
     private fun discard() {
         setResult(RESULT_CANCELED)
         finish()
+    }
+
+    private fun renderCertificateTrust() {
+        if (!::trustContainer.isInitialized) return
+        trustContainer.removeAllViews()
+        val snapshot = CertificateTrust.snapshot(trustStore)
+        if (snapshot.unreadable || snapshot.ignored > 0) {
+            trustContainer.addView(label(
+                getString(R.string.ux_certificates_corrupt),
+                13f,
+                R.color.error,
+            ).apply { setPadding(dp(4), dp(4), dp(4), dp(8)) })
+        }
+        if (snapshot.entries.isEmpty()) {
+            trustContainer.addView(label(
+                getString(R.string.ux_certificates_empty),
+                13f,
+                R.color.text_hint,
+            ).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+            return
+        }
+        for (entry in snapshot.entries) {
+            trustContainer.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(4), 0, dp(12))
+                addView(label(
+                    CertificateRejection.formatEndpoint(entry.host, entry.port),
+                    14f,
+                    R.color.text_strong,
+                ))
+                addView(label(entry.fingerprint, 12f, R.color.text_primary).apply {
+                    setTextIsSelectable(true)
+                })
+                if (entry.subject.isNotEmpty() || entry.issuer.isNotEmpty()) {
+                    addView(label(
+                        getString(
+                            R.string.ux_certificate_subject_issuer,
+                            entry.subject,
+                            entry.issuer,
+                        ),
+                        12f,
+                        R.color.text_hint,
+                    ))
+                }
+                addView(action(getString(R.string.ux_certificate_remove), alt = true) {
+                    confirmRemoveCertificate(entry)
+                })
+            })
+        }
+        trustContainer.addView(action(
+            getString(R.string.ux_certificate_remove_all),
+            alt = true,
+        ) { confirmRemoveAllCertificates() })
+    }
+
+    private fun confirmRemoveCertificate(entry: CertificateTrust.Entry) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ux_certificate_remove_title)
+            .setMessage(getString(
+                R.string.ux_certificate_remove_question,
+                CertificateRejection.formatEndpoint(entry.host, entry.port),
+            ))
+            .setNegativeButton(R.string.ux_cancel, null)
+            .setPositiveButton(R.string.ux_certificate_remove) { _, _ ->
+                if (CertificateTrust.remove(trustStore, entry.host, entry.port)) {
+                    renderCertificateTrust()
+                    Toast.makeText(this, R.string.ux_certificate_removed, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, R.string.ux_certificate_save_error, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun confirmRemoveAllCertificates() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ux_certificate_remove_all_title)
+            .setMessage(R.string.ux_certificate_remove_all_question)
+            .setNegativeButton(R.string.ux_cancel, null)
+            .setPositiveButton(R.string.ux_certificate_remove_all) { _, _ ->
+                if (CertificateTrust.clear(trustStore)) {
+                    renderCertificateTrust()
+                    Toast.makeText(this, R.string.ux_certificate_removed, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, R.string.ux_certificate_save_error, Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun updateCustomQualityVisibility() {
@@ -386,14 +458,10 @@ class SettingsActivity : Activity() {
 
     companion object {
         const val EXTRA_DOMAIN = "domain"
-        const val EXTRA_FINGERPRINT = "fingerprint"
-        const val EXTRA_HOST = "host"
-        const val EXTRA_PORT = "port"
         const val EXTRA_RATIO = "ratio"
         const val EXTRA_RATIO_KEY = "ratioKey"
         const val EXTRA_PLACEMENT = "placement"
         const val EXTRA_DOMAIN_RESULT = "resultDomain"
-        const val EXTRA_FINGERPRINT_RESULT = "resultFingerprint"
         const val EXTRA_LEGACY_RESULT = "resultLegacyTcp"
     }
 }

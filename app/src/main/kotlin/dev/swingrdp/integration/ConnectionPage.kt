@@ -150,34 +150,17 @@ internal class ConnectionPage(
         putString("custom", custom.text.toString())
     }
 
-    fun updateTrust(list: List<ProfileStore.Profile>, approved: RdpController.Address) {
-        val previous = profiles.getOrNull(selected)
-        profiles = list
-        val address = draftAddress() ?: return
-        if (address.host().equals(approved.host(), true) && address.port() == approved.port() &&
-            (fingerprint.isEmpty() || fingerprint == previous?.fingerprint)) {
-            fingerprint = approved.fingerprint()
-            fingerprintEndpoint = approved.host() to approved.port()
-        }
-    }
-
     fun refreshInputs() = inputSelector.refresh()
 
-    /** Domain and certificate pin of the connection being edited. */
+    /** Domain of the connection being edited. */
     fun connectionOptions(): Bundle = Bundle().apply {
         putString("domain", domain)
-        putString("fingerprint", fingerprint)
         putString("host", host.text.toString())
         putString("port", port.text.toString())
     }
 
-    fun applyConnectionOptions(domain: String, fingerprintInput: String) {
+    fun applyConnectionOptions(domain: String) {
         this.domain = domain
-        val normalized = ProfileStore.normalizeFingerprint(fingerprintInput) ?: return
-        if (normalized != fingerprint) {
-            fingerprintEndpoint = draftAddress()?.let { it.host() to it.port() }
-        }
-        fingerprint = normalized
     }
 
     private fun refreshPresetSpinner() {
