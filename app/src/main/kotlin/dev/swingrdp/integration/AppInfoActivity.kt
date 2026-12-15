@@ -45,7 +45,6 @@ class AppInfoActivity : Activity() {
         root.addView(label(
             getString(R.string.ux_app_developer, getString(R.string.ux_app_developer_name)),
         ))
-        root.addView(hintText(getString(R.string.ux_app_organization_note)))
         root.addView(action(getString(R.string.ux_app_project_name), alt = true) {
             open("https://github.com/KAKURITU-P/SWingRDP")
         })

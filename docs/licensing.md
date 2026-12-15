@@ -9,13 +9,9 @@ advice.
 SWingRDP is licensed under the Apache License 2.0 (`LICENSE`). The copyright
 line in the license appendix is `Copyright 2026 かくりつ（確率P）`.
 
-The name 有限Tok［浪漫きこう］ is a fictional organization name used for personal
-open-source development. It is not a corporation and is presented that way in
-the app.
-
 ## What the distributed Host APK actually contains
 
-Audited from the v1.0.0 release APK contents, the Gradle
+Audited from the release APK contents, the Gradle
 `releaseRuntimeClasspath`, and the bundled native libraries:
 
 | Component | Version | License | Attribution |
