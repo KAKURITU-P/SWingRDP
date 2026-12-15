@@ -11,6 +11,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.widget.AdapterView
+import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -30,6 +34,9 @@ import dev.swingrdp.app.R
 class SettingsActivity : Activity() {
     private lateinit var languageSpinner: Spinner
     private lateinit var themeSpinner: Spinner
+    private lateinit var qualitySpinner: Spinner
+    private lateinit var qualityCustomButton: Button
+    private var pendingCustomQuality = 0
     private lateinit var immersive: Switch
     private lateinit var domainField: EditText
     private lateinit var fingerprintField: EditText
@@ -112,6 +119,34 @@ class SettingsActivity : Activity() {
                 R.color.text_muted,
             ).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
         }
+        qualitySpinner = spinner(
+            listOf(
+                getString(R.string.ux_quality_auto),
+                getString(R.string.ux_quality_balanced),
+                getString(R.string.ux_quality_low),
+                getString(R.string.ux_quality_custom),
+            ),
+            AppSettings.connectionQuality(this).coerceIn(0, 3),
+        )
+        root.addView(field(getString(R.string.ux_connection_quality), qualitySpinner))
+        pendingCustomQuality = AppSettings.qualityCustom(this)
+        qualityCustomButton = action(getString(R.string.ux_quality_custom_button)) {
+            showCustomQualityDialog()
+        }
+        root.addView(qualityCustomButton)
+        qualitySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                updateCustomQualityVisibility()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        updateCustomQualityVisibility()
 
         // ---- Display and layout ----
         root.addView(sectionHeading(getString(R.string.ux_display_layout)))
@@ -202,6 +237,8 @@ class SettingsActivity : Activity() {
             languageValues[languageSpinner.selectedItemPosition],
             themeValues[themeSpinner.selectedItemPosition],
         )
+        AppSettings.setConnectionQuality(this, qualitySpinner.selectedItemPosition)
+        AppSettings.setQualityCustom(this, pendingCustomQuality)
         getSharedPreferences("interface", MODE_PRIVATE).edit()
             .putBoolean("immersiveSession", immersive.isChecked)
             .putString("inputPlacement", placements[placementSpinner.selectedItemPosition].name)
@@ -236,6 +273,131 @@ class SettingsActivity : Activity() {
                 })
                 .setPositiveButton(android.R.string.ok, null).show()
         }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun updateCustomQualityVisibility() {
+        if (!::qualityCustomButton.isInitialized) return
+        val custom = qualitySpinner.selectedItemPosition == AppSettings.QUALITY_CUSTOM
+        qualityCustomButton.visibility = if (custom) View.VISIBLE else View.GONE
+    }
+
+    private fun checkBox(label: String, checked: Boolean) = CheckBox(this).apply {
+        text = label
+        isChecked = checked
+        textSize = 14f
+        setTextColor(getColor(R.color.text_strong))
+        setPadding(0, dp(4), 0, dp(4))
+    }
+
+    private fun showCustomQualityDialog() {
+        val connectionLabels = listOf(
+            getString(R.string.ux_connection_auto),
+            getString(R.string.ux_connection_lan),
+            getString(R.string.ux_connection_broadband_high),
+            getString(R.string.ux_connection_broadband_low),
+            getString(R.string.ux_connection_wan),
+            getString(R.string.ux_connection_modem),
+        )
+        val connectionValues = listOf(
+            AppSettings.CONNECTION_AUTODETECT,
+            AppSettings.CONNECTION_LAN,
+            AppSettings.CONNECTION_BROADBAND_HIGH,
+            AppSettings.CONNECTION_BROADBAND_LOW,
+            AppSettings.CONNECTION_WAN,
+            AppSettings.CONNECTION_MODEM,
+        )
+        val current = pendingCustomQuality
+        val currentType = AppSettings.customConnectionType(current)
+        val connectionSpinner = spinner(
+            connectionLabels,
+            connectionValues.indexOf(currentType).coerceAtLeast(0),
+        )
+        val h264 = checkBox(
+            getString(R.string.ux_custom_h264),
+            current and AppSettings.CUSTOM_H264 != 0,
+        )
+        val remoteFx = checkBox(
+            getString(R.string.ux_custom_remotefx),
+            current and AppSettings.CUSTOM_REMOTEFX != 0,
+        )
+        val compression = checkBox(
+            getString(R.string.ux_custom_compression),
+            current and AppSettings.CUSTOM_COMPRESSION != 0,
+        )
+        val effects = checkBox(
+            getString(R.string.ux_custom_disable_effects),
+            current and AppSettings.CUSTOM_DISABLE_EFFECTS != 0,
+        )
+        val fontSmoothing = checkBox(
+            getString(R.string.ux_custom_font_smoothing),
+            current and AppSettings.CUSTOM_FONT_SMOOTHING != 0,
+        )
+        val composition = checkBox(
+            getString(R.string.ux_custom_desktop_composition),
+            current and AppSettings.CUSTOM_DESKTOP_COMPOSITION != 0,
+        )
+
+        fun applyRecommended(flags: Int) {
+            h264.isChecked = flags and AppSettings.CUSTOM_H264 != 0
+            remoteFx.isChecked = flags and AppSettings.CUSTOM_REMOTEFX != 0
+            compression.isChecked = flags and AppSettings.CUSTOM_COMPRESSION != 0
+            effects.isChecked = flags and AppSettings.CUSTOM_DISABLE_EFFECTS != 0
+            fontSmoothing.isChecked = flags and AppSettings.CUSTOM_FONT_SMOOTHING != 0
+            composition.isChecked = flags and AppSettings.CUSTOM_DESKTOP_COMPOSITION != 0
+        }
+
+        // Ignore the initial callback so the saved checkboxes are kept when the
+        // dialog opens; only a user change of the connection type applies presets.
+        var selectedConnection = connectionSpinner.selectedItemPosition
+        connectionSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                if (position == selectedConnection) return
+                selectedConnection = position
+                applyRecommended(AppSettings.recommendedCustomQuality(connectionValues[position]))
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(field(getString(R.string.ux_custom_connection_type), connectionSpinner))
+            addView(h264)
+            addView(remoteFx)
+            addView(compression)
+            addView(effects)
+            addView(fontSmoothing)
+            addView(composition)
+            addView(TextView(this@SettingsActivity).apply {
+                text = getString(R.string.ux_custom_quality_hint)
+                textSize = 12f
+                setTextColor(getColor(R.color.text_hint))
+                setPadding(0, dp(12), 0, 0)
+            })
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ux_custom_quality_title)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                var flags = connectionValues[connectionSpinner.selectedItemPosition] shl
+                    AppSettings.CUSTOM_CONNECTION_SHIFT
+                if (h264.isChecked) flags = flags or AppSettings.CUSTOM_H264
+                if (remoteFx.isChecked) flags = flags or AppSettings.CUSTOM_REMOTEFX
+                if (compression.isChecked) flags = flags or AppSettings.CUSTOM_COMPRESSION
+                if (effects.isChecked) flags = flags or AppSettings.CUSTOM_DISABLE_EFFECTS
+                if (fontSmoothing.isChecked) flags = flags or AppSettings.CUSTOM_FONT_SMOOTHING
+                if (composition.isChecked) flags = flags or AppSettings.CUSTOM_DESKTOP_COMPOSITION
+                pendingCustomQuality = flags
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     companion object {

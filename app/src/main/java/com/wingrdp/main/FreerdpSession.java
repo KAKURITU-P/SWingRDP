@@ -20,9 +20,10 @@ public final class FreerdpSession {
     public static void requireNativeLibrary() { /* Class initialization verifies the native loader. */ }
 
     public void connect(Surface surface, String host, int port, String username, String password,
-                        String domain, int width, int height, String directory, String fingerprint) {
+                        String domain, int width, int height, String directory, int quality,
+                        int qualityCustom, String fingerprint) {
         int status = nativeConnect(surface, host, port, username, password, domain, width, height,
-            directory, 0, 0, false, 0, false, fingerprint);
+            directory, quality, qualityCustom, false, 0, false, fingerprint);
         if (status != 0) onDisconnected("nativeConnect failed (" + status + ")");
     }
 
