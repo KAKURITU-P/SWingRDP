@@ -186,6 +186,28 @@ a live redirect server test is not available in this environment.
 6. A successful pinned connection records the trust entry. A failed one does
    not.
 
+## Certificate dialog layout
+
+The review dialog is bounded to the visible window instead of growing with its
+content:
+
+- Width is `min(frameWidth - 32dp, 640dp)` and height is
+  `min(frameHeight * 0.92, 680dp)`.
+- Certificate details, the name-mismatch warning, the fingerprint field and
+  the match status live in a `BoundedScrollView`.
+- The approve/cancel buttons stay in AlertDialog's button panel, outside the
+  scroll area.
+- The scroll height reserves title/button space scaled by the system font
+  scale.
+- The dialog window uses `SOFT_INPUT_ADJUST_RESIZE`; a global layout listener
+  recomputes the bounds when the IME opens or the window changes.
+- The fingerprint field uses `IME_FLAG_NO_EXTRACT_UI` so landscape does not
+  open the full-screen editor.
+- The name mismatch is explained once, next to the fingerprint field, instead
+  of repeating a short reason in the reason list.
+
+`CertificateDialogBounds` contains the pure sizing rules.
+
 ## Tests
 
 JVM tests added:
@@ -201,6 +223,8 @@ JVM tests added:
 - `CertificateTrustMigrationTest` covers preset-to-endpoint import,
   normalization, duplicate pins, conflicts with existing entries, write
   failure and invalid legacy data.
+- `CertificateDialogBoundsTest` covers landscape, portrait, small windows,
+  tiny frames, scroll limits and larger font scales.
 
 The native callback path is compile-verified and linked against the FreeRDP
 OpenSSL symbols. It has not been executed against a local TLS server or a real

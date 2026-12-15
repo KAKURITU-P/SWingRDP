@@ -9,6 +9,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -19,6 +20,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -294,15 +296,32 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    private fun certificateText(
+        value: String,
+        selectable: Boolean = false,
+        top: Int = 0,
+        colorRes: Int = R.color.text_primary,
+    ): TextView = TextView(this).apply {
+        text = value
+        textSize = 14f
+        setTextColor(getColor(colorRes))
+        setPadding(0, dp(top), 0, 0)
+        if (selectable) setTextIsSelectable(true)
+    }
+
     private fun showCertificateReview(review: CertificateRejection) {
         val previous = CertificateTrust.snapshot(trustStore).entryFor(review.host, review.port)
         val changed = review.changedFrom(previous?.fingerprint)
         val reasons = certificateReasonLabels(review)
-        val note = buildString {
+        val offered = review.normalizedFingerprint.ifEmpty {
+            getString(R.string.ux_certificate_unknown)
+        }
+        val header = buildString {
             append(getString(R.string.ux_certificate_endpoint, review.endpoint())).append("\n\n")
             append(getString(R.string.ux_certificate_fingerprint_label)).append('\n')
-            append(review.normalizedFingerprint.ifEmpty { getString(R.string.ux_certificate_unknown) })
-            append("\n\n")
+            append(offered)
+        }
+        val footer = buildString {
             append(getString(R.string.ux_certificate_subject, review.subject.ifEmpty { getString(R.string.ux_certificate_unknown) }))
             append('\n')
             append(getString(R.string.ux_certificate_issuer, review.issuer.ifEmpty { getString(R.string.ux_certificate_unknown) }))
@@ -310,11 +329,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             append(getString(R.string.ux_certificate_valid_from, review.notBefore.ifEmpty { getString(R.string.ux_certificate_unknown) }))
             append('\n')
             append(getString(R.string.ux_certificate_valid_until, review.notAfter.ifEmpty { getString(R.string.ux_certificate_unknown) }))
-            append("\n\n")
-            append(getString(R.string.ux_certificate_reasons_label)).append('\n')
-            reasons.forEach { append("• ").append(it).append('\n') }
-            if (review.hostnameMismatch) {
-                append('\n').append(getString(R.string.ux_certificate_name_mismatch_warning)).append('\n')
+            if (reasons.isNotEmpty()) {
+                append("\n\n")
+                append(getString(R.string.ux_certificate_reasons_label)).append('\n')
+                reasons.forEach { append("• ").append(it).append('\n') }
             }
             if (changed) {
                 append('\n')
@@ -332,75 +350,46 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 append(getString(R.string.ux_certificate_cannot_trust))
             }
         }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(TextView(this@DisplayActivity).apply {
-                text = note
-                textSize = 14f
-                setTextColor(getColor(R.color.text_primary))
-                setTextIsSelectable(true)
-            })
-        }
-        var comparison: EditText? = null
-        if (review.canTrust) {
-            content.addView(action(getString(R.string.ux_certificate_copy_fingerprint), alt = true) {
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-                    "SHA-256", review.normalizedFingerprint,
-                ))
-                android.widget.Toast.makeText(
-                    this, R.string.ux_certificate_copied, android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            comparison = editText(R.string.ux_certificate_compare_hint).apply {
+        val comparison = if (review.canTrust) {
+            editText(R.string.ux_certificate_compare_hint).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 setSingleLine(false)
                 minLines = 2
+                maxLines = 4
             }
-            content.addView(comparison, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(8)
-            })
-            content.addView(hintText(getString(R.string.ux_certificate_compare_explanation)))
+        } else {
+            null
         }
+        val matchStatus = if (review.canTrust) certificateText("", colorRes = R.color.text_hint) else null
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
+            addView(certificateText(header, selectable = true))
+            if (review.hostnameMismatch) {
+                addView(certificateText(
+                    getString(R.string.ux_certificate_name_mismatch_warning),
+                    top = 8,
+                    colorRes = R.color.error,
+                ))
+            }
+            if (comparison != null && matchStatus != null) {
+                addView(certificateText(getString(R.string.ux_certificate_compare_label), top = 12))
+                addView(comparison)
+                addView(matchStatus, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            }
+            addView(certificateText(footer, selectable = true, top = 12))
+        }
+        val scroll = BoundedScrollView(this).apply { addView(content) }
         val builder = AlertDialog.Builder(this)
             .setTitle(
                 if (changed) R.string.ux_certificate_change_title
                 else R.string.ux_certificate_review_title,
             )
-            .setView(ScrollView(this).apply { addView(content) })
+            .setView(scroll)
             .setNegativeButton(if (review.canTrust) R.string.ux_cancel else R.string.ux_close, null)
         if (review.canTrust) builder.setPositiveButton(R.string.ux_certificate_accept, null)
         val dialog = builder.create()
-        dialog.setOnShowListener {
-            val field = comparison ?: return@setOnShowListener
-            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                ?: return@setOnShowListener
-            fun endpointMatches() = review.matchesEndpoint(
-                rdp.lastAddress().host(), rdp.lastAddress().port(),
-            )
-            positive.isEnabled = false
-            field.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(
-                    value: CharSequence?, start: Int, count: Int, after: Int,
-                ) = Unit
-                override fun onTextChanged(
-                    value: CharSequence?, start: Int, before: Int, count: Int,
-                ) = Unit
-                override fun afterTextChanged(value: Editable?) {
-                    positive.isEnabled = endpointMatches() &&
-                        review.canConfirm(value?.toString().orEmpty())
-                }
-            })
-            positive.setOnClickListener {
-                if (!endpointMatches() || !review.canConfirm(field.text.toString())) {
-                    return@setOnClickListener
-                }
-                startSessionService()
-                rdp.retryWithCertificate(review)
-                dialog.dismiss()
-            }
-        }
         certificateDialog = dialog
         dialog.setOnDismissListener {
             if (certificateDialog === dialog) certificateDialog = null
@@ -408,12 +397,120 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             rdp.dismissCertificate(review)
         }
         dialog.show()
+        fitCertificateDialog(dialog, scroll, comparison)
+        if (comparison != null && matchStatus != null) {
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE) ?: return
+            fun endpointMatches() = review.matchesEndpoint(
+                rdp.lastAddress().host(), rdp.lastAddress().port(),
+            )
+            fun refresh() {
+                val value = comparison.text.toString()
+                val confirmed = review.canConfirm(value)
+                positive.isEnabled = endpointMatches() && confirmed
+                when {
+                    value.isBlank() -> { matchStatus.text = "" }
+                    confirmed -> {
+                        matchStatus.setText(R.string.ux_certificate_compare_match)
+                        matchStatus.setTextColor(getColor(R.color.success))
+                    }
+                    else -> {
+                        matchStatus.setText(R.string.ux_certificate_compare_mismatch)
+                        matchStatus.setTextColor(getColor(R.color.error))
+                    }
+                }
+            }
+            positive.isEnabled = false
+            comparison.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    value: CharSequence?, start: Int, count: Int, after: Int,
+                ) = Unit
+                override fun onTextChanged(
+                    value: CharSequence?, start: Int, before: Int, count: Int,
+                ) = Unit
+                override fun afterTextChanged(value: Editable?) = refresh()
+            })
+            positive.setOnClickListener {
+                if (!endpointMatches() || !review.canConfirm(comparison.text.toString())) {
+                    return@setOnClickListener
+                }
+                startSessionService()
+                rdp.retryWithCertificate(review)
+                dialog.dismiss()
+            }
+            refresh()
+        }
+    }
+
+    /**
+     * Keeps the dialog and its scrolling content inside the visible window.
+     * The frame shrinks when the IME opens, so the button panel stays reachable
+     * while the certificate details and fingerprint field scroll.
+     */
+    private fun fitCertificateDialog(
+        dialog: AlertDialog,
+        scroll: BoundedScrollView,
+        input: EditText?,
+    ) {
+        val window = dialog.window ?: return
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED,
+        )
+        val decor = window.decorView
+        fun updateBounds() {
+            if (!dialog.isShowing) return
+            val frame = Rect()
+            decor.getWindowVisibleDisplayFrame(frame)
+            if (frame.width() <= 0 || frame.height() <= 0) return
+            val density = resources.displayMetrics.density
+            val size = CertificateDialogBounds.dialog(frame.width(), frame.height(), density)
+            val attributes = window.attributes
+            if (attributes.width != size.width || attributes.height != size.height)
+                window.setLayout(size.width, size.height)
+            val maxScroll = CertificateDialogBounds.scroll(
+                frame.height(), density, resources.configuration.fontScale,
+            )
+            if (scroll.maxHeight != maxScroll) {
+                scroll.maxHeight = maxScroll
+                scroll.requestLayout()
+                val focused = input?.takeIf { it.hasFocus() }
+                if (focused != null) focused.post {
+                    scroll.requestChildRectangleOnScreen(
+                        focused,
+                        Rect(0, 0, focused.width, focused.height),
+                        false,
+                    )
+                }
+            }
+        }
+        decor.viewTreeObserver.addOnGlobalLayoutListener { updateBounds() }
+        decor.post { updateBounds() }
+    }
+
+    /** ScrollView whose measured height can be capped while the window resizes. */
+    private class BoundedScrollView(context: Context) : ScrollView(context) {
+        var maxHeight: Int = Int.MAX_VALUE
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val bounded = if (maxHeight == Int.MAX_VALUE ||
+                android.view.View.MeasureSpec.getMode(heightMeasureSpec) ==
+                android.view.View.MeasureSpec.EXACTLY
+            ) {
+                heightMeasureSpec
+            } else {
+                val available = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
+                android.view.View.MeasureSpec.makeMeasureSpec(
+                    minOf(maxHeight, available),
+                    android.view.View.MeasureSpec.AT_MOST,
+                )
+            }
+            super.onMeasure(widthMeasureSpec, bounded)
+        }
     }
 
     private fun certificateReasonLabels(review: CertificateRejection): List<String> {
         val labels = mutableListOf<String>()
         if (review.unverifiedChain) labels += getString(R.string.ux_certificate_reason_unverified)
-        if (review.hostnameMismatch) labels += getString(R.string.ux_certificate_reason_host)
         if (review.expired) labels += getString(R.string.ux_certificate_reason_expired)
         if (review.notYetValid) labels += getString(R.string.ux_certificate_reason_not_yet_valid)
         if (review.timeInvalid) labels += getString(R.string.ux_certificate_reason_time_unknown)
@@ -423,7 +520,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         if (review.redirected) labels += getString(R.string.ux_certificate_reason_redirect)
         if (review.gateway) labels += getString(R.string.ux_certificate_reason_gateway)
         if (review.legacy) labels += getString(R.string.ux_certificate_reason_legacy)
-        if (labels.isEmpty()) labels += getString(R.string.ux_certificate_reason_unverified)
+        // A name mismatch is explained once, above the fingerprint field.
+        if (labels.isEmpty() && !review.hostnameMismatch)
+            labels += getString(R.string.ux_certificate_reason_unverified)
         return labels
     }
 

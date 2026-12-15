@@ -19,8 +19,8 @@ android {
         manifestPlaceholders["swingAppLabel"] = hostLabel
         minSdk = 33
         targetSdk = 34
-        versionCode = 25
-        versionName = "1.1.3"
+        versionCode = 26
+        versionName = "1.1.4"
         ndk.abiFilters += "arm64-v8a"
     }
     sourceSets.named("main") {
