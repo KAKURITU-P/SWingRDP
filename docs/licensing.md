@@ -62,16 +62,40 @@ the W2IN repositories; it was not made here.
 `AppInfoActivity` is opened from Settings. It shows:
 
 - app name, version and version code, developer, project URL;
-- the fictional-organization note;
 - the SWingRDP license and each third-party component;
 - version, license, copyright (where known), upstream URL, full license text
   and the component NOTICE;
 - the W2IN package boundary and the build-only note.
 
-All texts are read from `assets/licenses`; no network access is needed. The
-same license text is shared between Apache-2.0 components, while each
-component keeps its own copyright/NOTICE entry. Japanese and English UI
-strings are in `values/ux_strings.xml` and `values-ja/ux_strings.xml`.
+All texts are read from `assets/licenses` through
+`LicenseCatalog.assetPath(name)`, which is the single definition of the
+`licenses/` prefix; no network access is needed. The same license text is
+shared between Apache-2.0 components, while each component keeps its own
+copyright/NOTICE entry. Japanese and English UI strings are in
+`values/ux_strings.xml` and `values-ja/ux_strings.xml`.
+
+## License asset manifest and verification
+
+`third-party/license-assets.txt` is the single list of shipped license files:
+
+```text
+<asset name in assets/licenses/>    <source path in the repository>
+```
+
+It includes the app's own `LICENSE` as `SWingRDP-LICENSE` and every component
+notice. `release-tools/Build-Apk.ps1` copies exactly this list and, after
+signing, opens the final APK and checks for every entry:
+
+- the `assets/licenses/<name>` path exists;
+- the entry is not empty;
+- its SHA-256 matches the source file.
+
+`LicenseAssetsTest` verifies the same manifest from the JVM side: every
+catalog reference is listed, the app license maps to the repository `LICENSE`,
+sources exist and are non-empty, asset names are flat file names, and known
+license markers are present. This is a source/manifest test; the APK ZIP check
+is performed by the build script. Android AssetManager and the rendered dialog
+still require device verification.
 
 ## Repository documents changed
 

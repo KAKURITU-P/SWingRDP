@@ -141,7 +141,8 @@ class AppInfoActivity : Activity() {
     }
 
     private fun readAsset(name: String): String = try {
-        assets.open(name).bufferedReader().use { it.readText() }
+        assets.open(LicenseCatalog.assetPath(name)).bufferedReader().use { it.readText() }
+            .ifBlank { getString(R.string.ux_license_read_failed) }
     } catch (_: Exception) {
         getString(R.string.ux_license_read_failed)
     }

@@ -22,6 +22,17 @@ internal data class LicenseComponent(
  * Gradle release runtime classpath and the bundled native libraries.
  */
 internal object LicenseCatalog {
+    const val ASSET_DIR = "licenses"
+
+    /** The only path the app reads license texts from (APK assets). */
+    fun assetPath(name: String): String {
+        require(
+            name.isNotEmpty() && !name.contains('/') && !name.contains('\\') &&
+                name != "." && name != "..",
+        ) { "Invalid license asset name" }
+        return "$ASSET_DIR/$name"
+    }
+
     val thirdParty: List<LicenseComponent> = listOf(
         LicenseComponent(
             name = "WingRDP",

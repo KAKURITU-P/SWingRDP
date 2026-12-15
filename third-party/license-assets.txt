@@ -1,0 +1,14 @@
+# License assets packaged under assets/licenses/.
+# Format: <asset name><TAB><source path relative to the repository root>
+# Every file listed here is copied into the APK and verified after signing.
+SWingRDP-LICENSE	LICENSE
+ANDROIDX-WINDOW-NOTICE.txt	third-party/ANDROIDX-WINDOW-NOTICE.txt
+Apache-2.0.txt	third-party/Apache-2.0.txt
+EdDSA-CC0-LICENSE.txt	third-party/EdDSA-CC0-LICENSE.txt
+FreeRDP-LICENSE.txt	third-party/FreeRDP-LICENSE.txt
+Kotlin-NOTICE.txt	third-party/Kotlin-NOTICE.txt
+OpenSSL-LICENSE.txt	third-party/OpenSSL-LICENSE.txt
+THIRD_PARTY_NOTICES.txt	third-party/THIRD_PARTY_NOTICES.txt
+W2IN-LICENSE.txt	third-party/w2in/LICENSE
+W2IN-NOTICE.txt	third-party/w2in/NOTICE
+WingRDP-Input-NOTICE.txt	third-party/WingRDP-Input-NOTICE.txt
