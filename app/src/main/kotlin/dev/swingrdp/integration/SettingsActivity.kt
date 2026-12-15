@@ -66,13 +66,25 @@ class SettingsActivity : Activity() {
         val domain = intent.getStringExtra(EXTRA_DOMAIN).orEmpty()
         trustStore = CertificateTrustStore.from(this)
 
+        val horizontal = horizontalMargin()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.app_bg))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(horizontal, dp(16), horizontal, dp(16))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val edge = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout(),
+                )
+                view.setPadding(
+                    horizontal + edge.left, dp(16) + edge.top,
+                    horizontal + edge.right, dp(16) + edge.bottom,
+                )
+                insets
+            }
         }
         root.addView(title(getString(R.string.ux_settings)).apply {
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(8))
         })
 
         // ---- General ----
