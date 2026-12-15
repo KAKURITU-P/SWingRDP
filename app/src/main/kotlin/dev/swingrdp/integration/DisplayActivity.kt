@@ -25,6 +25,7 @@ import java.util.function.Consumer
 class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private val rdp = HostRuntime.rdp
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
+    private val trustStore by lazy { CertificateTrustStore.from(this) }
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -66,6 +67,16 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         hidePanel = state?.getBoolean("fullDisplay") ?: false
         try { profiles = ProfileStore.load(this) }
         catch (_: Exception) { profileStoreAvailable = false }
+        if (profileStoreAvailable && !CertificateTrustStore.profilePinMigrationDone(this)) {
+            val migrated = CertificateTrustMigration.migrate(trustStore, profiles)
+            if (migrated.complete) CertificateTrustStore.markProfilePinMigrationDone(this)
+            android.util.Log.i(
+                "SWingRdpCertificate",
+                "preset pin migration imported=${migrated.imported} present=${migrated.alreadyPresent} " +
+                    "ambiguous=${migrated.ambiguousEndpoints} conflicting=${migrated.conflictingEndpoints} " +
+                    "failed=${migrated.failed}",
+            )
+        }
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -136,10 +147,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                     rdp.observe(observer)
                 }
 
-                override fun reconnect() = rdp.reconnect(
-                    AppSettings.connectionQuality(this@DisplayActivity),
-                    AppSettings.qualityCustom(this@DisplayActivity),
-                )
+                override fun reconnect() = reconnectRdp()
                 override fun disconnect() = rdp.stop()
                 override fun showConnectionScreen() {
                     showingProfiles = true
@@ -265,52 +273,96 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         fitDisplay()
         if (!session) input.release()
         rdp.takeCertificateToSave()?.let { approved ->
-            val updated = profiles.map { profile ->
-                if (profile.host.equals(approved.host(), ignoreCase = true) && profile.port == approved.port())
-                    profile.copy(fingerprint = approved.fingerprint())
-                else profile
-            }.toMutableList()
-            if (updated == profiles || saveProfiles(updated)) profilePage.updateTrust(profiles, approved)
+            val saved = CertificateTrust.record(
+                trustStore, approved.host(), approved.port(), approved.fingerprint(),
+                approved.subject(), approved.issuer(),
+            )
+            android.widget.Toast.makeText(
+                this,
+                if (saved) R.string.ux_certificate_trust_saved else R.string.ux_certificate_save_failed,
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
-        if (rdp.offeredCertificate().length == 64 && certificateDialog == null) showCertificateReview()
+        val review = rdp.certificateReview()
+        if (review != null && certificateDialog == null) showCertificateReview(review)
         if (session) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    private fun showCertificateReview() {
-        val fingerprint = rdp.offeredCertificate()
-        val address = rdp.lastAddress()
-        val previous = address.fingerprint()
-        val reason = if (previous.isEmpty()) {
-            getString(R.string.ux_certificate_untrusted)
-        } else {
-            getString(R.string.ux_certificate_changed)
-        }
+    private fun showCertificateReview(review: CertificateRejection) {
+        val previous = CertificateTrust.snapshot(trustStore).entryFor(review.host, review.port)
+        val changed = review.changedFrom(previous?.fingerprint)
+        val reasons = certificateReasonLabels(review)
         val note = buildString {
-            append(reason).append("\n\n")
-            append(getString(R.string.ux_certificate_endpoint)).append('\n')
-            append(address.host()).append(" · ").append(address.port()).append("\n\n")
-            append(getString(R.string.ux_certificate_offered)).append('\n')
-            append(fingerprint).append("\n\n")
-            append(getString(R.string.ux_certificate_verify_hint))
+            append(getString(R.string.ux_certificate_endpoint, review.endpoint())).append("\n\n")
+            append(getString(R.string.ux_certificate_fingerprint_label)).append('\n')
+            append(review.normalizedFingerprint.ifEmpty { getString(R.string.ux_certificate_unknown) })
+            append("\n\n")
+            append(getString(R.string.ux_certificate_subject, review.subject.ifEmpty { getString(R.string.ux_certificate_unknown) }))
+            append('\n')
+            append(getString(R.string.ux_certificate_issuer, review.issuer.ifEmpty { getString(R.string.ux_certificate_unknown) }))
+            append("\n\n")
+            append(getString(R.string.ux_certificate_valid_from, review.notBefore.ifEmpty { getString(R.string.ux_certificate_unknown) }))
+            append('\n')
+            append(getString(R.string.ux_certificate_valid_until, review.notAfter.ifEmpty { getString(R.string.ux_certificate_unknown) }))
+            append("\n\n")
+            append(getString(R.string.ux_certificate_reasons_label)).append('\n')
+            reasons.forEach { append("• ").append(it).append('\n') }
+            if (changed) {
+                append('\n')
+                append(getString(R.string.ux_certificate_previous_label)).append('\n')
+                append(previous?.fingerprint ?: getString(R.string.ux_certificate_unknown))
+                append('\n')
+            } else if (previous != null) {
+                append('\n')
+                append(getString(R.string.ux_certificate_matches_saved)).append('\n')
+            }
+            append('\n')
+            if (review.canTrust) {
+                append(getString(R.string.ux_certificate_verify_hint))
+            } else {
+                append(getString(R.string.ux_certificate_cannot_trust))
+            }
         }
-        val dialog = AlertDialog.Builder(this)
+        val builder = AlertDialog.Builder(this)
             .setTitle(
-                if (previous.isEmpty()) R.string.ux_certificate_review_title
-                else R.string.ux_certificate_change_title,
+                if (changed) R.string.ux_certificate_change_title
+                else R.string.ux_certificate_review_title,
             )
             .setMessage(note)
-            .setNegativeButton(R.string.ux_cancel) { _, _ -> rdp.dismissCertificate(fingerprint) }
-            .setPositiveButton(R.string.ux_certificate_accept) { _, _ ->
+            .setNegativeButton(if (review.canTrust) R.string.ux_cancel else R.string.ux_close, null)
+        if (review.canTrust) {
+            builder.setPositiveButton(R.string.ux_certificate_accept) { _, _ ->
                 startSessionService()
-                rdp.retryWithCertificate(address, fingerprint)
+                rdp.retryWithCertificate(review)
             }
-            .setOnCancelListener { rdp.dismissCertificate(fingerprint) }
-            .create()
+        }
+        val dialog = builder.create()
         certificateDialog = dialog
-        dialog.setOnDismissListener { if (certificateDialog === dialog) certificateDialog = null }
+        dialog.setOnDismissListener {
+            if (certificateDialog === dialog) certificateDialog = null
+            // Cancel, Back and dialog dismissal never retry.
+            rdp.dismissCertificate(review)
+        }
         dialog.show()
         dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
+    }
+
+    private fun certificateReasonLabels(review: CertificateRejection): List<String> {
+        val labels = mutableListOf<String>()
+        if (review.unverifiedChain) labels += getString(R.string.ux_certificate_reason_unverified)
+        if (review.hostnameMismatch) labels += getString(R.string.ux_certificate_reason_host)
+        if (review.expired) labels += getString(R.string.ux_certificate_reason_expired)
+        if (review.notYetValid) labels += getString(R.string.ux_certificate_reason_not_yet_valid)
+        if (review.timeInvalid) labels += getString(R.string.ux_certificate_reason_time_unknown)
+        if (review.unparsed) labels += getString(R.string.ux_certificate_reason_unparsed)
+        if (review.pinMismatch) labels += getString(R.string.ux_certificate_reason_pin)
+        if (review.endpointMismatch) labels += getString(R.string.ux_certificate_reason_endpoint)
+        if (review.redirected) labels += getString(R.string.ux_certificate_reason_redirect)
+        if (review.gateway) labels += getString(R.string.ux_certificate_reason_gateway)
+        if (review.legacy) labels += getString(R.string.ux_certificate_reason_legacy)
+        if (labels.isEmpty()) labels += getString(R.string.ux_certificate_reason_unverified)
+        return labels
     }
 
     private fun ratioKey() = if (expandedViewport) "inputPercentExpanded" else "inputPercentCompact"
@@ -355,12 +407,36 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun connect(profile: ProfileStore.Profile, password: String) {
         if (rdp.isActive) {
-            if (rdp.lastAddress() == profile.address()) showWorkspace()
+            if (sameTarget(rdp.lastAddress(), profileAddress(profile))) showWorkspace()
             else AlertDialog.Builder(this).setMessage(R.string.ux_connection_in_use)
                 .setPositiveButton(android.R.string.ok, null).show()
             return
         }
         start(profile, password)
+    }
+
+    /** Trust is endpoint-scoped; a preset only supplies the endpoint and credentials. */
+    private fun profileAddress(profile: ProfileStore.Profile) = RdpController.Address(
+        profile.host,
+        profile.port,
+        profile.user,
+        profile.domain,
+        CertificateTrust.fingerprintFor(trustStore, profile.host, profile.port).orEmpty(),
+    )
+
+    private fun sameTarget(left: RdpController.Address, right: RdpController.Address) =
+        left.host().equals(right.host(), ignoreCase = true) &&
+            left.port() == right.port() && left.user() == right.user() &&
+            left.domain() == right.domain()
+
+    /** Reconnect with the current quality settings and the current endpoint trust. */
+    private fun reconnectRdp() {
+        val address = rdp.lastAddress()
+        rdp.reconnect(
+            AppSettings.connectionQuality(this),
+            AppSettings.qualityCustom(this),
+            CertificateTrust.fingerprintFor(trustStore, address.host(), address.port()).orEmpty(),
+        )
     }
 
     private fun start(profile: ProfileStore.Profile, password: String) {
@@ -373,7 +449,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val (width, height) = DesktopSize.request(profile.resolution, widthHint, heightHint)
         startSessionService()
         rdp.start(
-            profile.address(), password, width, height, filesDir.absolutePath,
+            profileAddress(profile), password, width, height, filesDir.absolutePath,
             AppSettings.connectionQuality(this), AppSettings.qualityCustom(this),
         )
     }
@@ -420,9 +496,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val options = profilePage.connectionOptions()
         val intent = Intent(this, SettingsActivity::class.java)
             .putExtra(SettingsActivity.EXTRA_DOMAIN, options.getString("domain"))
-            .putExtra(SettingsActivity.EXTRA_FINGERPRINT, options.getString("fingerprint"))
-            .putExtra(SettingsActivity.EXTRA_HOST, options.getString("host"))
-            .putExtra(SettingsActivity.EXTRA_PORT, options.getString("port"))
             .putExtra(SettingsActivity.EXTRA_RATIO, ratio)
             .putExtra(SettingsActivity.EXTRA_RATIO_KEY, ratioKey())
             .putExtra(SettingsActivity.EXTRA_PLACEMENT, workspace.placement.name)
@@ -495,10 +568,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             .setItems(items) { _, index ->
                 when (index) {
                     0 -> { hidePanel = false; applySplit(); rdp.observe(observer) }
-                    1 -> rdp.reconnect(
-                        AppSettings.connectionQuality(this),
-                        AppSettings.qualityCustom(this),
-                    )
+                    1 -> reconnectRdp()
                     2 -> rdp.stop()
                     3 -> openSettings()
                     4 -> { showingProfiles = true; rdp.observe(observer) }
@@ -514,7 +584,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             if (resultCode == Activity.RESULT_OK && data != null) {
                 profilePage.applyConnectionOptions(
                     data.getStringExtra(SettingsActivity.EXTRA_DOMAIN_RESULT).orEmpty(),
-                    data.getStringExtra(SettingsActivity.EXTRA_FINGERPRINT_RESULT).orEmpty(),
                 )
                 applyLegacyTcp(
                     data.getBooleanExtra(SettingsActivity.EXTRA_LEGACY_RESULT, HostRuntime.legacy.isEnabled),

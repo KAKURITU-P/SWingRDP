@@ -15,6 +15,14 @@
 #include <freerdp/gdi/gdi.h>
 #include <freerdp/input.h>
 #include <freerdp/settings.h>
+#include <freerdp/crypto/crypto.h>
+/* FreeRDP's public headers hide OpenSSL, so certificate review includes it
+ * directly. The symbols are exported by libfreerdp3.so on Android. */
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/x509.h>
+#include <openssl/x509v3.h>
 #include <freerdp/channels/channels.h>
 #include <freerdp/channels/rdpgfx.h>
 #include <freerdp/client/cmdline.h>
@@ -39,6 +47,9 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <string.h>
+#include <ctype.h>
+#include <limits.h>
+#include <time.h>
 #include <unistd.h>
 
 #define TAG "WingRDP"
@@ -50,6 +61,24 @@
 #include "certificate_pin.h"
 #include <strings.h>
 #define CURSOR_MAX_DIMENSION 512
+
+/* Reason bits reported to CertificateRejection.kt (must stay in sync). */
+#define CERT_REJECT_HOST_MISMATCH (1 << 0)
+#define CERT_REJECT_EXPIRED (1 << 1)
+#define CERT_REJECT_NOT_YET_VALID (1 << 2)
+#define CERT_REJECT_CHANGED (1 << 3)
+#define CERT_REJECT_PIN_MISMATCH (1 << 4)
+#define CERT_REJECT_ENDPOINT_MISMATCH (1 << 5)
+#define CERT_REJECT_REDIRECT (1 << 6)
+#define CERT_REJECT_GATEWAY (1 << 7)
+#define CERT_REJECT_LEGACY (1 << 8)
+#define CERT_REJECT_UNPARSED (1 << 9)
+#define CERT_REJECT_TIME_INVALID (1 << 10)
+#define CERT_REJECT_UNVERIFIED (1 << 11)
+
+#define CERT_TEXT 512
+#define CERT_HOST 256
+#define CERT_TIME 64
 
 /* Custom quality bit flags (must match AppSettings.kt). */
 #define CUSTOM_COMPRESSION (1 << 0)
@@ -66,6 +95,14 @@ typedef struct {
     SurfaceRenderer* renderer;
     char approvedFingerprint[65];
     char rejectedFingerprint[65];
+    char rejectedHost[CERT_HOST];
+    UINT16 rejectedPort;
+    char rejectedSubject[CERT_TEXT];
+    char rejectedIssuer[CERT_TEXT];
+    char rejectedNotBefore[CERT_TIME];
+    char rejectedNotAfter[CERT_TIME];
+    DWORD certificateFlags;
+    int certificateReasons;
     bool certificateRejected;
     bool certificateExceptionUsed;
     JavaVM* vm;
@@ -74,6 +111,7 @@ typedef struct {
     jmethodID onDesktopResized;
     bool serverPointerPosition;
     jmethodID onDisconnected;
+    jmethodID onCertificateRejected;
     jmethodID onCursorBitmap;
     jmethodID onCursorPos;
     jmethodID onCursorHide;
@@ -144,6 +182,44 @@ static void notify_disconnected(WingContext* c, const char* reason) {
     jstring jreason = (*env)->NewStringUTF(env, reason ? reason : "unknown");
     (*env)->CallVoidMethod(env, c->callback, c->onDisconnected, jreason);
     (*env)->DeleteLocalRef(env, jreason);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (attached) (*c->vm)->DetachCurrentThread(c->vm);
+}
+
+/* NewStringUTF expects modified UTF-8; certificate names may contain
+ * ordinary UTF-8, so convert through UTF-16 explicitly. */
+static jstring certificate_jstring(JNIEnv* env, const char* text) {
+    if (!env) return NULL;
+    if (!text || !*text) return (*env)->NewStringUTF(env, "");
+    size_t length = 0;
+    WCHAR* wide = ConvertUtf8ToWCharAlloc(text, &length);
+    if (!wide) return (*env)->NewStringUTF(env, "");
+    jstring result = (*env)->NewString(env, (const jchar*)wide, (jsize)length);
+    free(wide);
+    return result;
+}
+
+static void notify_certificate_rejected(WingContext* c) {
+    int attached = 0;
+    JNIEnv* env = attach_env(c, &attached);
+    if (!env || !c->callback || !c->onCertificateRejected) return;
+    jstring host = certificate_jstring(env, c->rejectedHost);
+    jstring fingerprint = certificate_jstring(env, c->rejectedFingerprint);
+    jstring subject = certificate_jstring(env, c->rejectedSubject);
+    jstring issuer = certificate_jstring(env, c->rejectedIssuer);
+    jstring notBefore = certificate_jstring(env, c->rejectedNotBefore);
+    jstring notAfter = certificate_jstring(env, c->rejectedNotAfter);
+    if (host && fingerprint && subject && issuer && notBefore && notAfter)
+        (*env)->CallVoidMethod(env, c->callback, c->onCertificateRejected,
+                              host, (jint)c->rejectedPort, fingerprint, subject, issuer,
+                              notBefore, notAfter, (jint)c->certificateFlags,
+                              (jint)c->certificateReasons);
+    if (host) (*env)->DeleteLocalRef(env, host);
+    if (fingerprint) (*env)->DeleteLocalRef(env, fingerprint);
+    if (subject) (*env)->DeleteLocalRef(env, subject);
+    if (issuer) (*env)->DeleteLocalRef(env, issuer);
+    if (notBefore) (*env)->DeleteLocalRef(env, notBefore);
+    if (notAfter) (*env)->DeleteLocalRef(env, notAfter);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
     if (attached) (*c->vm)->DetachCurrentThread(c->vm);
 }
@@ -660,6 +736,7 @@ static BOOL wing_pre_connect(freerdp* instance)
     freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AutoLogonEnabled, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE);
 
     WingContext* c = (WingContext*)instance->context;
     /* Enable server audio playback and the RDP Graphics Pipeline. */
@@ -794,32 +871,282 @@ static void wing_channel_disconnected(void* context, const ChannelDisconnectedEv
     }
 }
 
-/* FreeRDP checks its normal trust chain first. Accept an exception only for this explicit endpoint. */
-static DWORD wing_check_cert(freerdp* instance, const char* host, UINT16 port,
-    const char* common_name, const char* subject, const char* issuer, const char* fingerprint, DWORD flags)
+/* ---- Server certificate review ---- */
+
+static BOOL cert_text_copy(char* destination, size_t size, const char* source)
 {
-    WingContext* c = (WingContext*)instance->context;
-    const rdpSettings* settings = c->ctx.settings;
-    const char* requestedHost = freerdp_settings_get_string(settings, FreeRDP_ServerHostname);
-    UINT32 requestedPort = freerdp_settings_get_uint32(settings, FreeRDP_ServerPort);
-    const DWORD excluded = VERIFY_CERT_FLAG_REDIRECT | VERIFY_CERT_FLAG_GATEWAY | VERIFY_CERT_FLAG_LEGACY;
-    if ((flags & excluded) == 0 && host && requestedHost &&
-        strcasecmp(host, requestedHost) == 0 && port == requestedPort &&
-        certificate_pin_equals(c->approvedFingerprint, fingerprint)) {
-        c->certificateExceptionUsed = true;
-        return 2; /* Approve this connection without writing FreeRDP known_hosts. */
+    if (!destination || size == 0)
+        return FALSE;
+    destination[0] = '\0';
+    if (!source)
+        return FALSE;
+    size_t length = strlen(source);
+    if (length >= size) {
+        length = size - 1;
+        /* Do not cut in the middle of a UTF-8 sequence. */
+        while (length > 0 && ((unsigned char)source[length] & 0xC0) == 0x80)
+            length--;
     }
-    c->certificateRejected = true;
-    if (!certificate_sha256(fingerprint, c->rejectedFingerprint))
-        c->rejectedFingerprint[0] = '\0';
-    return 0;
+    memcpy(destination, source, length);
+    destination[length] = '\0';
+    return TRUE;
 }
 
-static DWORD wing_check_changed_cert(freerdp* instance, const char* host, UINT16 port,
-    const char* common_name, const char* subject, const char* issuer, const char* fingerprint,
-    const char* old_subject, const char* old_issuer, const char* old_fingerprint, DWORD flags)
+static BOOL cert_sha256(X509* certificate, char result[65])
 {
-    return wing_check_cert(instance, host, port, common_name, subject, issuer, fingerprint, flags);
+    if (!result)
+        return FALSE;
+    result[0] = '\0';
+    if (!certificate)
+        return FALSE;
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int length = 0;
+    if (X509_digest(certificate, EVP_sha256(), digest, &length) != 1 || length != 32)
+        return FALSE;
+    static const char hex[] = "0123456789abcdef";
+    for (unsigned int i = 0; i < length; ++i) {
+        result[i * 2] = hex[digest[i] >> 4];
+        result[i * 2 + 1] = hex[digest[i] & 0x0F];
+    }
+    result[64] = '\0';
+    return TRUE;
+}
+
+static void cert_name_text(X509_NAME* name, char* destination, size_t size)
+{
+    if (!destination || size == 0)
+        return;
+    destination[0] = '\0';
+    if (!name)
+        return;
+    BIO* bio = BIO_new(BIO_s_mem());
+    if (!bio)
+        return;
+    if (X509_NAME_print_ex(bio, name, 0, XN_FLAG_RFC2253) >= 0) {
+        BUF_MEM* memory = NULL;
+        BIO_get_mem_ptr(bio, &memory);
+        if (memory && memory->data && memory->length > 0) {
+            size_t length = memory->length;
+            if (length >= size) {
+                length = size - 1;
+                while (length > 0 &&
+                       ((unsigned char)memory->data[length] & 0xC0) == 0x80)
+                    length--;
+            }
+            memcpy(destination, memory->data, length);
+            destination[length] = '\0';
+        }
+    }
+    BIO_free(bio);
+}
+
+static void cert_time_text(const ASN1_TIME* value, char* destination, size_t size)
+{
+    if (!destination || size == 0)
+        return;
+    destination[0] = '\0';
+    if (!value)
+        return;
+    struct tm parsed;
+    memset(&parsed, 0, sizeof(parsed));
+    if (!ASN1_TIME_to_tm(value, &parsed))
+        return;
+    snprintf(destination, size, "%04d-%02d-%02d %02d:%02d:%02d UTC",
+             parsed.tm_year + 1900, parsed.tm_mon + 1, parsed.tm_mday,
+             parsed.tm_hour, parsed.tm_min, parsed.tm_sec);
+}
+
+static BOOL cert_endpoint_host(const char* source, char* destination, size_t size)
+{
+    if (!destination || size == 0)
+        return FALSE;
+    destination[0] = '\0';
+    if (!source)
+        return FALSE;
+    while (*source && isspace((unsigned char)*source))
+        source++;
+    size_t length = strlen(source);
+    while (length > 0 && isspace((unsigned char)source[length - 1]))
+        length--;
+    while (length > 0 && source[length - 1] == '.')
+        length--;
+    if (length >= 2 && source[0] == '[' && source[length - 1] == ']') {
+        source++;
+        length -= 2;
+    }
+    if (length == 0 || length >= size)
+        return FALSE;
+    for (size_t i = 0; i < length; ++i) {
+        char value = source[i];
+        if (value >= 'A' && value <= 'Z')
+            value = (char)(value + ('a' - 'A'));
+        /* Internal whitespace and control characters are never a valid host. */
+        if (value <= ' ' || value == 0x7f)
+            return FALSE;
+        destination[i] = value;
+    }
+    destination[length] = '\0';
+    return TRUE;
+}
+
+static BOOL cert_endpoint_equal(const char* a, const char* b, UINT16 portA, UINT32 portB)
+{
+    if ((UINT32)portA != portB)
+        return FALSE;
+    char left[CERT_HOST];
+    char right[CERT_HOST];
+    if (!cert_endpoint_host(a, left, sizeof(left)) ||
+        !cert_endpoint_host(b, right, sizeof(right)))
+        return FALSE;
+    return strcmp(left, right) == 0;
+}
+
+static BOOL cert_matches_host(X509* certificate, const char* host)
+{
+    if (!certificate || !host || !*host)
+        return FALSE;
+    if (X509_check_host(certificate, host, 0, 0, NULL) == 1)
+        return TRUE;
+    if (X509_check_ip_asc(certificate, host, 0) == 1)
+        return TRUE;
+    char buffer[CERT_HOST];
+    if (!cert_endpoint_host(host, buffer, sizeof(buffer)))
+        return FALSE;
+    if (X509_check_host(certificate, buffer, 0, 0, NULL) == 1)
+        return TRUE;
+    return X509_check_ip_asc(certificate, buffer, 0) == 1;
+}
+
+static void cert_record_rejection(WingContext* c, const char* host, UINT16 port,
+                                  const char* fingerprint, const char* subject,
+                                  const char* issuer, const char* notBefore,
+                                  const char* notAfter, DWORD flags, int reasons)
+{
+    c->certificateRejected = TRUE;
+    c->certificateFlags = flags;
+    c->certificateReasons = reasons;
+    cert_text_copy(c->rejectedHost, sizeof(c->rejectedHost), host ? host : "");
+    c->rejectedPort = port;
+    cert_text_copy(c->rejectedFingerprint, sizeof(c->rejectedFingerprint),
+                   fingerprint ? fingerprint : "");
+    cert_text_copy(c->rejectedSubject, sizeof(c->rejectedSubject), subject ? subject : "");
+    cert_text_copy(c->rejectedIssuer, sizeof(c->rejectedIssuer), issuer ? issuer : "");
+    cert_text_copy(c->rejectedNotBefore, sizeof(c->rejectedNotBefore),
+                   notBefore ? notBefore : "");
+    cert_text_copy(c->rejectedNotAfter, sizeof(c->rejectedNotAfter),
+                   notAfter ? notAfter : "");
+}
+
+/*
+ * FreeRDP only calls this after its normal chain and hostname verification
+ * failed. A saved SHA-256 may approve this one session, but only for the exact
+ * requested endpoint, a matching hostname and a currently valid certificate.
+ * Redirects, gateways and legacy RDP security are never approved here.
+ */
+static int wing_verify_x509_cert(freerdp* instance, const BYTE* data, size_t length,
+                                const char* hostname, UINT16 port, DWORD flags)
+{
+    WingContext* c = instance ? (WingContext*)instance->context : NULL;
+    if (!c)
+        return 0;
+
+    const rdpSettings* settings = c->ctx.settings;
+    const char* requestedHost = settings
+        ? freerdp_settings_get_string(settings, FreeRDP_ServerHostname) : NULL;
+    const UINT32 requestedPort = settings
+        ? freerdp_settings_get_uint32(settings, FreeRDP_ServerPort) : 0;
+
+    char fingerprint[65] = "";
+    char subject[CERT_TEXT] = "";
+    char issuer[CERT_TEXT] = "";
+    char notBefore[CERT_TIME] = "";
+    char notAfter[CERT_TIME] = "";
+    int reasons = 0;
+
+    X509* certificate = NULL;
+    if (data && length > 0 && length <= INT_MAX) {
+        BIO* bio = BIO_new_mem_buf(data, (int)length);
+        if (bio) {
+            certificate = PEM_read_bio_X509(bio, NULL, NULL, NULL);
+            BIO_free(bio);
+        }
+    }
+
+    BOOL expired = FALSE;
+    BOOL notYetValid = FALSE;
+    BOOL timeUnknown = FALSE;
+    BOOL hostMatched = FALSE;
+    if (certificate) {
+        cert_sha256(certificate, fingerprint);
+        cert_name_text(X509_get_subject_name(certificate), subject, sizeof(subject));
+        cert_name_text(X509_get_issuer_name(certificate), issuer, sizeof(issuer));
+        const ASN1_TIME* before = X509_get0_notBefore(certificate);
+        const ASN1_TIME* after = X509_get0_notAfter(certificate);
+        cert_time_text(before, notBefore, sizeof(notBefore));
+        cert_time_text(after, notAfter, sizeof(notAfter));
+        const int beforeNow = before ? X509_cmp_current_time(before) : 0;
+        const int afterNow = after ? X509_cmp_current_time(after) : 0;
+        if (beforeNow == 0 || afterNow == 0) {
+            timeUnknown = TRUE;
+        } else {
+            notYetValid = beforeNow > 0;
+            expired = afterNow < 0;
+        }
+        hostMatched = cert_matches_host(certificate, hostname);
+    } else {
+        reasons |= CERT_REJECT_UNPARSED;
+    }
+
+    if (expired)
+        reasons |= CERT_REJECT_EXPIRED;
+    if (notYetValid)
+        reasons |= CERT_REJECT_NOT_YET_VALID;
+    if (timeUnknown)
+        reasons |= CERT_REJECT_TIME_INVALID;
+    if (certificate && !hostMatched)
+        reasons |= CERT_REJECT_HOST_MISMATCH;
+    if (!cert_endpoint_equal(hostname, requestedHost, port, requestedPort))
+        reasons |= CERT_REJECT_ENDPOINT_MISMATCH;
+    if (flags & VERIFY_CERT_FLAG_MISMATCH)
+        reasons |= CERT_REJECT_HOST_MISMATCH;
+    if (flags & VERIFY_CERT_FLAG_CHANGED)
+        reasons |= CERT_REJECT_CHANGED;
+    if (flags & VERIFY_CERT_FLAG_REDIRECT)
+        reasons |= CERT_REJECT_REDIRECT;
+    if (flags & VERIFY_CERT_FLAG_GATEWAY)
+        reasons |= CERT_REJECT_GATEWAY;
+    if (flags & VERIFY_CERT_FLAG_LEGACY)
+        reasons |= CERT_REJECT_LEGACY;
+    /* No MISMATCH flag, a matching name and valid dates means the callback was
+     * reached because the chain itself was not trusted. */
+    if (certificate && !(flags & VERIFY_CERT_FLAG_MISMATCH) && hostMatched &&
+        !expired && !notYetValid && !timeUnknown)
+        reasons |= CERT_REJECT_UNVERIFIED;
+
+    const BOOL pinConfigured = c->approvedFingerprint[0] != '\0';
+    const BOOL pinMatches = pinConfigured && fingerprint[0] &&
+        strcmp(c->approvedFingerprint, fingerprint) == 0;
+    if (pinConfigured && !pinMatches)
+        reasons |= CERT_REJECT_PIN_MISMATCH;
+
+    const int hardReject = CERT_REJECT_HOST_MISMATCH | CERT_REJECT_EXPIRED |
+        CERT_REJECT_NOT_YET_VALID | CERT_REJECT_ENDPOINT_MISMATCH |
+        CERT_REJECT_REDIRECT | CERT_REJECT_GATEWAY | CERT_REJECT_LEGACY |
+        CERT_REJECT_UNPARSED | CERT_REJECT_TIME_INVALID;
+    if (pinMatches && (reasons & hardReject) == 0) {
+        c->certificateExceptionUsed = TRUE;
+        LOGI("certificate accepted for this session by explicit endpoint pin (%s:%u)",
+             hostname ? hostname : "", port);
+        X509_free(certificate);
+        return 2; /* Session only: never write FreeRDP known_hosts. */
+    }
+
+    cert_record_rejection(c, hostname, port, fingerprint, subject, issuer,
+                          notBefore, notAfter, flags, reasons);
+    LOGI("certificate rejected: %s:%u flags=0x%x reasons=0x%x fp=%s",
+         hostname ? hostname : "", port, flags, reasons, fingerprint);
+    X509_free(certificate);
+    return 0;
 }
 static BOOL wing_authenticate(freerdp* instance, char** username, char** password, char** domain)
 {
@@ -1017,7 +1344,15 @@ static void* session_thread(void* arg)
         attached = 1;
 
     LOGI("connecting to session...");
-    if (freerdp_connect(instance)) {
+    BOOL connected = freerdp_connect(instance);
+    if (connected && c->certificateRejected) {
+        /* Fail closed if any security layer reported a connection after the
+         * certificate callback rejected the server. */
+        LOGE("certificate was rejected but FreeRDP reported a connection; aborting");
+        freerdp_disconnect(instance);
+        connected = FALSE;
+    }
+    if (connected) {
         c->running = 1;
         if (!c->stopRequested)
             notify_connected(c);
@@ -1040,15 +1375,17 @@ static void* session_thread(void* arg)
         freerdp_disconnect(instance);
     } else {
         UINT32 err = freerdp_get_last_error(&c->ctx);
-        if (c->stopRequested)
-            snprintf(reason, sizeof(reason), "cancelled");
-        else if (c->certificateRejected)
+        if (c->certificateRejected)
             snprintf(reason, sizeof(reason), "certificate rejected: %s", c->rejectedFingerprint);
+        else if (c->stopRequested)
+            snprintf(reason, sizeof(reason), "cancelled");
         else if (err == FREERDP_ERROR_TLS_CONNECT_FAILED)
             snprintf(reason, sizeof(reason), "TLS negotiation failed (0x%08X)", err);
         else
             snprintf(reason, sizeof(reason), "connection or login failed (0x%08X)", err);
         LOGE("freerdp_connect failed: 0x%08X", err);
+        if (c->certificateRejected)
+            notify_certificate_rejected(c);
     }
 
     /* Keep the JNI reference until all native session resources are retired. */
@@ -1108,11 +1445,19 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
                                                    jboolean audioPlayback, jint audioQuality,
                                                    jboolean rdpUdpEnabled, jstring trustedFingerprint)
 {
+    char certificateConfigPath[512] = { 0 };
     /* FreeRDP の settings_new は HOME / XDG_* 環境変数を要求する。
      * Android アプリプロセスにはこれらが無いため、アプリの filesDir を設定する。 */
     if (dataDir) {
         const char* dd = (*env)->GetStringUTFChars(env, dataDir, NULL);
         if (dd) {
+            snprintf(certificateConfigPath, sizeof(certificateConfigPath),
+                     "%s/freerdp-cert-config", dd);
+            /* SWingRDP owns its trust decisions; do not let a stale FreeRDP
+             * known_hosts entry approve a certificate without our callback. */
+            if (!getenv("SSL_CERT_DIR"))
+                setenv("SSL_CERT_DIR",
+                       "/system/etc/security/cacerts:/apex/com.android.conscrypt/cacerts", 1);
             if (!getenv("HOME"))
                 setenv("HOME", dd, 1);
             char buf[512];
@@ -1145,8 +1490,7 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     instance->PreConnect = wing_pre_connect;
     instance->PostConnect = wing_post_connect;
     instance->Authenticate = wing_authenticate;
-    instance->VerifyCertificateEx = wing_check_cert;
-    instance->VerifyChangedCertificateEx = wing_check_changed_cert;
+    instance->VerifyX509Certificate = wing_verify_x509_cert;
 
     if (!freerdp_context_new(instance)) {
         LOGE("nativeConnect: freerdp_context_new failed");
@@ -1159,6 +1503,14 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
      * channels registered in PreConnect would be discarded. */
     instance->LoadChannels = freerdp_client_load_channels;
     instance->context->update->DesktopResize = wing_desktop_resize;
+    if (certificateConfigPath[0] &&
+        !freerdp_settings_set_string(instance->context->settings, FreeRDP_ConfigPath,
+                                     certificateConfigPath)) {
+        LOGE("nativeConnect: failed to set the FreeRDP certificate store path");
+        freerdp_context_free(instance);
+        freerdp_free(instance);
+        return -1;
+    }
 
     /* Configure pointer capabilities after context_new. PointerCacheSize defaults are
      * read when pointer_cache_new runs during context_new, so leave it unchanged. */
@@ -1194,6 +1546,18 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     c->localClipboard = NULL;
     c->localClipboardLength = 0;
     c->clipboardDirty = FALSE;
+    c->approvedFingerprint[0] = '\0';
+    c->certificateRejected = FALSE;
+    c->certificateExceptionUsed = FALSE;
+    c->certificateFlags = 0;
+    c->certificateReasons = 0;
+    c->rejectedHost[0] = '\0';
+    c->rejectedPort = 0;
+    c->rejectedFingerprint[0] = '\0';
+    c->rejectedSubject[0] = '\0';
+    c->rejectedIssuer[0] = '\0';
+    c->rejectedNotBefore[0] = '\0';
+    c->rejectedNotAfter[0] = '\0';
 
     if (trustedFingerprint && (*env)->GetStringUTFLength(env, trustedFingerprint) > 0) {
         const char* supplied = (*env)->GetStringUTFChars(env, trustedFingerprint, NULL);
@@ -1227,10 +1591,14 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     c->onCursorDefault = (*env)->GetMethodID(env, cls, "onCursorDefault", "()V");
     c->onRemoteClipboard = (*env)->GetMethodID(env, cls, "onRemoteClipboardChanged",
                                                "(Ljava/lang/String;)V");
+    c->onCertificateRejected = (*env)->GetMethodID(
+        env, cls, "onCertificateRejected",
+        "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;"
+        "Ljava/lang/String;Ljava/lang/String;II)V");
     (*env)->DeleteLocalRef(env, cls);
     if (!c->onConnected || !c->onDesktopResized || !c->onDisconnected || !c->onCursorBitmap ||
         !c->onCursorPos || !c->onCursorHide || !c->onCursorDefault ||
-        !c->onRemoteClipboard) {
+        !c->onRemoteClipboard || !c->onCertificateRejected) {
         LOGE("nativeConnect: GetMethodID failed for session/cursor callback");
         goto fail;
     }

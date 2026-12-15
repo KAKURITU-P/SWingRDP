@@ -18,8 +18,10 @@ final class RdpController implements FreerdpSession.Listener {
     }
     record Pointer(byte[] rgba, int cursorWidth, int cursorHeight, int hotX, int hotY, int x, int y, boolean visible,
                    int desktopWidth, int desktopHeight) {}
+    record ApprovedCertificate(String host, int port, String fingerprint, String subject, String issuer) {}
     private record Attempt(Address address, String password, int width, int height, String directory,
                            int quality, int qualityCustom) {}
+    private record PendingTrust(String host, int port, String fingerprint, String subject, String issuer) {}
 
     private final InputDispatcher dispatcher;
     private final SurfaceBinding<Surface> output = new SurfaceBinding<>();
@@ -33,8 +35,9 @@ final class RdpController implements FreerdpSession.Listener {
     private Attempt lastAttempt;
     private Attempt pending;
     private Attempt certificateRetry;
-    private Address certificateToSave;
-    private String offeredCertificate = "";
+    private PendingTrust pendingTrust;
+    private ApprovedCertificate certificateToSave;
+    private CertificateRejection certificateReview;
     private FreerdpSession current;
     private boolean stopping;
     private boolean ready;
@@ -59,23 +62,30 @@ final class RdpController implements FreerdpSession.Listener {
     RdpController(InputDispatcher dispatcher) { this.dispatcher = dispatcher; }
 
     Address lastAddress() { return lastAddress; }
-    String offeredCertificate() { return offeredCertificate; }
-    void dismissCertificate(String fingerprint) {
-        if (offeredCertificate.equals(fingerprint)) offeredCertificate = "";
+    CertificateRejection certificateReview() { return certificateReview; }
+    void dismissCertificate(CertificateRejection review) {
+        if (certificateReview == review) certificateReview = null;
     }
 
-    void retryWithCertificate(Address address, String fingerprint) {
-        if (current != null || lastAttempt == null || !lastAddress.equals(address) ||
-            !fingerprint.matches("[0-9a-f]{64}") || !offeredCertificate.equals(fingerprint)) return;
-        var approved = new Address(address.host(), address.port(), address.user(), address.domain(), fingerprint);
+    void retryWithCertificate(CertificateRejection review) {
+        if (current != null || lastAttempt == null || review == null ||
+            certificateReview != review || !review.getCanTrust()) return;
+        var address = lastAttempt.address();
+        if (!review.matchesEndpoint(address.host(), address.port())) return;
+        var approved = new Address(address.host(), address.port(), address.user(),
+            address.domain(), review.getNormalizedFingerprint());
+        pendingTrust = new PendingTrust(
+            CertificateTrust.INSTANCE.normalizeHost(review.getHost()), review.getPort(),
+            review.getNormalizedFingerprint(), review.getSubject(), review.getIssuer());
         certificateRetry = new Attempt(approved, lastAttempt.password(), lastAttempt.width(),
             lastAttempt.height(), lastAttempt.directory(), lastAttempt.quality(),
             lastAttempt.qualityCustom());
+        certificateReview = null;
         launch(certificateRetry);
     }
 
-    Address takeCertificateToSave() {
-        Address result = certificateToSave;
+    ApprovedCertificate takeCertificateToSave() {
+        ApprovedCertificate result = certificateToSave;
         certificateToSave = null;
         return result;
     }
@@ -118,12 +128,15 @@ final class RdpController implements FreerdpSession.Listener {
         return true;
     }
 
-    void reconnect(int quality, int qualityCustom) {
+    void reconnect(int quality, int qualityCustom, String trustedFingerprint) {
         if (lastAttempt == null) {
             show("Enter connection settings to connect");
             return;
         }
-        lastAttempt = new Attempt(lastAttempt.address(), lastAttempt.password(),
+        var previous = lastAttempt.address();
+        var address = new Address(previous.host(), previous.port(), previous.user(),
+            previous.domain(), trustedFingerprint == null ? "" : trustedFingerprint);
+        lastAttempt = new Attempt(address, lastAttempt.password(),
             lastAttempt.width(), lastAttempt.height(), lastAttempt.directory(),
             quality, qualityCustom);
         if (current == null) {
@@ -137,12 +150,17 @@ final class RdpController implements FreerdpSession.Listener {
     void stop() {
         pending = null;
         lastAttempt = null;
+        pendingTrust = null;
+        certificateReview = null;
         disconnectCurrent();
     }
 
     private void launch(Attempt attempt) {
-        offeredCertificate = "";
-        if (attempt != certificateRetry) certificateRetry = null;
+        certificateReview = null;
+        if (attempt != certificateRetry) {
+            certificateRetry = null;
+            pendingTrust = null;
+        }
         try { FreerdpSession.requireNativeLibrary(); }
         catch (LinkageError error) {
             lastAttempt = null;
@@ -197,8 +215,17 @@ final class RdpController implements FreerdpSession.Listener {
             if (certificateRetry != null && certificateExceptionUsed) {
                 lastAttempt = certificateRetry;
                 lastAddress = certificateRetry.address();
-                certificateToSave = lastAddress;
             }
+            if (certificateExceptionUsed && pendingTrust != null) {
+                PendingTrust approved = pendingTrust;
+                if (CertificateTrust.INSTANCE.normalizeHost(lastAddress.host())
+                        .equals(approved.host()) && lastAddress.port() == approved.port()) {
+                    certificateToSave = new ApprovedCertificate(
+                        approved.host(), approved.port(), approved.fingerprint(),
+                        approved.subject(), approved.issuer());
+                }
+            }
+            pendingTrust = null;
             certificateRetry = null;
             show("Connected");
             showPointer();
@@ -214,15 +241,31 @@ final class RdpController implements FreerdpSession.Listener {
             sink = null;
             ready = false;
             stopping = false;
+            String prefix = "certificate rejected: ";
+            boolean rejected = reason.startsWith(prefix);
+            if (rejected) {
+                pending = null;
+            } else {
+                certificateReview = null;
+            }
             var next = pending;
             pending = null;
             certificateRetry = null;
-            String prefix = "certificate rejected: ";
-            if (reason.startsWith(prefix) && !lastAddress.host().isEmpty())
-                offeredCertificate = reason.substring(prefix.length());
+            pendingTrust = null;
             showPointer();
             if (next != null) launch(next);
             else show("Disconnected: " + reason);
+        });
+    }
+
+    @Override public void certificateRejected(FreerdpSession session, String host, int port,
+                                             String fingerprint, String subject, String issuer,
+                                             String notBefore, String notAfter, int flags,
+                                             int reasons) {
+        main.post(() -> {
+            if (session != current) return;
+            certificateReview = new CertificateRejection(
+                host, port, fingerprint, subject, issuer, notBefore, notAfter, flags, reasons);
         });
     }
 

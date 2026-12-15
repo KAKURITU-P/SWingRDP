@@ -33,7 +33,8 @@ internal object ProfileStore {
         val resolution: String = DEFAULT_RESOLUTION,
         val fingerprint: String = "",
     ) {
-        fun address() = RdpController.Address(host, port, user, domain, fingerprint)
+        // The fingerprint field is retained for storage compatibility. Certificate
+        // trust is endpoint-scoped in CertificateTrust and never read from a preset.
     }
 
     fun normalizePort(value: Int): Int = value.coerceIn(1, 65535)
@@ -60,7 +61,7 @@ internal object ProfileStore {
                 Profile(obj.getString("name"), obj.getString("host"), obj.getString("user"),
                     obj.optString("password"), normalizePort(obj.optInt("port", DEFAULT_PORT)),
                     obj.optString("domain"), normalizeResolution(obj.optString("resolution")),
-                    normalizeFingerprint(obj.optString("fingerprint")) ?: error("Invalid pin in storage"))
+                    normalizeFingerprint(obj.optString("fingerprint")).orEmpty())
             }
         } finally { plain.fill(0) }
     }
