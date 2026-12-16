@@ -42,6 +42,7 @@
 
     <!-- Session Input menu -->
     <string name="ux_input_menu">Input</string>
+    <string name="ux_open_input_menu">Input menu</string>
     <string name="ux_input_menu_hint">Back returns to the selected Input</string>
     <string name="ux_display_toggle">Display / Input</string>
     <string name="ux_more_actions">More</string>
@@ -117,6 +118,16 @@
     <string name="ux_ratio_value">Input %1$d%% / Display %2$d%%</string>
     <string name="ux_ratio_reset">Reset to default ratio</string>
     <string name="ux_input_interaction">Input and interaction</string>
+    <string name="ux_back_menu">Back opens the Input menu</string>
+    <string name="ux_back_once">Once (default)</string>
+    <string name="ux_back_twice">Twice within 800 ms</string>
+    <string name="ux_back_menu_hint">With two presses, the first Back is held for 800 ms and the menu opens on the second press. SWingRDP controls this; the Input cannot change it.</string>
+    <string name="ux_back_again">Press Back again to open the Input menu</string>
+    <string name="ux_gesture_exclusion">Protect Input edge gestures</string>
+    <string name="ux_gesture_exclusion_hint">Asks Android to keep the back gesture away from the screen edge covered by the Input pane. Android may honor at most 200dp per edge, and some devices or system modes may ignore it. The Display pane is not protected.</string>
+    <string name="ux_toggle_immersive">Full screen (hide system bars)</string>
+    <string name="ux_immersive_on">System bars hidden during this session</string>
+    <string name="ux_immersive_off">System bars shown</string>
     <string name="ux_builtin_settings">Built-in Input settings</string>
     <string name="ux_legacy_tcp">Allow external Input (local TCP)</string>
     <string name="ux_legacy_explanation">Other apps on this device can connect to 127.0.0.1:3390 without authentication while this is enabled.</string>

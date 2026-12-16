@@ -29,6 +29,7 @@ internal class InputHostView(
 ) : FrameLayout(activity) {
     interface Actions {
         fun toggleFullscreen()
+        fun toggleImmersive()
         fun reconnect()
         fun disconnect()
         fun showConnectionScreen()
@@ -196,6 +197,7 @@ internal class InputHostView(
         val items = arrayOf(
             getString(R.string.ux_reconnect),
             getString(R.string.ux_disconnect),
+            getString(R.string.ux_toggle_immersive),
             getString(R.string.ux_connection_screen),
             getString(R.string.ux_settings),
         )
@@ -206,8 +208,9 @@ internal class InputHostView(
                 when (index) {
                     0 -> actions.reconnect()
                     1 -> actions.disconnect()
-                    2 -> actions.showConnectionScreen()
-                    3 -> actions.showSettings()
+                    2 -> actions.toggleImmersive()
+                    3 -> actions.showConnectionScreen()
+                    4 -> actions.showSettings()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)

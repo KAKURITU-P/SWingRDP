@@ -46,6 +46,8 @@ class SettingsActivity : Activity() {
     private lateinit var placementSpinner: Spinner
     private lateinit var ratioSlider: SeekBar
     private lateinit var ratioLabel: TextView
+    private lateinit var backModeSpinner: Spinner
+    private lateinit var gestureExclusion: Switch
     private lateinit var legacy: Switch
 
     private val languageValues = listOf(DisplayUi.FOLLOW, DisplayUi.LANGUAGE_JA, DisplayUi.LANGUAGE_EN)
@@ -211,6 +213,21 @@ class SettingsActivity : Activity() {
         root.addView(action(getString(R.string.ux_builtin_settings)) {
             StandardInputSettings(this).show { }
         })
+        backModeSpinner = spinner(
+            listOf(
+                getString(R.string.ux_back_once),
+                getString(R.string.ux_back_twice),
+            ),
+            if (prefs.getInt("backPressMode", 0) == 1) 1 else 0,
+        )
+        root.addView(field(getString(R.string.ux_back_menu), backModeSpinner))
+        root.addView(hintText(getString(R.string.ux_back_menu_hint)))
+        gestureExclusion = Switch(this).apply {
+            setText(R.string.ux_gesture_exclusion)
+            isChecked = prefs.getBoolean("gestureExclusion", false)
+        }
+        root.addView(gestureExclusion)
+        root.addView(hintText(getString(R.string.ux_gesture_exclusion_hint)))
         legacy = Switch(this).apply {
             setText(R.string.ux_legacy_tcp)
             isChecked = HostRuntime.legacy.isEnabled
@@ -275,6 +292,8 @@ class SettingsActivity : Activity() {
             .putBoolean("immersiveSession", immersive.isChecked)
             .putString("inputPlacement", placements[placementSpinner.selectedItemPosition].name)
             .putInt(ratioKey, ratio)
+            .putInt("backPressMode", if (backModeSpinner.selectedItemPosition == 1) 1 else 0)
+            .putBoolean("gestureExclusion", gestureExclusion.isChecked)
             .apply()
         Toast.makeText(this, R.string.ux_settings_saved, Toast.LENGTH_SHORT).show()
         setResult(RESULT_OK, Intent()

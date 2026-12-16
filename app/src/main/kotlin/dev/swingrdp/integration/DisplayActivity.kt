@@ -35,6 +35,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private val rdp = HostRuntime.rdp
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
     private val trustStore by lazy { CertificateTrustStore.from(this) }
+    private val backGate = DoubleBackGate(800)
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -158,6 +159,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
                 override fun reconnect() = reconnectRdp()
                 override fun disconnect() = rdp.stop()
+                override fun toggleImmersive() = this@DisplayActivity.toggleImmersive()
                 override fun showConnectionScreen() {
                     showingProfiles = true
                     rdp.observe(observer)
@@ -185,9 +187,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 ratio = readSplitRatio()
                 workspace.post { applySplit() }
             }
+            updateGestureExclusion()
+        }
+        inputArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateGestureExclusion()
         }
         applySplit()
         setContentView(root)
+        root.post { updateGestureExclusion() }
         rdp.observe(observer)
         rdp.observePointer(cursorObserver)
         HostRuntime.legacy.setConnectionObserver { runOnUiThread { renderInputStatus() } }
@@ -264,12 +271,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         homeHeader.visibility = if (session) View.GONE else View.VISIBLE
         returnSession.visibility = if (live && showingProfiles) View.VISIBLE else View.GONE
         status.visibility = if (status.text.isEmpty() || (session && rdp.isConnected)) View.GONE else View.VISIBLE
-        window.insetsController?.let { controller ->
-            if (session && (hidePanel || uiPrefs.getBoolean("immersiveSession", false))) {
-                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsets.Type.systemBars())
-            } else controller.show(WindowInsets.Type.systemBars())
-        }
+        applyImmersive(session)
         profilePage.visibility = if (session) View.GONE else View.VISIBLE
         val workspaceVisibility = if (session) View.VISIBLE else View.GONE
         if (workspace.visibility != workspaceVisibility) {
@@ -280,7 +282,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         input.connected(rdp.isConnected)
         renderInputStatus()
         fitDisplay()
-        if (!session) input.release()
+        if (!session) {
+            input.release()
+            backGate.reset()
+        }
+        updateGestureExclusion()
         rdp.takeCertificateToSave()?.let { approved ->
             val saved = CertificateTrust.record(
                 trustStore, approved.host(), approved.port(), approved.fingerprint(),
@@ -296,6 +302,97 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         if (review != null && certificateDialog == null) showCertificateReview(review)
         if (session) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun applyImmersive(session: Boolean) {
+        val controller = window.insetsController ?: return
+        if (session && (hidePanel || uiPrefs.getBoolean("immersiveSession", false))) {
+            controller.systemBarsBehavior =
+                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsets.Type.systemBars())
+        } else {
+            controller.show(WindowInsets.Type.systemBars())
+        }
+    }
+
+    private fun toggleImmersive() {
+        val next = !uiPrefs.getBoolean("immersiveSession", false)
+        uiPrefs.edit().putBoolean("immersiveSession", next).apply()
+        val session = rdp.isActive && !showingProfiles
+        applyImmersive(session)
+        android.widget.Toast.makeText(
+            this,
+            if (session && (hidePanel || next)) R.string.ux_immersive_on else R.string.ux_immersive_off,
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    private fun backPressTwice() = uiPrefs.getInt("backPressMode", 0) == 1
+
+    /**
+     * Requests gesture exclusion only for screen edges covered by the Input
+     * pane. Android caps it at 200dp per edge and may ignore it entirely.
+     */
+    private fun updateGestureExclusion() {
+        if (!::root.isInitialized || !::workspace.isInitialized || !::inputArea.isInitialized) {
+            return
+        }
+        val active = uiPrefs.getBoolean("gestureExclusion", false) && rdp.isActive &&
+            workspace.visibility == View.VISIBLE && !hidePanel &&
+            inputArea.width > 0 && inputArea.height > 0 && root.width > 0
+        if (!active) {
+            root.setSystemGestureExclusionRects(emptyList())
+            return
+        }
+        val inputLocation = IntArray(2)
+        val rootLocation = IntArray(2)
+        inputArea.getLocationInWindow(inputLocation)
+        root.getLocationInWindow(rootLocation)
+        val left = inputLocation[0] - rootLocation[0]
+        val top = inputLocation[1] - rootLocation[1]
+        val bands = InputGestureExclusion.bands(
+            left, top, left + inputArea.width, top + inputArea.height,
+            root.width, dp(4), dp(32), dp(InputGestureExclusion.MAX_EDGE_LENGTH_DP),
+        )
+        root.setSystemGestureExclusionRects(
+            bands.map { Rect(it.left, it.top, it.right, it.bottom) },
+        )
+    }
+
+    /** Returns true when the Back event was handled by the session UI. */
+    private fun handleBack(): Boolean {
+        if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
+            window.insetsController?.hide(WindowInsets.Type.ime())
+            backGate.reset()
+            return true
+        }
+        if (workspace.visibility != View.VISIBLE) {
+            backGate.reset()
+            return false
+        }
+        if (hidePanel) {
+            backGate.reset()
+            showFullscreenMenu()
+            return true
+        }
+        if (!::inputHost.isInitialized) return false
+        if (inputHost.isMenuShown) {
+            inputHost.onBack()
+            backGate.reset()
+            return true
+        }
+        if (!backPressTwice()) {
+            backGate.reset()
+            return inputHost.onBack()
+        }
+        if (backGate.press(android.os.SystemClock.uptimeMillis())) {
+            inputHost.openMenu()
+        } else {
+            android.widget.Toast.makeText(
+                this, R.string.ux_back_again, android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+        return true
     }
 
     private fun certificateText(
@@ -315,6 +412,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun showCertificateReview(review: CertificateRejection) {
+        backGate.reset()
         val previous = CertificateTrust.snapshot(trustStore).entryFor(review.host, review.port)
         val changed = review.changedFrom(previous?.fingerprint) || review.requiresChangeWarning
         val reasons = certificateReasonLabels(review)
@@ -626,6 +724,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun readSplitRatio() = uiPrefs.getInt(ratioKey(), uiPrefs.getInt("inputPercent", 47)).coerceIn(25, 65)
 
     private fun applySplit() {
+        backGate.reset()
         workspace.splitPercent = ratio
         inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
         if (::inputHost.isInitialized) {
@@ -634,6 +733,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             input.release()
         }
         if (::inputStatus.isInitialized) renderInputStatus()
+        workspace.post { updateGestureExclusion() }
     }
 
     private fun fitDisplay() {
@@ -736,6 +836,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         updateSurface()
         inputHost.onResume()
         profilePage.refreshInputs()
+        if (::root.isInitialized) root.post { updateGestureExclusion() }
     }
 
     private fun renderInputStatus() {
@@ -753,6 +854,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     /** Opens the dedicated settings screen with the current form and layout state. */
     private fun openSettings() {
+        backGate.reset()
         val options = profilePage.connectionOptions()
         val intent = Intent(this, SettingsActivity::class.java)
             .putExtra(SettingsActivity.EXTRA_DOMAIN, options.getString("domain"))
@@ -791,6 +893,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         resumed = false
+        backGate.reset()
+        if (::root.isInitialized) root.setSystemGestureExclusionRects(emptyList())
         if (::inputHost.isInitialized) inputHost.onPause()
         HostRuntime.pauseInput(this)
         input.release()
@@ -801,23 +905,16 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
     @Deprecated("Back opens the in-pane Input menu")
     override fun onBackPressed() {
-        // The IME gets Back first; this check covers the case where it is still visible.
-        if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
-            window.insetsController?.hide(WindowInsets.Type.ime())
-            return
-        }
-        if (workspace.visibility == View.VISIBLE && hidePanel) {
-            showFullscreenMenu()
-            return
-        }
-        if (workspace.visibility == View.VISIBLE && ::inputHost.isInitialized && inputHost.onBack()) return
+        if (handleBack()) return
         super.onBackPressed()
     }
 
     /** Fullscreen keeps a path to restore, disconnect, reconnect or change settings. */
     private fun showFullscreenMenu() {
+        backGate.reset()
         val items = arrayOf(
             getString(R.string.ux_split_screen),
+            getString(R.string.ux_open_input_menu),
             getString(R.string.ux_reconnect),
             getString(R.string.ux_disconnect),
             getString(R.string.ux_settings),
@@ -828,10 +925,16 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             .setItems(items) { _, index ->
                 when (index) {
                     0 -> { hidePanel = false; applySplit(); rdp.observe(observer) }
-                    1 -> reconnectRdp()
-                    2 -> rdp.stop()
-                    3 -> openSettings()
-                    4 -> { showingProfiles = true; rdp.observe(observer) }
+                    1 -> {
+                        hidePanel = false
+                        applySplit()
+                        rdp.observe(observer)
+                        inputHost.openMenu()
+                    }
+                    2 -> reconnectRdp()
+                    3 -> rdp.stop()
+                    4 -> openSettings()
+                    5 -> { showingProfiles = true; rdp.observe(observer) }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -841,6 +944,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     @Deprecated("Activity result for Settings and the W2IN input pane")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQ_SETTINGS) {
+            backGate.reset()
             if (resultCode == Activity.RESULT_OK && data != null) {
                 profilePage.applyConnectionOptions(
                     data.getStringExtra(SettingsActivity.EXTRA_DOMAIN_RESULT).orEmpty(),
@@ -860,6 +964,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 }
                 rdp.observe(observer)
             }
+            updateGestureExclusion()
             return
         }
         if (::inputHost.isInitialized && inputHost.onActivityResult(requestCode, resultCode, data)) return

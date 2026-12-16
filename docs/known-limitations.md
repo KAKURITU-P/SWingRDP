@@ -1,5 +1,12 @@
 # 既知の制限
 
+## セッション表示・Back・ジェスチャー保護の未検証事項
+
+- 全画面表示の切替・復帰、RDPセッション維持、Surface再配置は実機未検証です。
+- Back 1回／2回方式、IME・ダイアログ・Predictive Backとの組み合わせは実機未検証です。
+- System Gesture Exclusion はAndroidのベストエフォートで、200dp/端の制限、3ボタン／ジェスチャーナビゲーション、端末差、Fold、Immersive Modeでの挙動を実機確認していません。
+- 分割GODAN相当の画面端フリックがInputへ届くこと、内蔵TrackpadとW2IN VN/FXの既存操作が損なわれないことは実機未検証です。
+
 ## 証明書検証の未検証事項（v1.1.1 作業）
 
 - ネイティブの `VerifyX509Certificate` 経路は、ローカルTLSサーバー・実RDPサーバー・実機で未実行です。JVMの信頼ストア・承認可否・移行試験と、FreeRDP/OpenSSLシンボルへのリンクまでを確認しています。
