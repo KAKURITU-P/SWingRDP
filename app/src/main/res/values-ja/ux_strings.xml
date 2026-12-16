@@ -42,8 +42,9 @@
 
     <!-- 接続中のInputメニュー -->
     <string name="ux_input_menu">Input</string>
+    <string name="ux_open_input_menu">Inputメニュー</string>
     <string name="ux_input_menu_hint">戻るで選択中のInputに戻ります</string>
-    <string name="ux_display_toggle">表示切替</string>
+    <string name="ux_display_toggle">表示のみ（Inputを隠す）</string>
     <string name="ux_more_actions">その他</string>
     <string name="ux_session_menu">接続中のメニュー</string>
     <string name="ux_split_screen">分割表示</string>
@@ -64,7 +65,8 @@
     <string name="ux_theme">テーマ</string>
     <string name="ux_theme_dark">ダーク</string>
     <string name="ux_theme_light">ライト</string>
-    <string name="ux_hide_system_bars">接続中はシステムバーを隠す</string>
+    <string name="ux_hide_system_bars">接続中は全画面（Immersive）</string>
+    <string name="ux_hide_system_bars_hint">ステータスバーとナビゲーションバーのみを隠します。Display/Inputの分割は維持されます。Inputペインを隠す場合は、接続中のInputメニューの「表示のみ」を使用してください。</string>
     <string name="ux_rdp">RDP接続</string>
     <string name="ux_domain">ドメイン（任意）</string>
     <string name="ux_certificates">サーバー証明書</string>
@@ -117,6 +119,16 @@
     <string name="ux_ratio_value">入力 %1$d%% / 表示 %2$d%%</string>
     <string name="ux_ratio_reset">初期比率に戻す</string>
     <string name="ux_input_interaction">Inputと操作</string>
+    <string name="ux_back_menu">BackでInputメニューを開く</string>
+    <string name="ux_back_once">1回（既定）</string>
+    <string name="ux_back_twice">800ms以内に2回</string>
+    <string name="ux_back_menu_hint">2回方式では、最初のBackを800ms保持し、2回目でメニューを開きます。判定はSWingRDPが行い、Input側から変更できません。</string>
+    <string name="ux_back_again">もう一度BackでInputメニューを開きます</string>
+    <string name="ux_gesture_exclusion">Input端のジェスチャーを保護</string>
+    <string name="ux_gesture_exclusion_hint">Input領域が接している画面端で、Androidの戻るジェスチャーを除外するよう要求します。Androidは片端あたり最大200dpのみ有効で、端末やシステムモードによっては無視されます。Display領域は保護しません。</string>
+    <string name="ux_toggle_immersive">システムバーを隠す（全画面）</string>
+    <string name="ux_immersive_on">システムバーを隠しました</string>
+    <string name="ux_immersive_off">システムバーを表示しました</string>
     <string name="ux_builtin_settings">内蔵Input設定</string>
     <string name="ux_legacy_tcp">外部Inputを許可（ローカルTCP）</string>
     <string name="ux_legacy_explanation">有効中は同じ端末の別アプリから127.0.0.1:3390に認証なしで接続できます。</string>
