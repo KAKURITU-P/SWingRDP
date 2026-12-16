@@ -36,6 +36,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
     private val trustStore by lazy { CertificateTrustStore.from(this) }
     private val backGate = DoubleBackGate(800)
+    private var imeVisible = false
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -94,6 +95,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             setOnApplyWindowInsetsListener { view, insets ->
                 val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(edge.left, edge.top, edge.right, edge.bottom)
+                val ime = insets.isVisible(WindowInsets.Type.ime())
+                if (ime != imeVisible) {
+                    imeVisible = ime
+                    backGate.reset()
+                }
                 insets
             }
         }
@@ -170,6 +176,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
         )
+        inputHost.onMenuVisibilityChanged = {
+            backGate.reset()
+            updateGestureExclusion()
+        }
         input = inputHost.pad
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -208,6 +218,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun renderState(message: String) {
+        // Any session/status transition invalidates a pending two-press Back.
+        backGate.reset()
         val live = rdp.isActive
         val session = live && !showingProfiles
         val text: String
@@ -284,7 +296,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         fitDisplay()
         if (!session) {
             input.release()
-            backGate.reset()
         }
         updateGestureExclusion()
         rdp.takeCertificateToSave()?.let { approved ->
@@ -337,9 +348,17 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         if (!::root.isInitialized || !::workspace.isInitialized || !::inputArea.isInitialized) {
             return
         }
-        val active = uiPrefs.getBoolean("gestureExclusion", false) && rdp.isActive &&
-            workspace.visibility == View.VISIBLE && !hidePanel &&
-            inputArea.width > 0 && inputArea.height > 0 && root.width > 0
+        val menuShown = ::inputHost.isInitialized && inputHost.isMenuShown
+        val hasBounds = inputArea.width > 0 && inputArea.height > 0 && root.width > 0
+        val active = InputGestureExclusion.shouldApply(
+            resumed = resumed,
+            enabled = uiPrefs.getBoolean("gestureExclusion", false),
+            rdpActive = rdp.isActive,
+            workspaceVisible = workspace.visibility == View.VISIBLE,
+            inputPaneVisible = !hidePanel,
+            inputMenuShown = menuShown,
+            hasBounds = hasBounds,
+        )
         if (!active) {
             root.setSystemGestureExclusionRects(emptyList())
             return

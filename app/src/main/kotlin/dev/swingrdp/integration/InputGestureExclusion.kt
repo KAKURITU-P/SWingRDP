@@ -17,6 +17,21 @@ internal object InputGestureExclusion {
         val height: Int get() = bottom - top
     }
 
+    /**
+     * Exclusion is only valid while the Activity is resumed, the session is
+     * visible, the Input pane is shown outside its menu, and bounds exist.
+     */
+    fun shouldApply(
+        resumed: Boolean,
+        enabled: Boolean,
+        rdpActive: Boolean,
+        workspaceVisible: Boolean,
+        inputPaneVisible: Boolean,
+        inputMenuShown: Boolean,
+        hasBounds: Boolean,
+    ): Boolean = resumed && enabled && rdpActive && workspaceVisible &&
+        inputPaneVisible && !inputMenuShown && hasBounds
+
     fun bands(
         inputLeft: Int,
         inputTop: Int,

@@ -2,6 +2,7 @@
 package dev.swingrdp.integration
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,5 +72,40 @@ class InputGestureExclusionTest {
         assertTrue(bands(500, 100, 500, 900).isEmpty())
         assertTrue(bands(0, 500, 1100, 500).isEmpty())
         assertTrue(bands(0, 0, 1100, 900, width = 0).isEmpty())
+    }
+
+    @Test
+    fun exclusionRequiresResumedSessionAndHiddenMenu() {
+        fun allowed(
+            resumed: Boolean = true,
+            enabled: Boolean = true,
+            rdpActive: Boolean = true,
+            workspaceVisible: Boolean = true,
+            inputPaneVisible: Boolean = true,
+            inputMenuShown: Boolean = false,
+            hasBounds: Boolean = true,
+        ) = InputGestureExclusion.shouldApply(
+            resumed, enabled, rdpActive, workspaceVisible,
+            inputPaneVisible, inputMenuShown, hasBounds,
+        )
+
+        assertTrue(allowed())
+        assertFalse("paused", allowed(resumed = false))
+        assertFalse("disabled", allowed(enabled = false))
+        assertFalse("no RDP", allowed(rdpActive = false))
+        assertFalse("workspace hidden", allowed(workspaceVisible = false))
+        assertFalse("input hidden", allowed(inputPaneVisible = false))
+        assertFalse("menu shown", allowed(inputMenuShown = true))
+        assertFalse("no bounds", allowed(hasBounds = false))
+    }
+
+    @Test
+    fun theDisplayScreenEdgeIsAvailableForRecoveryGestures() {
+        // Input on the left: the right (Display) screen edge must stay usable.
+        val result = bands(0, 100, 1100, 900)
+        assertTrue(result.none { it.right == 2400 })
+        // Input on the right: the left (Display) screen edge must stay usable.
+        val other = bands(1300, 100, 2400, 900)
+        assertTrue(other.none { it.left == 0 })
     }
 }

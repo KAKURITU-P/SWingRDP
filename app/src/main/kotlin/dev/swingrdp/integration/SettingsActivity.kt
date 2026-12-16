@@ -116,6 +116,7 @@ class SettingsActivity : Activity() {
             isChecked = prefs.getBoolean("immersiveSession", false)
         }
         root.addView(immersive)
+        root.addView(hintText(getString(R.string.ux_hide_system_bars_hint)))
 
         // ---- RDP connection ----
         root.addView(sectionHeading(getString(R.string.ux_rdp)))

@@ -26,8 +26,13 @@ window insets: it does not stop, reconnect or resize the RDP session. The
 existing `WorkspacePanes` layout and `fitDisplay()` aspect fitting handle the
 changed area.
 
-`hidePanel` (the Display/Input "Display only" mode) also hides the bars, as
-before. Leaving the session always restores them.
+"Display only" is a separate action: it hides the Input pane (and therefore the
+Input menu) while keeping the RDP session. Immersive Mode hides only the system
+bars and keeps the Display/Input split. The Settings label and hint, and the
+Input menu labels, state this distinction explicitly.
+
+`hidePanel` (the Display-only mode) also hides the bars, as before. Leaving the
+session always restores them.
 
 ## Back mode
 
@@ -39,16 +44,26 @@ before. Leaving the session always restores them.
 - the Input app cannot change or disable this.
 
 Back still goes first to the IME if it is visible, and dialogs receive Back in
-their own window. The gate resets on timeout, menu open/close, split changes,
-Settings return, connection end, Activity pause and other screen transitions.
+their own window. The gate resets on timeout, menu open/close, Input selection,
+split changes, Settings return, connection-status changes, IME visibility
+changes, Activity pause and other screen transitions.
 
 The 800 ms value is provisional and should be aligned with the W2IN Box input
 design if it is exposed there. No W2IN change was made.
 
-The app does not opt into the Predictive Back animation API. Back is handled by
-the platform's classic dispatcher (`onBackPressed`) so the host can intercept it
-for the Input menu and the two-press gate. IME and dialog priority remain the
-platform's normal behavior.
+### Predictive Back status
+
+- `targetSdk` is 34 and `minSdk` is 33.
+- The Host manifest explicitly sets
+  `android:enableOnBackInvokedCallback="false"`. It does not opt into
+  `OnBackInvokedDispatcher` animations.
+- `DisplayActivity` overrides the classic `onBackPressed` dispatcher and routes
+  it through `handleBack()`.
+- Therefore the current app uses the legacy back dispatch path. This is a
+  deliberate compatibility choice for host interception, not proof that the
+  behavior is correct on every current or future Android release. If the
+  manifest flag or target SDK changes, this handler must be migrated and
+  re-tested.
 
 ## Input gesture exclusion
 
@@ -64,7 +79,11 @@ logical Input pane:
 
 The geometry is in `InputGestureExclusion` and is refreshed from layout
 changes (split ratio, rotation, Fold, window size), on resume and after Settings.
-Rects are cleared on pause, connection end and when the Input pane is hidden.
+Rects are cleared on pause, connection end, when the Input pane is hidden and
+while the Input menu is open. Closing the menu or resuming the selected Input
+re-applies them from the current preference and bounds. A delayed layout task
+cannot re-register exclusions after `onPause` because the Activity's resumed
+state is part of the apply condition.
 
 Android limits exclusions to about 200dp per edge. A taller Input pane therefore
 uses a centred 200dp band. The API is best-effort: three-button navigation has
@@ -81,7 +100,8 @@ item that restores the split if necessary and opens it.
 - `DoubleBackGateTest`: first/second press, boundary, timeout, reset, clock
   rollback.
 - `InputGestureExclusionTest`: left/right/full-width panes, split boundary,
-  200dp cap, short panes, invalid bounds.
+  200dp cap, short panes, invalid bounds, resumed/menu gating and Display-edge
+  recovery.
 - Existing Host and W2IN suites, Lint, Debug and Release builds.
 
 ## Unverified on a device

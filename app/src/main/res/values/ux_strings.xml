@@ -44,7 +44,7 @@
     <string name="ux_input_menu">Input</string>
     <string name="ux_open_input_menu">Input menu</string>
     <string name="ux_input_menu_hint">Back returns to the selected Input</string>
-    <string name="ux_display_toggle">Display / Input</string>
+    <string name="ux_display_toggle">Display only (hide Input)</string>
     <string name="ux_more_actions">More</string>
     <string name="ux_session_menu">Session menu</string>
     <string name="ux_split_screen">Split screen</string>
@@ -65,7 +65,8 @@
     <string name="ux_theme">Theme</string>
     <string name="ux_theme_dark">Dark</string>
     <string name="ux_theme_light">Light</string>
-    <string name="ux_hide_system_bars">Hide system bars during a session</string>
+    <string name="ux_hide_system_bars">Immersive Mode during a session</string>
+    <string name="ux_hide_system_bars_hint">Hides only the status and navigation bars. The Display/Input split stays active. To hide the Input pane, use Display only in the session Input menu.</string>
     <string name="ux_rdp">RDP connection</string>
     <string name="ux_domain">Domain (optional)</string>
     <string name="ux_certificates">Server certificates</string>
@@ -125,8 +126,8 @@
     <string name="ux_back_again">Press Back again to open the Input menu</string>
     <string name="ux_gesture_exclusion">Protect Input edge gestures</string>
     <string name="ux_gesture_exclusion_hint">Asks Android to keep the back gesture away from the screen edge covered by the Input pane. Android may honor at most 200dp per edge, and some devices or system modes may ignore it. The Display pane is not protected.</string>
-    <string name="ux_toggle_immersive">Full screen (hide system bars)</string>
-    <string name="ux_immersive_on">System bars hidden during this session</string>
+    <string name="ux_toggle_immersive">Hide system bars (Immersive)</string>
+    <string name="ux_immersive_on">System bars hidden</string>
     <string name="ux_immersive_off">System bars shown</string>
     <string name="ux_builtin_settings">Built-in Input settings</string>
     <string name="ux_legacy_tcp">Allow external Input (local TCP)</string>

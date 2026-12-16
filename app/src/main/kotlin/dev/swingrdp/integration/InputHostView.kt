@@ -44,6 +44,9 @@ internal class InputHostView(
     private val selection = InputSelectionStore(activity)
     private var menuShown = false
 
+    /** Host-side hook for gesture exclusion and Back-gate resets. */
+    var onMenuVisibilityChanged: ((Boolean) -> Unit)? = null
+
     init {
         setBackgroundColor(activity.getColor(R.color.wing_pad_input_bg))
         addView(pad, LayoutParams(-1, -1))
@@ -80,11 +83,10 @@ internal class InputHostView(
 
     fun openMenu() {
         if (menuShown) return
-        menuShown = true
         pad.release()
         w2in.suspendInput()
         rebuildMenu()
-        menu.visibility = View.VISIBLE
+        setMenuVisible(true)
     }
 
     /** Returns true when the Input menu consumed the Back event. */
@@ -112,16 +114,19 @@ internal class InputHostView(
 
     private fun closeMenu() {
         if (!menuShown) return
-        menuShown = false
-        menu.visibility = View.GONE
         applySelection(selection.selected(), closeMenu = false)
+        setMenuVisible(false)
+    }
+
+    private fun setMenuVisible(visible: Boolean) {
+        if (menuShown == visible) return
+        menuShown = visible
+        menu.visibility = if (visible) View.VISIBLE else View.GONE
+        onMenuVisibilityChanged?.invoke(visible)
     }
 
     private fun applySelection(entry: InputEntry, closeMenu: Boolean) {
-        if (closeMenu && menuShown) {
-            menuShown = false
-            menu.visibility = View.GONE
-        }
+        if (closeMenu) setMenuVisible(false)
         when (entry) {
             is InputEntry.Trackpad -> {
                 w2in.suspendInput()
@@ -163,13 +168,11 @@ internal class InputHostView(
         content.addView(InputPickerView(activity).apply {
             onChosen = { entry -> applySelection(entry, closeMenu = true) }
             onAdd = {
-                menuShown = false
-                menu.visibility = View.GONE
+                setMenuVisible(false)
                 actions.addInput()
             }
             onManage = {
-                menuShown = false
-                menu.visibility = View.GONE
+                setMenuVisible(false)
                 actions.manageInputs()
             }
         })
