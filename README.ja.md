@@ -1,0 +1,89 @@
+# SWingRDP
+
+[English](README.md) | [ポータル](https://kakuritu-p.github.io/W2IN-Family/) | [Wiki](https://github.com/KAKURITU-P/W2In/wiki)
+
+SWingRDP は、Android 端末から Windows PC を RDP で遠隔操作するアプリです。リモート画面と Input 領域を同じ画面に表示し、画面上の操作パネルでキー入力やマウス操作ができます。
+
+## はじめに
+
+- **ダウンロード**: [最新リリース](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
+- **直接ダウンロード**: [SWingRDP.apk](https://github.com/KAKURITU-P/SWingRDP/releases/latest/download/SWingRDP.apk)
+- **動作環境**: Android 13（API 33）以降、ARM64（arm64-v8a）
+- **ライセンス**: Apache License 2.0
+
+インストール前に、リリースページの `SHA256SUMS.txt` と APK の SHA-256 を照合してください。
+
+## 概要
+
+SWingRDP は Android 向けの RDP クライアントです。画面を RDP 表示領域と Input 領域に分けて表示し、LG WING の物理構造には依存しません。UI は WingRDP のデザインと操作体系を踏襲しています。
+
+接続には FreeRDP を使用し、Input には同じ APK に含まれる W2IN Runtime を使います。内蔵 Trackpad Input を利用でき、必要に応じて W2IN Input パッケージ（`.w2in`）の追加や、互換 Legacy TCP Input の利用もできます。
+
+## 主な機能
+
+- **Windows PC の遠隔操作**: Android 端末から RDP で Windows PC に接続して操作できます。
+- **論理二画面**: リモート表示と Input 領域を 1 台の端末に表示します。標準の分割比率は 27:31 で、端末がヒンジ情報を提供する場合は境界を避けます。分割比率と配置は変更できます。
+- **Input の選択**: 内蔵 Trackpad Input を使えます。追加の W2IN Input パッケージ（`.w2in`）や互換 Legacy TCP Input も利用できます。内蔵 Input を使うだけなら、外部 Input パッケージの追加は不要です。
+- **W2IN パッケージ管理**: **Input 管理** から `.w2in` の追加、権限確認、承認、更新、ロールバック、削除ができます。開発者が申告する情報と Runtime が確認した情報は分けて表示します。
+- **セッション操作**: 接続中は Android Back で Input メニューを開けます。Input 切替、表示切替、全画面、再接続、切断、設定を利用できます。Back の動作や Input 端のジェスチャー保護も設定できます。
+- **接続・表示設定**: 接続品質（自動/バランス/低帯域/カスタム）、日本語/英語 UI、ライト/ダーク/端末設定テーマを選べます。
+- **Legacy TCP（互換）**: 既定は無効です。利用者が有効化したときだけ IPv4 ループバック `127.0.0.1:3390` で待ち受けます。接続元は認証されません。
+- **証明書確認**: 未信頼の証明書ではホスト・ポート・SHA-256 を表示します。その接続先の信頼例外は、承認して接続に成功した場合だけ保存します。
+
+## 動作環境と互換性
+
+| 項目 | 要件 |
+| --- | --- |
+| プラットフォーム | Android 13（API 33）以降 |
+| CPU | arm64-v8a |
+| RDP | 接続先 PC でリモートデスクトップが有効であること |
+| Input | 内蔵 Trackpad、W2IN パッケージ（`.w2in`）、または互換 Legacy TCP Input |
+| 言語 | 日本語 / 英語 |
+
+16 KiB ページ端末、Bluetooth RFCOMM、ChromeOS、Fold 実機など、未検証の環境と現時点の制限は[既知の制限](docs/known-limitations.md)を参照してください。
+
+## 導入と更新
+
+1. `SWingRDP.apk` を ARM64 の Android 13 以降端末へインストールします。
+2. 接続画面でプリセット、ホスト、ユーザー名、パスワード、リモート解像度、Input を設定して接続します。
+3. 追加の W2IN Input を使う場合は、**Input 管理** から `.w2in` を追加し、権限を承認してから選択します。
+4. 更新: 同じ applicationId と署名系譜のビルドは上書き更新でき、アプリデータは引き継がれます。異なる署名の APK ではアンインストールが必要で、保存データは失われるため、必要な設定は事前に控えてください。
+5. 旧 Input Runtime APK は不要です。旧 Runtime のゲストデータは自動削除されませんが、現行版では使用しません。
+
+## 使い方
+
+- 接続先を登録し、一覧から接続します。
+- セッション中は Input メニューから Input の切替、表示の切替、全画面、再接続、切断、設定を開けます。
+- Input 領域では、内蔵 Trackpad、選択した W2IN Input、または互換 Legacy TCP Input を操作します。
+- 設定では、表示言語、テーマ、Input 配置、分割比率、接続品質、Legacy TCP、W2IN Input 管理、アプリ情報・ライセンス、セッション表示（全画面、Back、ジェスチャー保護）を変更できます。
+
+## 既知の制限
+
+- 実機での UI 表示、RDP 接続・描画・入力、証明書検証の一部は未検証です。
+- Legacy TCP は接続元を認証しません。有効化中は同じ端末の他のアプリも接続できます。
+- 16 KiB ページ端末、Bluetooth RFCOMM、ChromeOS、Fold 実機などは未検証です。
+
+最新の一覧は[既知の制限](docs/known-limitations.md)にあります。
+
+## 関連プロジェクト
+
+- [WingRDP](https://github.com/KAKURITU-P/WingRDP) - LG Wing 向け RDP クライアント。Input プロトコルと UI の参照元。
+- [W2In](https://github.com/KAKURITU-P/W2In) - W2IN 規格、Runtime、W2IN Box。
+- [W2In-Pads](https://github.com/KAKURITU-P/W2In-Pads) - W2IN 向け VN / FX パッケージ。
+- [WingRDPad VN](https://github.com/KAKURITU-P/WingRDPad-VN) / [WingRDPad FX](https://github.com/KAKURITU-P/WingRDPad-FX) - WingRDP 用カスタム Input（レガシー TCP）。
+- [W2IN Family ポータル](https://kakuritu-p.github.io/W2IN-Family/) - 全製品の案内。
+
+## ドキュメントと開発
+
+- [W2IN 統合計画](docs/W2IN-INTEGRATION.md)
+- [既知の制限](docs/known-limitations.md)
+- [セッション表示・Back・ジェスチャー](docs/session-controls.md)
+- [接続品質](docs/quality-settings.md)
+- [パッケージ情報表示](docs/package-info-presentation.md)
+- [ビルド手順](docs/building.md)（日本語）
+- [リリース履歴](docs/release-history.md)（日本語、旧 README から移設）
+- [リリースノート](https://github.com/KAKURITU-P/SWingRDP/releases)
+
+## ライセンスと帰属
+
+SWingRDP 独自のコードは Apache License 2.0（[LICENSE](LICENSE)）です。再利用したコードと同梱ライブラリの条件は [third-party](third-party) を参照してください。FreeRDP、OpenSSL、W2IN などの第三者の著作権表示とライセンス通知を保持します。
