@@ -169,36 +169,12 @@ class InputManagerActivity : Activity() {
             addView(this@InputManagerActivity.sectionHeading(getString(id)))
         }
 
-        heading(R.string.ux_package_information)
-        info(getString(R.string.ux_package_id), target.identity.id)
-        info(getString(R.string.ux_package_version), target.identity.version)
-        info(getString(R.string.ux_publisher),
-            target.identity.publisherName ?: getString(R.string.ux_publisher_unspecified))
-        info(getString(R.string.ux_signature), signatureSummary(target))
-        target.identity.signerKeySha256?.let { info(getString(R.string.ux_signer_key_sha256), it) }
-        info(getString(R.string.ux_package_sha256), target.identity.packageSha256)
-        info(getString(R.string.ux_version_state),
-            if (store.isCurrent(target)) getString(R.string.ux_current)
-            else getString(R.string.ux_retained))
-        info(getString(R.string.ux_version_count), store.versionsOf(target).size.toString())
-        info(getString(R.string.ux_saved_data),
-            if (hasStorage(target)) getString(R.string.ux_saved_data_present)
-            else getString(R.string.ux_saved_data_absent))
-
-        heading(R.string.ux_permissions)
-        val approved = approvals.approved(target)
-        if (target.manifest.permissionRequests.isEmpty()) {
-            addView(hint(getString(R.string.ux_no_permissions)))
-        } else {
-            for (request in target.manifest.permissionRequests) {
-                addView(permissionRow(
-                    request.permission.wire,
-                    request.required,
-                    request.reason,
-                    request.permission in approved,
-                ))
-            }
-        }
+        val model = PackageInfo.forInstalled(
+            target,
+            approvals.approved(target),
+            store.isCurrent(target),
+        )
+        addView(packageInfoContent(model))
         addView(action(getString(R.string.ux_change_permissions), alt = true) { showPermissions(target) })
 
         heading(R.string.ux_versions)
@@ -208,9 +184,87 @@ class InputManagerActivity : Activity() {
         }
 
         heading(R.string.ux_management)
+        info(getString(R.string.ux_version_count), store.versionsOf(target).size.toString())
+        info(getString(R.string.ux_saved_data),
+            if (hasStorage(target)) getString(R.string.ux_saved_data_present)
+            else getString(R.string.ux_saved_data_absent))
         addView(action(getString(R.string.ux_update_from_file)) { startImport() })
         addView(action(getString(R.string.ux_saved_data), alt = true) { showStorage(target) })
         addView(action(getString(R.string.ux_delete_input), alt = true) { confirmDelete(target) })
+    }
+
+    private fun language(): String =
+        if (resources.configuration.locales[0].language == "ja") "ja" else "en"
+
+    private fun text(key: String): String = PackagePresentationStrings.get(key, language()) ?: key
+
+    /** Shared information body for the detail screen and the import confirmation. */
+    private fun packageInfoContent(model: PackageInfoModel): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        model.sections.forEach { addView(sectionView(it)) }
+        addView(this@InputManagerActivity.sectionHeading(text("info_permissions")))
+        if (model.permissions.isEmpty()) {
+            addView(hint(text("no_permissions")))
+        } else {
+            model.permissions.forEach { addView(permissionInfoRow(it)) }
+        }
+        model.riskKeys.forEach { addView(riskView(it)) }
+    }
+
+    private fun sectionView(section: InfoSection): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(this@InputManagerActivity.sectionHeading(text(section.titleKey)))
+        section.rows.forEach { addView(rowView(it)) }
+    }
+
+    private fun rowView(row: InfoRow): View {
+        val value = row.value ?: row.valueKey?.let { text(it) } ?: "-"
+        val detail = row.detail?.let { " ($it)" }.orEmpty()
+        val color = when (row.trust) {
+            InfoTrust.SELF_ASSERTED -> R.color.text_muted
+            InfoTrust.RUNTIME_VERIFIED -> R.color.accent
+            InfoTrust.STATUS -> R.color.text_primary
+        }
+        return info(text(row.labelKey), value + detail, color)
+    }
+
+    @android.annotation.SuppressLint("SetTextI18n")
+    private fun permissionInfoRow(row: PermissionRow): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, 0)
+        addView(TextView(this@InputManagerActivity).apply {
+            text = PermissionText.label(row.permission, language()) + " [" +
+                text(if (row.required) "permission_required" else "permission_optional") + "]"
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_strong))
+        })
+        addView(TextView(this@InputManagerActivity).apply {
+            text = PermissionText.description(row.permission, language())
+            textSize = 11f
+            setTextColor(getColor(R.color.text_muted))
+        })
+        addView(TextView(this@InputManagerActivity).apply {
+            val supported = row.permission.wire in dev.w2in.core.Capabilities.native
+            text = text("permission_state") + ": " +
+                text(if (row.approved) "permission_granted" else "permission_not_granted") +
+                " · " + text(if (supported) "permission_supported" else "permission_unsupported")
+            textSize = 11f
+            setTextColor(getColor(if (row.approved) R.color.success else R.color.error))
+        })
+        addView(TextView(this@InputManagerActivity).apply {
+            text = text("permission_reason") + ": " +
+                row.reason.ifBlank { text("reason_missing") }
+            textSize = 11f
+            setTextColor(getColor(R.color.text_muted))
+        })
+    }
+
+    private fun riskView(key: String): View = TextView(this).apply {
+        text = text(key)
+        textSize = 12f
+        setTextColor(getColor(if (key == "risk_input") R.color.error else R.color.text_muted))
+        setPadding(dp(4), dp(6), dp(4), 0)
     }
 
     // ---- rows ----
@@ -255,37 +309,6 @@ class InputManagerActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) }
         }
 
-    private fun permissionRow(wire: String, required: Boolean, reason: String, approved: Boolean): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = box(R.color.surface, R.color.border_alt)
-            addView(TextView(this@InputManagerActivity).apply {
-                text = if (approved) "✓" else "–"
-                textSize = 16f
-                setTextColor(getColor(if (approved) R.color.accent else R.color.text_muted))
-                minimumWidth = dp(24)
-            })
-            addView(LinearLayout(this@InputManagerActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(this@InputManagerActivity).apply {
-                    text = getString(
-                        R.string.ux_permission_line,
-                        wire,
-                        getString(if (required) R.string.ux_required else R.string.ux_optional),
-                    )
-                    textSize = 13f
-                    setTextColor(getColor(R.color.text_primary))
-                })
-                if (reason.isNotEmpty()) addView(TextView(this@InputManagerActivity).apply {
-                    text = reason
-                    textSize = 11f
-                    setTextColor(getColor(R.color.text_muted))
-                })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) }
-        }
-
     private fun versionRow(version: W2inPackageStore.Installed): View {
         val current = store.isCurrent(version)
         return LinearLayout(this).apply {
@@ -320,7 +343,11 @@ class InputManagerActivity : Activity() {
         }
     }
 
-    private fun info(label: String, value: String): View =
+    private fun info(
+        label: String,
+        value: String,
+        colorRes: Int = R.color.text_primary,
+    ): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, 0)
@@ -332,7 +359,7 @@ class InputManagerActivity : Activity() {
             addView(TextView(this@InputManagerActivity).apply {
                 text = value
                 textSize = 13f
-                setTextColor(getColor(R.color.text_primary))
+                setTextColor(getColor(colorRes))
                 setTextIsSelectable(true)
             })
         }
@@ -347,12 +374,13 @@ class InputManagerActivity : Activity() {
         }
         val approved = approvals.approved(installed)
         val labels = requests.map {
-            it.permission.wire + " (" + getString(if (it.required) R.string.ux_required else R.string.ux_optional) + ")" +
+            PermissionText.label(it.permission, language()) +
+                " (" + text(if (it.required) "permission_required" else "permission_optional") + ")" +
                 if (it.reason.isNotEmpty()) " · " + it.reason else ""
         }.toTypedArray()
         val checked = requests.map { it.permission in approved }.toBooleanArray()
         AlertDialog.Builder(this)
-            .setTitle(R.string.ux_permission_approval)
+            .setTitle(text("info_permissions") + ": " + installed.identity.name)
             .setMultiChoiceItems(labels, checked) { _, index, value -> checked[index] = value }
             .setPositiveButton(R.string.ux_apply) { _, _ ->
                 approvals.set(
@@ -506,31 +534,56 @@ class InputManagerActivity : Activity() {
         }
 
         val assessment = prepared.assessment
-        val message = buildString {
-            append(prepared.next.identity.name).append(' ').append(prepared.next.identity.version)
-            prepared.target?.let { append("\n").append(getString(R.string.ux_import_current, it.identity.version)) }
-            append("\n").append(getString(R.string.ux_import_assessment, updateLabel(assessment.mode)))
+        val priorApproved = prepared.target
+            ?.takeIf { assessment.inheritsApprovals }
+            ?.let { approvals.approved(it) }
+            ?: emptySet()
+        val model = PackageInfo.forPrepared(
+            prepared,
+            priorApproved,
+            updateLabel(assessment.mode),
+        )
+        val assessmentText = buildString {
+            prepared.target?.let {
+                append(getString(R.string.ux_import_current, it.identity.version)).append('\n')
+            }
+            append(getString(R.string.ux_import_assessment, updateLabel(assessment.mode))).append('\n')
             if (assessment.trust != PackageTrustRelation.SAME_SIGNER) {
-                append("\n").append(getString(R.string.ux_import_trust, trustLabel(assessment.trust)))
-                append("\n").append(getString(R.string.ux_import_trust_warning))
+                append(getString(R.string.ux_import_trust, trustLabel(assessment.trust))).append('\n')
+                append(getString(R.string.ux_import_trust_warning)).append('\n')
             } else if (assessment.keepsStorageNamespace) {
-                append("\n").append(getString(R.string.ux_import_storage_kept))
+                append(getString(R.string.ux_import_storage_kept)).append('\n')
             }
             if (assessment.addedPermissions.isNotEmpty()) {
-                append("\n").append(getString(R.string.ux_import_new_permissions,
-                    assessment.addedPermissions.joinToString()))
+                val names = assessment.addedPermissions.joinToString {
+                    dev.w2in.core.W2inPermission.fromWire(it)
+                        ?.let { permission -> PermissionText.label(permission, language()) }
+                        ?: it
+                }
+                append(getString(R.string.ux_import_new_permissions, names)).append('\n')
             }
             if (assessment.permissionChanges.any { it.kind.name == "NOW_REQUIRED" }) {
-                append("\n").append(getString(R.string.ux_import_now_required))
+                append(getString(R.string.ux_import_now_required)).append('\n')
             }
             if (assessment.mode == PackageUpdateMode.DOWNGRADE) {
-                append("\n").append(getString(R.string.ux_import_downgrade))
+                append(getString(R.string.ux_import_downgrade)).append('\n')
             }
-            append("\n\n").append(getString(R.string.ux_import_not_run))
+            append('\n').append(getString(R.string.ux_import_not_run))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            addView(packageInfoContent(model))
+            addView(TextView(this@InputManagerActivity).apply {
+                text = assessmentText
+                textSize = 12f
+                setTextColor(getColor(R.color.text_muted))
+                setPadding(0, dp(12), 0, 0)
+            })
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.ux_import_title)
-            .setMessage(message)
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton(R.string.ux_import_install) { _, _ -> commitPrepared(prepared) }
             .setNegativeButton(R.string.ux_cancel) { _, _ -> store.discard(prepared) }
             .setOnCancelListener { store.discard(prepared) }
