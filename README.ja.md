@@ -2,7 +2,10 @@
 
 [English](README.md) | [ポータル](https://kakuritu-p.github.io/W2IN-Family/) | [Wiki](https://github.com/KAKURITU-P/W2In/wiki)
 
-SWingRDP は、Android 端末から Windows PC を RDP で遠隔操作するアプリです。リモート画面と Input 領域を同じ画面に表示し、画面上の操作パネルでキー入力やマウス操作ができます。
+一般的な Android 端末から Windows PC を RDP で操作できます。リモート画面と Input パネルを同じ画面に配置できるため、PC 画面を見ながらキーボード/マウス操作を送れます。
+
+- **こんな用途に**: LG Wing 以外の Android 端末で、操作パネル付きの PC 遠隔操作をしたい方。
+- **できること**: RDP 表示とソフトウェア Input レイアウト、W2IN Input パッケージ対応、接続プリセット保存、ローカル/LAN 入力経路オプション。
 
 ## はじめに
 

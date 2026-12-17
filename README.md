@@ -2,7 +2,10 @@
 
 [日本語](README.ja.md) | [Portal](https://kakuritu-p.github.io/W2IN-Family/) | [Wiki](https://github.com/KAKURITU-P/W2In/wiki)
 
-SWingRDP lets you control a Windows PC from an Android device over RDP. It shows the remote desktop and an Input area on the same screen, so you can use on-screen operation panels for keyboard and mouse input.
+Control a Windows PC from a regular Android device over RDP. SWingRDP shows the remote desktop and an Input panel area on the same screen, so you can keep viewing the PC while sending keyboard/mouse input from on-screen panels.
+
+- **Good for**: Android users who want PC remote control with a separate operation panel, without depending on the LG Wing.
+- **What you get**: RDP display + software Input layout on one Android device, W2IN Input package support, saved connections, and local/LAN input routing options.
 
 ## Get started
 
