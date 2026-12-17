@@ -25,6 +25,7 @@
     <string name="wing_pad_settings_scroll_speed">スクロール速度</string>
     <string name="wing_pad_settings_natural_scroll">自然スクロール（方向を反転）</string>
     <string name="wing_pad_settings_scroll_inertia">スクロール慣性</string>
+    <string name="wing_pad_settings_pinch_zoom">ピンチでDisplayを拡大</string>
     <string name="wing_pad_settings_language_ja">日本語</string>
     <string name="wing_pad_settings_language_en">英語</string>
     <string name="wing_pad_settings_layout_jis">JIS（日本語配列）</string>

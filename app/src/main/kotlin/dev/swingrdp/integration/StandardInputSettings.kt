@@ -32,6 +32,7 @@ internal class StandardInputSettings(private val context: Context) {
     val scrollSpeed: Float get() = prefs.getFloat("scroll_speed", 1f).coerceIn(0.5f, 3f)
     val naturalScroll: Boolean get() = prefs.getBoolean("natural_scroll", previous.getBoolean("trackpadNaturalScroll", false))
     val scrollInertia: Boolean get() = prefs.getBoolean("scroll_inertia", false)
+    val pinchZoom: Boolean get() = prefs.getBoolean("pinch_zoom", true)
     private val language: String get() = prefs.getString("ui_language", "").orEmpty()
     private val theme: String get() = prefs.getString("theme", "").orEmpty()
 
@@ -104,6 +105,7 @@ internal class StandardInputSettings(private val context: Context) {
         val selectedScroll = speed(R.string.wing_pad_settings_scroll_speed, scrollSpeed)
         val natural = toggle(R.string.wing_pad_settings_natural_scroll, naturalScroll)
         val inertia = toggle(R.string.wing_pad_settings_scroll_inertia, scrollInertia)
+        val pinch = toggle(R.string.wing_pad_settings_pinch_zoom, pinchZoom)
 
         AlertDialog.Builder(context).setTitle(ui.getString(R.string.wing_pad_host_settings))
             .setView(ScrollView(ui).apply { addView(view) })
@@ -112,7 +114,8 @@ internal class StandardInputSettings(private val context: Context) {
                 prefs.edit().putString("ui_language", selectedLanguage()).putString("keyboard_layout", selectedLayout())
                     .putString("theme", selectedTheme()).putFloat("cursor_speed", selectedCursor())
                     .putFloat("scroll_speed", selectedScroll()).putBoolean("natural_scroll", natural.isChecked)
-                    .putBoolean("scroll_inertia", inertia.isChecked).apply()
+                    .putBoolean("scroll_inertia", inertia.isChecked)
+                    .putBoolean("pinch_zoom", pinch.isChecked).apply()
                 onSaved()
             }.show()
     }

@@ -30,6 +30,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.swingrdp.app.R
 import java.util.function.Consumer
+import kotlin.math.roundToInt
 
 class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private val rdp = HostRuntime.rdp
@@ -37,6 +38,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private val trustStore by lazy { CertificateTrustStore.from(this) }
     private val backGate = DoubleBackGate(800)
     private var imeVisible = false
+    private val zoomController = DisplayZoomController()
+    private lateinit var zoomGesture: DisplayZoomGesture
+    private var pendingZoomState: ZoomState? = null
+    private var zoomApplyPending = false
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -56,7 +61,11 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var display: FrameLayout
     private lateinit var screen: SurfaceView
     private lateinit var cursor: CursorOverlay
-    private val cursorObserver = Consumer<RdpController.Pointer?> { cursor.show(it) }
+    private var lastPointer: RdpController.Pointer? = null
+    private val cursorObserver = Consumer<RdpController.Pointer?> { pointer ->
+        lastPointer = pointer
+        cursor.show(pointer)
+    }
     private lateinit var status: TextView
     private lateinit var homeHeader: View
     private lateinit var returnSession: View
@@ -76,6 +85,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         ratio = readSplitRatio()
         showingProfiles = state?.getBoolean("profiles") ?: false
         hidePanel = state?.getBoolean("fullDisplay") ?: false
+        pendingZoomState = state?.takeIf { it.containsKey("zoomScale") }?.let {
+            ZoomState(
+                it.getFloat("zoomScale"),
+                it.getFloat("zoomLeft"),
+                it.getFloat("zoomTop"),
+            )
+        }
         try { profiles = ProfileStore.load(this) }
         catch (_: Exception) { profileStoreAvailable = false }
         if (profileStoreAvailable && !CertificateTrustStore.profilePinMigrationDone(this)) {
@@ -91,6 +107,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
             setBackgroundColor(getColor(R.color.app_bg))
             setOnApplyWindowInsetsListener { view, insets ->
                 val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -127,11 +144,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         root.addView(profilePage, LinearLayout.LayoutParams(-1, 0, 1f))
 
         workspace = WorkspacePanes(this).apply {
+            clipChildren = false
             placement = WorkspacePanes.Placement.entries.firstOrNull { it.name == uiPrefs.getString("inputPlacement", null) }
                 ?: WorkspacePanes.Placement.AUTO
         }
         foldObserver = FoldWindowObserver(this) { folding -> workspace.folding = folding }
-        display = FrameLayout(this).apply { setBackgroundColor(0xff0d141b.toInt()) }
+        display = FrameLayout(this).apply {
+            clipChildren = false
+            setBackgroundColor(0xff0d141b.toInt())
+        }
         screen = SurfaceView(this).apply {
             if (android.os.Build.VERSION.SDK_INT >= 34) setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
         }
@@ -140,8 +161,30 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         cursor = CursorOverlay(this)
         cursor.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         display.addView(cursor, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        zoomGesture = DisplayZoomGesture(this, object : DisplayZoomGesture.Listener {
+            override fun onZoom(factor: Float, focusX: Float, focusY: Float) {
+                zoomController.zoomBy(factor, screen.x + focusX, screen.y + focusY)
+                scheduleZoomApply()
+            }
+
+            override fun onPan(dx: Float, dy: Float) {
+                zoomController.panBy(dx, dy)
+                scheduleZoomApply()
+            }
+
+            override fun onReset() = resetZoom()
+
+            override fun onGestureEnd() {
+                zoomController.finish()
+                scheduleZoomApply()
+            }
+        })
         screen.setOnTouchListener { view, event ->
-            input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            if (input.displayTouchEnabled) {
+                input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
+            } else {
+                zoomGesture.onTouchEvent(event)
+            }
         }
         screen.setOnHoverListener { view, event ->
             input.desktopTouch(event, view.width, view.height, rdp.desktopWidth(), rdp.desktopHeight())
@@ -166,6 +209,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 override fun reconnect() = reconnectRdp()
                 override fun disconnect() = rdp.stop()
                 override fun toggleImmersive() = this@DisplayActivity.toggleImmersive()
+                override fun resetZoom() = this@DisplayActivity.resetZoom()
                 override fun showConnectionScreen() {
                     showingProfiles = true
                     rdp.observe(observer)
@@ -181,6 +225,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             updateGestureExclusion()
         }
         input = inputHost.pad
+        input.onDisplayTouchChanged = { enabled ->
+            if (enabled) {
+                zoomGesture.cancel()
+                zoomController.finish()
+                scheduleZoomApply()
+            }
+        }
+        input.onLocalZoom = { factor -> zoomFromInput(factor) }
+        input.onLocalZoomEnd = {
+            zoomController.finish()
+            scheduleZoomApply()
+        }
         inputArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(inputHost, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -213,6 +269,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("profiles", showingProfiles)
         outState.putBoolean("fullDisplay", hidePanel)
+        val zoom = zoomController.state()
+        outState.putFloat("zoomScale", zoom.scale)
+        outState.putFloat("zoomLeft", zoom.left)
+        outState.putFloat("zoomTop", zoom.top)
         outState.putBundle("connectionForm", profilePage.state())
         super.onSaveInstanceState(outState)
     }
@@ -296,6 +356,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         fitDisplay()
         if (!session) {
             input.release()
+            if (!zoomController.isDefault) {
+                zoomController.reset()
+                scheduleZoomApply()
+            }
         }
         updateGestureExclusion()
         rdp.takeCertificateToSave()?.let { approved ->
@@ -758,16 +822,90 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private fun fitDisplay() {
         val width = display.width
         val height = display.height
-        if (width == 0 || height == 0) return
+        if (width == 0 || height == 0 || workspace.width == 0 || workspace.height == 0) return
         val aspect = rdp.desktopAspect()
         workspace.desktopAspect = aspect
         val w = minOf(width, (height * aspect).toInt()).coerceAtLeast(1)
         val h = minOf(height, (width / aspect).toInt()).coerceAtLeast(1)
-        val params = screen.layoutParams
-        if (params.width != w || params.height != h) {
-            screen.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
-            cursor.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+        val left = (width - w) / 2f
+        val top = (height - h) / 2f
+        zoomController.configure(
+            ZoomRect(left, top, left + w, top + h),
+            ZoomRect(
+                -display.left.toFloat(),
+                -display.top.toFloat(),
+                (workspace.width - display.left).toFloat(),
+                (workspace.height - display.top).toFloat(),
+            ),
+        )
+        pendingZoomState?.let {
+            zoomController.restore(it)
+            pendingZoomState = null
         }
+        applyZoom()
+    }
+
+    private fun scheduleZoomApply() {
+        if (zoomApplyPending || !::screen.isInitialized) return
+        zoomApplyPending = true
+        screen.post {
+            zoomApplyPending = false
+            applyZoom()
+        }
+    }
+
+    /**
+     * The Surface and cursor overlay share one rectangle. Touch events use the
+     * same transformed view dimensions, so remote coordinates stay consistent.
+     */
+    private fun applyZoom() {
+        if (!::screen.isInitialized || !::cursor.isInitialized) return
+        val rect = zoomController.imageRect() ?: return
+        place(screen, rect)
+        place(cursor, rect)
+    }
+
+    private fun place(view: View, rect: ZoomRect) {
+        val width = rect.width.roundToInt().coerceAtLeast(1)
+        val height = rect.height.roundToInt().coerceAtLeast(1)
+        val params = view.layoutParams as? FrameLayout.LayoutParams
+        if (params == null || params.width != width || params.height != height ||
+            params.gravity != (Gravity.TOP or Gravity.START)
+        ) {
+            view.layoutParams = FrameLayout.LayoutParams(
+                width, height, Gravity.TOP or Gravity.START,
+            )
+        }
+        view.x = rect.left
+        view.y = rect.top
+    }
+
+    private fun resetZoom() {
+        zoomController.reset()
+        scheduleZoomApply()
+    }
+
+    /** Standard Input pinch: focus on the remote cursor, or the Display centre. */
+    private fun zoomFromInput(factor: Float) {
+        if (!factor.isFinite() || factor <= 0f || factor == 1f) return
+        val pointer = lastPointer
+        val focusX: Float
+        val focusY: Float
+        if (pointer != null && pointer.desktopWidth() > 0 && pointer.desktopHeight() > 0 &&
+            screen.width > 0 && screen.height > 0
+        ) {
+            focusX = screen.x + pointer.x().toFloat().coerceIn(
+                0f, pointer.desktopWidth().toFloat(),
+            ) / pointer.desktopWidth().toFloat() * screen.width
+            focusY = screen.y + pointer.y().toFloat().coerceIn(
+                0f, pointer.desktopHeight().toFloat(),
+            ) / pointer.desktopHeight().toFloat() * screen.height
+        } else {
+            focusX = display.width / 2f
+            focusY = display.height / 2f
+        }
+        zoomController.zoomBy(factor, focusX, focusY)
+        scheduleZoomApply()
     }
 
     private fun saveProfiles(next: MutableList<ProfileStore.Profile>): Boolean {

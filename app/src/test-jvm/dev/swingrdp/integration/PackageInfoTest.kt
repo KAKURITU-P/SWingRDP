@@ -201,9 +201,13 @@ class PackageInfoTest {
 
     @Test
     fun teapot418SampleBuildsWhenAvailable() {
-        val file = File("H:/AIcoder/W2IN-Family/assets/w2in/418-Teapot-1912.8.16.w2in")
-        assumeTrue("418 sample not present", file.isFile)
-        val loaded = PackageReader.read(file)
+        val directory = File("H:/AIcoder/W2IN-Family/assets/w2in")
+        val file = directory.listFiles { candidate ->
+            candidate.isFile && candidate.name.startsWith("418-Teapot-") &&
+                candidate.name.endsWith(".w2in")
+        }?.sortedBy { it.name }?.lastOrNull()
+        assumeTrue("418 sample not present", file != null)
+        val loaded = PackageReader.read(file!!)
         val installed = W2inPackageStore.Installed(
             directory = requireNotNull(file.parentFile),
             manifest = loaded.manifest,
@@ -213,8 +217,8 @@ class PackageInfoTest {
             installId = "teapot-sample",
         )
         val model = PackageInfo.forInstalled(installed, emptySet(), current = true)
-        assertEquals("418 Teapot 1912.8.16", model.title)
+        assertEquals("418 Teapot ${loaded.manifest.version}", model.title)
         assertTrue(row(model, "info_publisher")?.value?.contains("ddg173.bc-kongo") == true)
-        assertEquals(2, model.permissions.size)
+        assertEquals(loaded.manifest.permissionRequests.size, model.permissions.size)
     }
 }

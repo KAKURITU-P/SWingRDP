@@ -9,6 +9,7 @@ final class SurfaceBinding<T> {
     private T target;
 
     void attach(Object owner, T target, Consumer<T> render) {
+        if (this.owner == owner && this.target == target) return;
         this.owner = owner;
         this.target = target;
         render.accept(target);
