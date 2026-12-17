@@ -43,13 +43,14 @@
     <!-- Session Input menu -->
     <string name="ux_input_menu">Input</string>
     <string name="ux_open_input_menu">Input menu</string>
-    <string name="ux_input_menu_hint">Back returns to the selected Input</string>
+    <string name="ux_input_menu_hint">Back returns to the selected Input. With Display touch off, pinch the Display to zoom; drag with two fingers to pan.</string>
     <string name="ux_display_toggle">Display only (hide Input)</string>
     <string name="ux_more_actions">More</string>
     <string name="ux_session_menu">Session menu</string>
     <string name="ux_split_screen">Split screen</string>
     <string name="ux_connection_screen">Connection screen</string>
     <string name="ux_reconnect">Reconnect</string>
+    <string name="ux_reset_display_zoom">Reset display zoom</string>
     <string name="ux_disconnect">Disconnect</string>
     <string name="ux_return_session">Return to session</string>
     <string name="ux_session_notification">SWingRDP session</string>

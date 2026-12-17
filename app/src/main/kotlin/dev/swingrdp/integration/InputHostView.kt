@@ -30,6 +30,7 @@ internal class InputHostView(
     interface Actions {
         fun toggleFullscreen()
         fun toggleImmersive()
+        fun resetZoom()
         fun reconnect()
         fun disconnect()
         fun showConnectionScreen()
@@ -201,6 +202,7 @@ internal class InputHostView(
             getString(R.string.ux_reconnect),
             getString(R.string.ux_disconnect),
             getString(R.string.ux_toggle_immersive),
+            getString(R.string.ux_reset_display_zoom),
             getString(R.string.ux_connection_screen),
             getString(R.string.ux_settings),
         )
@@ -212,8 +214,9 @@ internal class InputHostView(
                     0 -> actions.reconnect()
                     1 -> actions.disconnect()
                     2 -> actions.toggleImmersive()
-                    3 -> actions.showConnectionScreen()
-                    4 -> actions.showSettings()
+                    3 -> actions.resetZoom()
+                    4 -> actions.showConnectionScreen()
+                    5 -> actions.showSettings()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)

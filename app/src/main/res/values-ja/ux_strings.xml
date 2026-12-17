@@ -43,13 +43,14 @@
     <!-- 接続中のInputメニュー -->
     <string name="ux_input_menu">Input</string>
     <string name="ux_open_input_menu">Inputメニュー</string>
-    <string name="ux_input_menu_hint">戻るで選択中のInputに戻ります</string>
+    <string name="ux_input_menu_hint">戻るで選択中のInputに戻ります。DisplayタッチOFF時は、Displayをピンチで拡大、2本指ドラッグで表示範囲を移動できます。</string>
     <string name="ux_display_toggle">表示のみ（Inputを隠す）</string>
     <string name="ux_more_actions">その他</string>
     <string name="ux_session_menu">接続中のメニュー</string>
     <string name="ux_split_screen">分割表示</string>
     <string name="ux_connection_screen">接続画面</string>
     <string name="ux_reconnect">再接続</string>
+    <string name="ux_reset_display_zoom">表示ズームをリセット</string>
     <string name="ux_disconnect">切断</string>
     <string name="ux_return_session">接続中の画面に戻る</string>
     <string name="ux_session_notification">SWingRDPの接続</string>

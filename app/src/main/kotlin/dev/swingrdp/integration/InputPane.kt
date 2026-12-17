@@ -81,6 +81,7 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
             scrollFactor = 1.5f * settings.scrollSpeed
             naturalScroll = settings.naturalScroll
             scrollInertia = settings.scrollInertia
+            pinchZoomEnabled = settings.pinchZoom
         }
         keyboard.touchDelegate = touchpad::dispatchTouchEvent
         addView(keyboard, LayoutParams(-1, 0, 1.5f))
@@ -110,8 +111,14 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
         settings.displayTouch = enabled
         styleToggle(displayTouchAction.context, displayTouchAction, enabled,
             R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
+        onDisplayTouchChanged?.invoke(enabled)
         return true
     }
+
+    val displayTouchEnabled: Boolean get() = settings.displayTouch
+
+    /** Lets the Display cancel local zoom gestures when remote touch is enabled. */
+    var onDisplayTouchChanged: ((Boolean) -> Unit)? = null
 
     fun showSettings() = settings.show { reload() }
 
@@ -153,6 +160,10 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     override fun onTap(btn: String) = withInput { it.tap(button(btn)) }
     override fun onButton(btn: String, down: Boolean) = withInput { it.button(button(btn), down) }
     override fun onScroll(dx: Int, dy: Int) = withInput { it.wheel(dx, dy) }
+    override fun onZoom(factor: Float) { onLocalZoom?.invoke(factor) }
+    override fun onZoomEnd() { onLocalZoomEnd?.invoke() }
+    var onLocalZoom: ((Float) -> Unit)? = null
+    var onLocalZoomEnd: (() -> Unit)? = null
     private fun button(name: String) = if (name == "right") 2 else 1
 
     fun desktopTouch(event: MotionEvent, width: Int, height: Int, desktopWidth: Int, desktopHeight: Int): Boolean {
