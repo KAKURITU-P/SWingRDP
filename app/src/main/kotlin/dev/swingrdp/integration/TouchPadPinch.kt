@@ -17,7 +17,10 @@ internal object TouchPadPinch {
         startThreshold: Float,
     ): Decision {
         if (!enabled) return Decision.SCROLL
-        if (maxOf(spanDelta, centroidDelta) < startThreshold) return Decision.PENDING
-        return if (spanDelta > centroidDelta * 1.2f) Decision.PINCH else Decision.SCROLL
+        val softThreshold = startThreshold / 2f
+        if (maxOf(spanDelta, centroidDelta) < softThreshold) return Decision.PENDING
+        val clearPinch = spanDelta >= startThreshold && spanDelta > centroidDelta * 1.2f
+        val strongPinch = spanDelta >= softThreshold && spanDelta > centroidDelta * 2.5f
+        return if (clearPinch || strongPinch) Decision.PINCH else Decision.SCROLL
     }
 }

@@ -30,6 +30,14 @@ class TouchPadPinchTest {
     }
 
     @Test
+    fun strongSpanChangeCanStartPinchBeforeTheFullThreshold() {
+        assertEquals(
+            TouchPadPinch.Decision.PINCH,
+            TouchPadPinch.decide(true, spanDelta = 14f, centroidDelta = 3f, startThreshold = 24f),
+        )
+    }
+
+    @Test
     fun dominantCentroidMovementKeepsScroll() {
         assertEquals(
             TouchPadPinch.Decision.SCROLL,
