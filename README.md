@@ -7,7 +7,7 @@ Control a Windows PC from a regular Android device over RDP. SWingRDP shows the 
 - **Good for**: Android users who want PC remote control with a separate operation panel, without depending on the LG Wing.
 - **What you get**: RDP display + software Input layout on one Android device, W2IN Input package support, saved connections, and local/LAN input routing options.
 
-![SWingRDP: the remote desktop and the Input panel on one Android screen](docs/images/desktop-and-input.webp)
+<img src="docs/images/desktop-and-input.webp" alt="SWingRDP: the remote desktop and the Input panel on one Android screen" width="280">
 
 *SWingRDP: the remote desktop and Input panel share one Android screen (a logical split), so it does not depend on the LG Wing's two physical screens.*
 
@@ -57,7 +57,7 @@ See [Known limitations](docs/known-limitations.md) for unverified environments a
 4. Updates: builds with the same applicationId and signing lineage can be installed in place and keep app data. If the installed APK has a different signature, uninstall it first; uninstalling removes saved data, so back up anything you need.
 5. The old Input Runtime APK is no longer needed. Guest data from the old runtime is not deleted automatically, but the current app does not use it.
 
-![Reinstall confirmation](docs/images/reinstall-confirmation.webp)
+<img src="docs/images/reinstall-confirmation.webp" alt="Reinstall confirmation" width="220">
 
 *Reinstall confirmation: review the information shown before approving.*
 
@@ -68,21 +68,19 @@ See [Known limitations](docs/known-limitations.md) for unverified environments a
 - In the Input area, use the built-in Trackpad, a selected W2IN Input, or a compatible legacy TCP Input.
 - Settings include display language, theme, Input layout, split ratio, connection quality, Legacy TCP, W2IN Input management, app information and licenses, and session display (fullscreen, Back, gesture protection).
 
-![Connection settings with a saved connection](docs/images/connection-settings.webp)
+| Connection | Input selection |
+| --- | --- |
+| <img src="docs/images/connection-settings.webp" alt="Connection settings with a saved connection" width="220"> | <img src="docs/images/input-selection.webp" alt="Input selection screen" width="220"> |
 
 *Connection screen: manage saved connections and connect.*
 
+Input selection: choose the built-in Trackpad, a W2IN package, or a compatible legacy TCP Input. W2IN packages are added and approved in Input management.
+
 ### Example
 
-![Task Manager on the remote desktop with the Input panel on the same screen](docs/images/task-manager-and-input.webp)
+<img src="docs/images/task-manager-and-input.webp" alt="Task Manager on the remote desktop with the Input panel on the same screen" width="220">
 
 *Example: Task Manager on the remote PC, with the Input panel on the same Android screen.*
-
-### Input selection
-
-![Input selection screen](docs/images/input-selection.webp)
-
-Input selection: choose the built-in Trackpad, a W2IN package, or a compatible legacy TCP Input. W2IN packages are added and approved in Input management.
 
 ## Known limitations
 
