@@ -209,6 +209,12 @@ class TouchPadView @JvmOverloads constructor(
             centeredBaseline(height / 2f, scrollPaint), scrollPaint)
     }
 
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> handleDown(event)
@@ -379,7 +385,9 @@ class TouchPadView @JvmOverloads constructor(
                 TouchPadPinch.Decision.PENDING -> return
                 TouchPadPinch.Decision.PINCH -> {
                     gesture = Gesture.PINCH_ZOOM
-                    lastPinchSpan = span
+                    // Apply the span change accumulated before the decision.
+                    lastPinchSpan = pinchStartSpan
+                    applyPinchSpan(span)
                     return
                 }
                 TouchPadPinch.Decision.SCROLL -> pinchDecided = true
@@ -412,10 +420,13 @@ class TouchPadView @JvmOverloads constructor(
         val indexA = event.findPointerIndex(scrollPointerA)
         val indexB = event.findPointerIndex(scrollPointerB)
         if (indexA < 0 || indexB < 0) return
-        val span = hypot(
+        applyPinchSpan(hypot(
             event.getX(indexA) - event.getX(indexB),
             event.getY(indexA) - event.getY(indexB),
-        )
+        ))
+    }
+
+    private fun applyPinchSpan(span: Float) {
         if (lastPinchSpan > 0f) {
             val factor = (span / lastPinchSpan).coerceIn(0.5f, 2f)
             if (kotlin.math.abs(factor - 1f) > 0.001f) listener?.onZoom(factor)
@@ -472,6 +483,7 @@ class TouchPadView @JvmOverloads constructor(
     private fun handleTwoFingerPointerUp(event: MotionEvent, liftedId: Int) {
         if (event.pointerCount == 2) {
             if (!twoFingerScrollSent && totalDist < TAP_MAX_DIST && event.eventTime - downTime < TAP_MAX_TIME) {
+                performClick()
                 listener?.onTap("right")
             }
             val remainingId = remainingPointerId(event, liftedId)
@@ -537,6 +549,7 @@ class TouchPadView @JvmOverloads constructor(
                 } else if (!cancelled && !suppressTap && !longPressFired &&
                     totalDist < TAP_MAX_DIST && event.eventTime - downTime < TAP_MAX_TIME
                 ) {
+                    performClick()
                     listener?.onTap("left")
                 }
             }

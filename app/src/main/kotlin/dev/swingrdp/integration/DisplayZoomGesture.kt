@@ -15,15 +15,27 @@ internal class DisplayZoomGesture(
     private val listener: Listener,
 ) {
     interface Listener {
-        fun onZoom(factor: Float, focusX: Float, focusY: Float)
-        fun onPan(dx: Float, dy: Float)
+        fun onTransform(
+            factor: Float,
+            focusX: Float,
+            focusY: Float,
+            previousFocusX: Float,
+            previousFocusY: Float,
+        )
         fun onReset()
         fun onGestureEnd()
     }
 
+    private var scaleCalled = false
     private val scale = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            listener.onZoom(detector.scaleFactor, detector.focusX, detector.focusY)
+            val previousX = if (tracking) lastX else detector.focusX
+            val previousY = if (tracking) lastY else detector.focusY
+            listener.onTransform(
+                detector.scaleFactor, detector.focusX, detector.focusY,
+                previousX, previousY,
+            )
+            scaleCalled = true
             return true
         }
     })
@@ -39,13 +51,15 @@ internal class DisplayZoomGesture(
     private var lastY = 0f
 
     fun onTouchEvent(event: MotionEvent): Boolean {
+        scaleCalled = false
         var handled = scale.onTouchEvent(event)
         if (taps.onTouchEvent(event)) handled = true
         if (event.pointerCount >= 2) {
             val x = (event.getX(0) + event.getX(1)) / 2f
             val y = (event.getY(0) + event.getY(1)) / 2f
-            if (tracking && event.actionMasked == MotionEvent.ACTION_MOVE) {
-                listener.onPan(x - lastX, y - lastY)
+            if (tracking && event.actionMasked == MotionEvent.ACTION_MOVE && !scaleCalled) {
+                // Pure two-finger movement without a scale callback.
+                listener.onTransform(1f, x, y, lastX, lastY)
             }
             lastX = x
             lastY = y
@@ -58,6 +72,12 @@ internal class DisplayZoomGesture(
         when (event.actionMasked) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endGesture()
             MotionEvent.ACTION_POINTER_UP -> if (event.pointerCount <= 2) endGesture()
+        }
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN ||
+            event.actionMasked == MotionEvent.ACTION_POINTER_UP
+        ) {
+            // Re-seed the centroid on the next move instead of panning by a jump.
+            tracking = false
         }
         return handled
     }

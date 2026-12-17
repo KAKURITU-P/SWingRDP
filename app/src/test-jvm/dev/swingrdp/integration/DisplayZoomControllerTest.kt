@@ -112,6 +112,161 @@ class DisplayZoomControllerTest {
     }
 
     @Test
+    fun visibleRegionConstrainsPanInsteadOfTheWholeWorkspace() {
+        val zoom = DisplayZoomController(1f, 5f).apply {
+            configure(
+                base,
+                ZoomRect(-100f, -50f, 300f, 250f),
+                ZoomRect(0f, 0f, 200f, 100f),
+            )
+        }
+        zoom.zoomBy(2f, 100f, 50f)
+        zoom.panBy(-10_000f, -10_000f)
+        val rect = zoom.imageRect()!!
+        // A 400x200 image over a 200x100 visible area can pan until its
+        // bottom/right edge reaches the visible bottom/right.
+        assertEquals(-200f, rect.left)
+        assertEquals(-100f, rect.top)
+        assertEquals(200f, rect.right)
+        assertEquals(100f, rect.bottom)
+        zoom.panBy(10_000f, 10_000f)
+        val reversed = zoom.imageRect()!!
+        assertEquals(0f, reversed.left)
+        assertEquals(0f, reversed.top)
+        assertEquals(400f, reversed.right)
+        assertEquals(200f, reversed.bottom)
+    }
+
+    @Test
+    fun followCursorMovesOnlyWhenTheCursorLeavesTheVisibleMargin() {
+        val zoom = DisplayZoomController(1f, 5f).apply {
+            configure(base, ZoomRect(-100f, -50f, 300f, 250f), ZoomRect(0f, 0f, 200f, 100f))
+        }
+        zoom.zoomBy(4f, 100f, 50f)
+        val inside = zoom.state()
+        assertEquals(inside, zoom.followCursor(100f, 50f, 10f))
+        val before = zoom.state()
+        zoom.followCursor(250f, 120f, 10f)
+        val after = zoom.state()
+        val cursorX = 250f + (after.left - before.left)
+        val cursorY = 120f + (after.top - before.top)
+        assertTrue(cursorX <= 190f)
+        assertTrue(cursorY <= 90f)
+    }
+
+    @Test
+    fun followIsDisabledAtOneToOne() {
+        val zoom = controller()
+        val before = zoom.state()
+        assertEquals(before, zoom.followCursor(10_000f, 10_000f, 10f))
+    }
+
+    @Test
+    fun normalizedAndDisplayCoordinatesRoundTrip() {
+        val zoom = controller()
+        zoom.zoomBy(3f, 180f, 130f)
+        for (point in listOf(0f to 0f, 0.25f to 0.75f, 1f to 1f)) {
+            val display = zoom.displayPoint(point.first, point.second)!!
+            val normalized = zoom.normalizedPoint(display.x, display.y)!!
+            assertEquals(point.first, normalized.x, 0.0001f)
+            assertEquals(point.second, normalized.y, 0.0001f)
+        }
+    }
+
+    @Test
+    fun panAtOneToOneKeepsTheNormalView() {
+        val zoom = controller()
+        val before = zoom.state()
+        assertEquals(before, zoom.panBy(100f, 100f))
+    }
+
+    @Test
+    fun combinedTransformDoesNotDoubleApplyFocusMovement() {
+        val zoom = controller()
+        val previousFocus = 150f
+        val currentFocus = 170f
+        val remoteX = previousFocus - base.left
+        zoom.transformBy(2f, currentFocus, 150f, previousFocus, 150f)
+        val rect = zoom.imageRect()!!
+        assertEquals(currentFocus, rect.left + remoteX * 2f, 0.0001f)
+    }
+
+    @Test
+    fun transformWithAStableSpanPansOnce() {
+        val zoom = controller()
+        zoom.zoomBy(2f, 200f, 150f)
+        val before = zoom.state()
+        zoom.transformBy(1f, 210f, 160f, 200f, 150f)
+        val after = zoom.state()
+        assertEquals(before.left + 10f, after.left, 0.0001f)
+        assertEquals(before.top + 10f, after.top, 0.0001f)
+    }
+
+    @Test
+    fun theImageNeverLeavesTheVisibleDisplayEntirely() {
+        val visible = ZoomRect(0f, 0f, 200f, 100f)
+        val fitted = ZoomRect(50f, 25f, 150f, 75f)
+        for (factor in listOf(1f, 1.2f, 2f, 5f)) {
+            val zoom = DisplayZoomController(1f, 5f).apply {
+                configure(fitted, ZoomRect(-100f, -50f, 300f, 250f), visible)
+                zoomBy(factor, 100f, 50f)
+            }
+            for (direction in listOf(-1f, 1f)) {
+                zoom.panBy(10_000f * direction, 10_000f * direction)
+                val rect = zoom.imageRect()!!
+                assertTrue(
+                    "factor=$factor direction=$direction",
+                    minOf(rect.right, visible.right) > maxOf(rect.left, visible.left),
+                )
+                assertTrue(
+                    "factor=$factor direction=$direction",
+                    minOf(rect.bottom, visible.bottom) > maxOf(rect.top, visible.top),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun allFourImageCornersCanReachTheVisibleEdges() {
+        val visible = ZoomRect(0f, 0f, 200f, 100f)
+        val zoom = DisplayZoomController(1f, 5f).apply {
+            configure(ZoomRect(50f, 25f, 150f, 75f), ZoomRect(-100f, -50f, 300f, 250f), visible)
+            zoomBy(3f, 100f, 50f)
+        }
+        zoom.panBy(-10_000f, -10_000f)
+        assertEquals(visible.right, zoom.imageRect()!!.right, 0.0001f)
+        assertEquals(visible.bottom, zoom.imageRect()!!.bottom, 0.0001f)
+        zoom.panBy(10_000f, 10_000f)
+        assertEquals(visible.left, zoom.imageRect()!!.left, 0.0001f)
+        assertEquals(visible.top, zoom.imageRect()!!.top, 0.0001f)
+        zoom.panBy(-10_000f, 10_000f)
+        assertEquals(visible.right, zoom.imageRect()!!.right, 0.0001f)
+        assertEquals(visible.top, zoom.imageRect()!!.top, 0.0001f)
+        zoom.panBy(10_000f, -10_000f)
+        assertEquals(visible.left, zoom.imageRect()!!.left, 0.0001f)
+        assertEquals(visible.bottom, zoom.imageRect()!!.bottom, 0.0001f)
+    }
+
+    @Test
+    fun shrinkingTowardOneConvergesOnTheBasePosition() {
+        val zoom = controller()
+        zoom.zoomBy(5f, 0f, 0f)
+        zoom.panBy(-10_000f, -10_000f)
+        var previous = Float.MAX_VALUE
+        for (factor in listOf(0.8f, 0.8f, 0.7f, 0.6f, 0.4f, 0.1f)) {
+            zoom.zoomBy(factor, 200f, 150f)
+            val state = zoom.state()
+            val distance = kotlin.math.abs(state.left - base.left) +
+                kotlin.math.abs(state.top - base.top)
+            assertTrue("factor=$factor distance=$distance previous=$previous", distance <= previous)
+            previous = distance
+        }
+        assertEquals(1f, zoom.state().scale)
+        assertEquals(base.left, zoom.state().left, 0.0001f)
+        assertEquals(base.top, zoom.state().top, 0.0001f)
+    }
+
+    @Test
     fun gestureFinishingNearOneSnapsBack() {
         val zoom = controller()
         zoom.zoomBy(1.005f, 200f, 150f)
