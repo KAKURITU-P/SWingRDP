@@ -7,6 +7,10 @@
 - **こんな用途に**: LG Wing 以外の Android 端末で、操作パネル付きの PC 遠隔操作をしたい方。
 - **できること**: RDP 表示とソフトウェア Input レイアウト、W2IN Input パッケージ対応、接続プリセット保存、ローカル/LAN 入力経路オプション。
 
+![1台の Android 端末にリモートデスクトップと Input パネルを表示した SWingRDP](docs/images/desktop-and-input.webp)
+
+*SWingRDP: リモート画面と Input パネルを1台の Android 端末上で論理的に分割して表示します（LG Wing の物理2画面には依存しません）。*
+
 ## はじめに
 
 - **ダウンロード**: [最新リリース](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
@@ -53,12 +57,32 @@ SWingRDP は Android 向けの RDP クライアントです。画面を RDP 表�
 4. 更新: 同じ applicationId と署名系譜のビルドは上書き更新でき、アプリデータは引き継がれます。異なる署名の APK ではアンインストールが必要で、保存データは失われるため、必要な設定は事前に控えてください。
 5. 旧 Input Runtime APK は不要です。旧 Runtime のゲストデータは自動削除されませんが、現行版では使用しません。
 
+![再インストールの確認画面](docs/images/reinstall-confirmation.webp)
+
+*再インストール確認: 表示内容を確認してから承認してください。*
+
 ## 使い方
 
 - 接続先を登録し、一覧から接続します。
 - セッション中は Input メニューから Input の切替、表示の切替、全画面、再接続、切断、設定を開けます。
 - Input 領域では、内蔵 Trackpad、選択した W2IN Input、または互換 Legacy TCP Input を操作します。
 - 設定では、表示言語、テーマ、Input 配置、分割比率、接続品質、Legacy TCP、W2IN Input 管理、アプリ情報・ライセンス、セッション表示（全画面、Back、ジェスチャー保護）を変更できます。
+
+![保存済みの接続先を表示した接続設定画面](docs/images/connection-settings.webp)
+
+*接続画面: 保存した接続先の管理と接続を行います。*
+
+### 使用例
+
+![リモートデスクトップのタスクマネージャーと同じ画面に Input パネルを表示](docs/images/task-manager-and-input.webp)
+
+*例: リモート PC のタスクマネージャーを、同じ Android 画面の Input パネルから操作します。*
+
+### Input の選択
+
+![Input の選択画面](docs/images/input-selection.webp)
+
+内蔵 Trackpad、W2IN パッケージ、互換 Legacy TCP Input から選べます。W2IN パッケージは Input 管理で追加・承認します。
 
 ## 既知の制限
 
