@@ -6,7 +6,7 @@ protocol, permission model or WOSP. A third-party Input may use it when the
 Runtime supports it, and must keep working without it.
 
 Contract version: `1.0`
-Runtime: SWingRDP 1.3.0-beta.3
+Runtime: SWingRDP 1.3.0
 Reference implementation: `dev.swingrdp.w2in.extensions`
 
 Japanese: [swing-extension-api.ja.md](swing-extension-api.ja.md)
