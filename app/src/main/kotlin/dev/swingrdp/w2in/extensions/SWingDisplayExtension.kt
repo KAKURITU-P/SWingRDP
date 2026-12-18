@@ -20,6 +20,8 @@ data class SWingDisplayState(
 interface SWingDisplayExtension {
     /** Incremented whenever the RDP display target is replaced or reconnected. */
     fun extensionTargetGeneration(): Long
+    /** True only while the real RDP display is active and visible. */
+    fun extensionDisplayAvailable(): Boolean
     fun applyExtensionZoom(factor: Float)
     fun applyExtensionPan(dxRatio: Float, dyRatio: Float)
     fun resetExtensionZoom()

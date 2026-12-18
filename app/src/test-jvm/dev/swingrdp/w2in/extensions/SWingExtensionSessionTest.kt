@@ -24,11 +24,13 @@ class SWingExtensionSessionTest {
 
     private class FakeDisplay : SWingDisplayExtension {
         var target = 1L
+        var available = true
         var zoomCalls = 0
         var panCalls = 0
         var resetCalls = 0
         var state = SWingDisplayState(1f, 1f, 5f, true, 0f, 0f, 1f, 1f)
         override fun extensionTargetGeneration(): Long = target
+        override fun extensionDisplayAvailable(): Boolean = available
         override fun applyExtensionZoom(factor: Float) { zoomCalls++ }
         override fun applyExtensionPan(dxRatio: Float, dyRatio: Float) { panCalls++ }
         override fun resetExtensionZoom() { resetCalls++ }
@@ -70,7 +72,7 @@ class SWingExtensionSessionTest {
             signature = SignatureInfo(true, true, "key", null, "Ed25519"),
             source = "content://sample",
             installId = "install-1",
-            verificationComplete = true,
+            verificationRecordComplete = true,
         )
     }
 
@@ -83,6 +85,7 @@ class SWingExtensionSessionTest {
         currentGeneration: () -> Long = { 1L },
         ui: MutableList<Runnable> = mutableListOf(),
         rateLimiter: SWingExtensionRateLimiter = SWingExtensionRateLimiter(100, 100.0),
+        nowMs: () -> Long = { 0L },
     ) = SWingExtensionSession(
         installed = pkg,
         declaration = manifest,
@@ -92,7 +95,7 @@ class SWingExtensionSessionTest {
         currentGeneration = currentGeneration,
         standardSessionActive = standardActive,
         runOnUiThread = { ui += it },
-        nowMs = { 0L },
+        nowMs = nowMs,
         rateLimiter = rateLimiter,
     )
 
@@ -184,6 +187,15 @@ class SWingExtensionSessionTest {
     }
 
     @Test
+    fun anUnavailableRdpDisplayRejectsRequests() {
+        val display = FakeDisplay().apply { available = false }
+        assertEquals(
+            "NOT_ACTIVE",
+            code(session(display = display).handle("""{"v":"1.0","method":"describe","requestId":"1"}""")),
+        )
+    }
+
+    @Test
     fun stateQueryReturnsTheLastSnapshot() {
         val pkg = installed()
         val approvals = SWingExtensionApprovals(FakeStore())
@@ -219,6 +231,62 @@ class SWingExtensionSessionTest {
             "INVALID_ARGUMENT",
             code(active.handle("""{"v":"1.0","method":"describe","requestId":"3","extra":true}""")),
         )
+    }
+
+    @Test
+    fun epochChangeDuringARequestIsNotAcceptedIntoTheNewEpoch() {
+        val pkg = installed()
+        val approvals = SWingExtensionApprovals(FakeStore())
+        approvals.set(pkg, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION))
+        val ui = mutableListOf<Runnable>()
+        var active: SWingExtensionSession? = null
+        var changed = false
+        val session = session(
+            pkg = pkg,
+            approvals = approvals,
+            ui = ui,
+            nowMs = {
+                if (!changed) {
+                    changed = true
+                    active?.invalidatePending()
+                }
+                0L
+            },
+        )
+        active = session
+        val response = session.handle(
+            """{"v":"1.0","method":"display.zoomBy","requestId":"1","params":{"factor":1.1}}""",
+        )
+        assertEquals("STALE_SESSION", code(response))
+        assertTrue(ui.isEmpty())
+    }
+
+    @Test
+    fun displayTargetChangeDuringARequestIsNotAcceptedIntoTheNewTarget() {
+        val pkg = installed()
+        val approvals = SWingExtensionApprovals(FakeStore())
+        approvals.set(pkg, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION))
+        val display = FakeDisplay()
+        val ui = mutableListOf<Runnable>()
+        var changed = false
+        val session = session(
+            pkg = pkg,
+            approvals = approvals,
+            display = display,
+            ui = ui,
+            nowMs = {
+                if (!changed) {
+                    changed = true
+                    display.target = 2L
+                }
+                0L
+            },
+        )
+        val response = session.handle(
+            """{"v":"1.0","method":"display.panBy","requestId":"1","params":{"dxRatio":0.1,"dyRatio":0.1}}""",
+        )
+        assertEquals("STALE_SESSION", code(response))
+        assertTrue(ui.isEmpty())
     }
 
     @Test

@@ -48,6 +48,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     @Volatile
     private var displayTargetGeneration = 0L
     @Volatile
+    private var extensionDisplayReady = false
+    private var lastRdpActive = false
+    @Volatile
     private var extensionSnapshot = SWingDisplayState(
         scale = 1f, minScale = 1f, maxScale = 5f, atDefault = true,
         visibleLeft = 0f, visibleTop = 0f, visibleWidth = 1f, visibleHeight = 1f,
@@ -314,6 +317,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         // Any session/status transition invalidates a pending two-press Back.
         backGate.reset()
         val live = rdp.isActive
+        val currentlyActive = live && rdp.isConnected
+        if (lastRdpActive && !currentlyActive) displayTargetGeneration++
+        lastRdpActive = currentlyActive
         val session = live && !showingProfiles
         val text: String
         val color: Int
@@ -412,6 +418,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         if (review != null && certificateDialog == null) showCertificateReview(review)
         if (session) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        refreshExtensionDisplayReady()
     }
 
     private fun applyImmersive(session: Boolean) {
@@ -853,6 +860,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         }
         if (::inputStatus.isInitialized) renderInputStatus()
         workspace.post { updateGestureExclusion() }
+        refreshExtensionDisplayReady()
     }
 
     private fun fitDisplay() {
@@ -947,6 +955,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     override fun extensionTargetGeneration(): Long = displayTargetGeneration
 
+    override fun extensionDisplayAvailable(): Boolean = extensionDisplayReady
+
+    private fun refreshExtensionDisplayReady() {
+        if (!::workspace.isInitialized || !::screen.isInitialized) {
+            extensionDisplayReady = false
+            return
+        }
+        extensionDisplayReady = resumed && !showingProfiles &&
+            workspace.visibility == View.VISIBLE && rdp.isActive && rdp.isConnected &&
+            screen.holder.surface.isValid
+    }
+
     override fun applyExtensionZoom(factor: Float) {
         cursorFollow.beginManual()
         try {
@@ -998,10 +1018,17 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         val width = pointer.desktopWidth()
         val height = pointer.desktopHeight()
         if (width <= 0 || height <= 0) return null
-        return zoomController.displayPoint(
+        val point = zoomController.displayPoint(
             pointer.x().toFloat() / width,
             pointer.y().toFloat() / height,
-        )
+        ) ?: return null
+        val visible = zoomController.visibleRect() ?: return point
+        if (point.x < visible.left || point.x > visible.right ||
+            point.y < visible.top || point.y > visible.bottom
+        ) {
+            return null
+        }
+        return point
     }
 
     /** Minimal origin movement that keeps the displayed cursor in the visible area. */
@@ -1111,6 +1138,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         updateSurface()
         inputHost.onResume()
         profilePage.refreshInputs()
+        refreshExtensionDisplayReady()
         if (::root.isInitialized) root.post { updateGestureExclusion() }
     }
 
@@ -1160,6 +1188,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         val target = screen.holder.surface
         if (resumed && workspace.isShown && target.isValid) rdp.attach(screen, target)
         else rdp.detach(screen)
+        refreshExtensionDisplayReady()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) { updateSurface() }
@@ -1168,6 +1197,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     override fun onPause() {
         resumed = false
+        extensionDisplayReady = false
         backGate.reset()
         if (::root.isInitialized) root.setSystemGestureExclusionRects(emptyList())
         if (::inputHost.isInitialized) inputHost.onPause()

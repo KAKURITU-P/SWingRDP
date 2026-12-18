@@ -75,8 +75,8 @@ internal data class SWingExtensionManifest(
             if (unknownPermissions.isNotEmpty()) {
                 throw Invalid("unknown permissions field: ${unknownPermissions.first()}")
             }
-            val required = permissionList(permissions["required"], required = true)
-            val optional = permissionList(permissions["optional"], required = false)
+            val required = permissionList(permissions, "required", required = true)
+            val optional = permissionList(permissions, "optional", required = false)
             val all = required + optional
             if (all.size > MAX_PERMISSIONS) throw Invalid("too many permissions")
             val duplicate = all.groupBy { it.id }.entries.firstOrNull { it.value.size > 1 }
@@ -84,8 +84,14 @@ internal data class SWingExtensionManifest(
             return SWingExtensionManifest(apiVersion, all, sha256Hex(bytes))
         }
 
-        private fun permissionList(value: Any?, required: Boolean): List<SWingPermissionRequest> {
-            if (value == null) return emptyList()
+        private fun permissionList(
+            parent: Map<*, *>,
+            key: String,
+            required: Boolean,
+        ): List<SWingPermissionRequest> {
+            if (!parent.containsKey(key)) return emptyList()
+            val value = parent[key]
+                ?: throw Invalid("permissions.$key must be an array")
             val list = value as? List<*> ?: throw Invalid("permissions must be arrays")
             return list.mapIndexed { index, item ->
                 val entry = item as? Map<*, *>
@@ -97,10 +103,11 @@ internal data class SWingExtensionManifest(
                 val id = entry["id"] as? String
                     ?: throw Invalid("permission id must be a string")
                 if (id !in KNOWN_PERMISSIONS) throw Invalid("unknown permission: $id")
-                val reason = when (val raw = entry["reason"]) {
-                    null -> ""
-                    is String -> raw
-                    else -> throw Invalid("permission reason must be a string")
+                val reason = if (entry.containsKey("reason")) {
+                    entry["reason"] as? String
+                        ?: throw Invalid("permission reason must be a string")
+                } else {
+                    ""
                 }
                 if (reason.length > MAX_REASON) throw Invalid("permission reason is too long")
                 SWingPermissionRequest(id, reason, required)

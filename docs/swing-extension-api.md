@@ -9,6 +9,8 @@ Contract version: `1.0`
 Runtime: SWingRDP 1.3.0-beta.3
 Reference implementation: `dev.swingrdp.w2in.extensions`
 
+Japanese: [swing-extension-api.ja.md](swing-extension-api.ja.md)
+
 ## 1. Declaration
 
 Place the declaration at exactly:
@@ -76,7 +78,10 @@ approval. Removing an Input removes its approval.
 
 The extension is available only when the package has complete integrity
 verification and a complete installed-package verification record. If that
-record is missing, SWingRDP does not grant an extension permission.
+record is missing, SWingRDP does not grant an extension permission. At
+extension-session start the Runtime also re-checks the stored manifest hash,
+package hash, every integrity-listed asset and the package file set; it does
+not re-hash the package for each API call.
 
 ## 3. SDK and feature detection
 
@@ -176,9 +181,31 @@ characters. Unknown fields, methods, versions, missing/extra parameters,
 non-finite numbers and out-of-range values are rejected.
 
 A change response means the request was accepted, not that the UI has already
-applied it. Beta.3 uses `display.getState` as the completion/status query.
-Requests queued across a pause, menu, permission change, Input switch or RDP
-target change are dropped.
+applied it. Three states are distinct:
+
+- **accepted**: the bridge authorized and queued the command;
+- **applied**: `DisplayZoomController` has the new logical state, observable
+  through `display.getState`;
+- **presented**: the Surface/compositor has shown the frame. Beta.3 does not
+  promise this and has no per-request completion notification.
+
+`getState` is a state query, not a guarantee that a particular request
+completed. Requests queued across a pause, menu, permission change, Input
+switch or RDP target change are dropped.
+
+### JSON Schema limits
+
+`docs/schemas/SWingAPI.schema.json` validates the file shape, but these rules
+are enforced by the Runtime implementation and documented here because JSON
+Schema cannot express them:
+
+- the 16 KiB UTF-8 declaration limit;
+- the 16-permission limit across `required` and `optional` combined;
+- duplicate JSON keys (the strict parser rejects them);
+- duplicate permission IDs across both arrays;
+- permission semantics, Runtime capability and the current approval state;
+- the package integrity/verification record required before approval.
+
 
 ### Error codes
 
@@ -215,9 +242,10 @@ A revoked approval is reported as `PERMISSION_DENIED`; the caller must query
 ## 7. Minimal example
 
 ```html
+<script src="/__w2in/sdk.js"></script>
 <script src="/__w2in/swing-api.js"></script>
 <script>
-  async function initZoom() {
+  W2IN.whenReady().then(async () => {
     if (!window.SWingAPI) return;
     const info = await SWingAPI.describe();
     if (!info.permissions.approved.includes('swingrdp.display.zoom')) return;
@@ -226,7 +254,32 @@ A revoked approval is reported as `PERMISSION_DENIED`; the caller must query
     await SWingAPI.display.zoomBy(1.1);
     const state = await SWingAPI.display.getState();
     console.log(state.scale, state.visibleRect);
-  }
-  initZoom().catch(console.warn);
+  }).catch(console.warn);
 </script>
 ```
+
+For high-frequency gestures, remember the 30 calls/second budget. Accumulate
+the intended factor and send it at a bounded rate; if a call returns
+`RATE_LIMITED`, keep the accumulated factor for the next attempt instead of
+dropping it:
+
+```js
+let pending = 1;
+let timer = null;
+function queueZoom(factor) {
+  pending *= factor;
+  if (timer) return;
+  timer = setTimeout(async () => {
+    timer = null;
+    const send = pending;
+    pending = 1;
+    try {
+      await SWingAPI.display.zoomBy(send);
+    } catch (error) {
+      pending *= send;
+      if (error.code !== 'RATE_LIMITED') pending = 1;
+    }
+  }, 34);
+}
+```
+

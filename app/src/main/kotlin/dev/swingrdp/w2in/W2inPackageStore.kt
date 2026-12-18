@@ -84,7 +84,7 @@ class W2inPackageStore internal constructor(
          * and install id were all present and readable. Extension approvals
          * require this record in addition to full package integrity.
          */
-        val verificationComplete: Boolean = false,
+        val verificationRecordComplete: Boolean = false,
     ) {
         val entryFile: File get() = File(directory, manifest.entry)
         val iconFile: File? get() = manifest.icon?.let { File(directory, it) }
@@ -697,7 +697,7 @@ class W2inPackageStore internal constructor(
                 signature,
                 source,
                 storedInstallId ?: packageSha256,
-                verificationComplete = signatureJson != null && packageShaValid &&
+                verificationRecordComplete = signatureJson != null && packageShaValid &&
                     storedInstallId != null,
             )
         } catch (_: Exception) {

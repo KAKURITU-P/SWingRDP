@@ -28,9 +28,10 @@ internal object SWingExtensionRegistry {
         val value = params[key] as? Double
             ?: throw InvalidArgument("$key must be a finite number")
         if (!value.isFinite()) throw InvalidArgument("$key must be a finite number")
-        val float = value.toFloat()
-        if (float !in range) throw InvalidArgument("$key is out of range")
-        return float
+        if (value < range.start.toDouble() || value > range.endInclusive.toDouble()) {
+            throw InvalidArgument("$key is out of range")
+        }
+        return value.toFloat()
     }
 
     val methods: List<SWingMethodSpec> = listOf(

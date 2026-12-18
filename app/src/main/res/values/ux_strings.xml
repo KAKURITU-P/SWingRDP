@@ -258,6 +258,7 @@
     <string name="ux_extension_api_version">Extension API version</string>
     <string name="ux_extension_declaration_sha">Declaration SHA-256</string>
     <string name="ux_extension_required_integrity">Extension permissions require complete package integrity verification and a complete installed-package record.</string>
+    <string name="ux_extension_disabled">Extension disabled: %1$s</string>
     <string name="ux_extension_zoom_permission">Control the local Display zoom</string>
     <string name="ux_extension_required">Required</string>
     <string name="ux_extension_optional">Optional</string>

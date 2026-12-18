@@ -258,6 +258,7 @@
     <string name="ux_extension_api_version">拡張APIの版</string>
     <string name="ux_extension_declaration_sha">宣言のSHA-256</string>
     <string name="ux_extension_required_integrity">独自拡張の権限には、完全なパッケージ整合性検証と、インストール済みパッケージの完全な検証記録が必要です。</string>
+    <string name="ux_extension_disabled">独自拡張を無効化: %1$s</string>
     <string name="ux_extension_zoom_permission">ローカルDisplayのズームを操作</string>
     <string name="ux_extension_required">必須</string>
     <string name="ux_extension_optional">任意</string>

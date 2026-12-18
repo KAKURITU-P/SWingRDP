@@ -85,6 +85,21 @@ class SWingExtensionManifestTest {
     }
 
     @Test
+    fun rejectsExplicitNullWhereTheSchemaRequiresAValue() {
+        assertThrows(SWingExtensionManifest.Invalid::class.java) {
+            SWingExtensionManifest.parse("""{"apiVersion":"1.0","permissions":null}""".toByteArray())
+        }
+        assertThrows(SWingExtensionManifest.Invalid::class.java) {
+            SWingExtensionManifest.parse("""{"apiVersion":"1.0","permissions":{"required":null}}""".toByteArray())
+        }
+        assertThrows(SWingExtensionManifest.Invalid::class.java) {
+            SWingExtensionManifest.parse(
+                """{"apiVersion":"1.0","permissions":{"optional":[{"id":"swingrdp.display.zoom","reason":null}]}}""".toByteArray(),
+            )
+        }
+    }
+
+    @Test
     fun rejectsInvalidUtf8AndDuplicateJsonKeys() {
         assertThrows(SWingExtensionManifest.Invalid::class.java) {
             SWingExtensionManifest.parse(byteArrayOf(0xC3.toByte(), 0x28))

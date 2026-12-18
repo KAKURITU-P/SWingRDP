@@ -50,7 +50,7 @@ internal class SWingExtensionApprovals(private val store: Store) {
         installed: W2inPackageStore.Installed,
         declaration: SWingExtensionManifest,
     ): Set<String> {
-        if (!installed.verificationComplete || installed.manifest.integrity == null) {
+        if (!installed.verificationRecordComplete || installed.manifest.integrity == null) {
             return emptySet()
         }
         val record = recordFor(installed) ?: return emptySet()
@@ -69,7 +69,7 @@ internal class SWingExtensionApprovals(private val store: Store) {
         declaration: SWingExtensionManifest,
         permissions: Set<String>,
     ): Boolean {
-        if (!installed.verificationComplete || installed.manifest.integrity == null) return false
+        if (!installed.verificationRecordComplete || installed.manifest.integrity == null) return false
         val valid = permissions intersect declaration.permissionIds
         val key = identityKey(installed)
         val kept = snapshot().records.filterNot { it.identityKey == key }
@@ -138,8 +138,9 @@ internal class SWingExtensionApprovals(private val store: Store) {
         if (packageId.isBlank() || installId.isBlank() || apiVersion.isBlank() || semantics.isBlank()) {
             return null
         }
-        val signerRaw = item.optString("signerFingerprint")
-        val signer = if (signerRaw.isBlank()) null else normalizeSha(signerRaw) ?: return null
+        val signerRaw = if (item.isNull("signerFingerprint")) null
+        else item.optString("signerFingerprint")
+        val signer = if (signerRaw.isNullOrBlank()) null else normalizeSha(signerRaw) ?: return null
         val approved = mutableSetOf<String>()
         val approvedArray = item.optJSONArray("approved") ?: JSONArray()
         for (index in 0 until approvedArray.length()) {

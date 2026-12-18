@@ -22,6 +22,7 @@ import dev.swingrdp.w2in.W2inPackageStorage
 import dev.swingrdp.w2in.W2inPackageStore
 import dev.swingrdp.w2in.extensions.SWingExtensionApprovalPreferences
 import dev.swingrdp.w2in.extensions.SWingExtensionApprovals
+import dev.swingrdp.w2in.extensions.SWingExtensionEvidence
 import dev.swingrdp.w2in.extensions.SWingExtensionManifest
 import dev.w2in.core.PackageReader
 import dev.w2in.core.PackageTrustRelation
@@ -290,12 +291,16 @@ class InputManagerActivity : Activity() {
     private fun LinearLayout.extensionSection(target: W2inPackageStore.Installed) {
         val declaration = extensionDeclaration(target) ?: return
         val approvals = extensionApprovals()
-        val approved = approvals.approved(target, declaration)
-        val eligible = target.verificationComplete && target.manifest.integrity != null
+        val evidence = SWingExtensionEvidence.verify(target)
+        val eligible = evidence.valid
+        val approved = if (eligible) approvals.approved(target, declaration) else emptySet()
         addView(this@InputManagerActivity.sectionHeading(getString(R.string.ux_extension_permissions)))
         info(getString(R.string.ux_extension_api_version), declaration.apiVersion)
         info(getString(R.string.ux_extension_declaration_sha), declaration.declarationSha256)
-        if (!eligible) addView(hint(getString(R.string.ux_extension_required_integrity)))
+        if (!eligible) {
+            addView(hint(getString(R.string.ux_extension_required_integrity)))
+            addView(hint(getString(R.string.ux_extension_disabled, evidence.reason ?: "unknown")))
+        }
         for (request in declaration.permissions) {
             info(
                 extensionPermissionLabel(request.id),

@@ -16,6 +16,7 @@ import dev.swingrdp.app.R
 import dev.swingrdp.w2in.extensions.SWingDisplayExtension
 import dev.swingrdp.w2in.extensions.SWingExtensionApprovalPreferences
 import dev.swingrdp.w2in.extensions.SWingExtensionApprovals
+import dev.swingrdp.w2in.extensions.SWingExtensionEvidence
 import dev.swingrdp.w2in.extensions.SWingExtensionManifest
 import dev.swingrdp.w2in.extensions.SWingExtensionSession
 import dev.w2in.core.SecurityNotice
@@ -201,14 +202,16 @@ internal class W2inInputView(
         suspended = false
         running = installed
         onPackageStarted?.invoke(installed)
-        val extensionDeclaration = try {
-            if (!installed.verificationComplete || installed.manifest.integrity == null) {
-                null
-            } else {
+        val extensionEvidence = SWingExtensionEvidence.verify(installed)
+        val extensionDeclaration = if (extensionEvidence.valid) {
+            try {
                 SWingExtensionManifest.read(installed.directory)
+            } catch (error: Exception) {
+                Log.w("SWingRdpW2in", "extension declaration rejected: ${error.javaClass.simpleName}")
+                null
             }
-        } catch (error: Exception) {
-            Log.w("SWingRdpW2in", "extension declaration rejected: ${error.javaClass.simpleName}")
+        } else {
+            Log.i("SWingRdpW2in", "extension disabled: ${extensionEvidence.reason}")
             null
         }
         val extensionApprovals = SWingExtensionApprovals(
@@ -221,11 +224,12 @@ internal class W2inInputView(
 
         val transport = openTransport(InternalInputTransport.Ownership.TAKE_OVER)
         this.transport = transport
+        var boundExtension: SWingExtensionSession? = null
         val runtime = W2inWebRuntime(
             activity,
             view,
             { message -> bridge(message) },
-            { message -> extensionSession?.handle(message) ?: extensionUnavailable() },
+            { message -> boundExtension?.handle(message) ?: extensionUnavailable() },
             { level, message ->
                 Log.println(if (level == "error") Log.ERROR else Log.INFO, "SWingRdpW2in", message)
             },
@@ -266,7 +270,7 @@ internal class W2inInputView(
             initialViewport = viewport(view),
         )
         session = created
-        extensionSession = extensionDeclaration?.let { declaration ->
+        val extension = extensionDeclaration?.let { declaration ->
             SWingExtensionSession(
                 installed = installed,
                 declaration = declaration,
@@ -275,11 +279,15 @@ internal class W2inInputView(
                 generation = frame,
                 currentGeneration = { generation },
                 standardSessionActive = {
-                    created.isActive() && created.isWebReady()
+                    created.isActive() && created.isWebReady() &&
+                        displayExtension.extensionDisplayAvailable()
                 },
                 runOnUiThread = { activity.runOnUiThread(it) },
+                nowMs = { android.os.SystemClock.uptimeMillis() },
             )
         }
+        extensionSession = extension
+        boundExtension = extension
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (frame == generation) created.setViewport(viewport(view))
         }

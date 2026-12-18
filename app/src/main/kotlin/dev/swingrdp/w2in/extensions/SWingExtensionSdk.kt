@@ -34,16 +34,25 @@ internal object SWingExtensionSdk {
               else reject((response && response.error) || { code: 'BRIDGE_ERROR' });
             });
           }
+          function invalid(name) {
+            return Promise.reject({ code: 'INVALID_ARGUMENT', message: name + ' must be a finite number' });
+          }
+          function finite(name, value) {
+            return typeof value === 'number' && isFinite(value);
+          }
           window.SWingAPI = Object.freeze({
             version: '1.0',
             isAvailable: !!(window.SWingNative && window.SWingNative.post),
             describe: function () { return call('describe', {}); },
             display: Object.freeze({
-              zoomBy: function (factor) { return call('display.zoomBy', { factor: Number(factor) }); },
+              zoomBy: function (factor) {
+                if (!finite('factor', factor)) return invalid('factor');
+                return call('display.zoomBy', { factor: factor });
+              },
               panBy: function (dxRatio, dyRatio) {
-                return call('display.panBy', {
-                  dxRatio: Number(dxRatio), dyRatio: Number(dyRatio)
-                });
+                if (!finite('dxRatio', dxRatio)) return invalid('dxRatio');
+                if (!finite('dyRatio', dyRatio)) return invalid('dyRatio');
+                return call('display.panBy', { dxRatio: dxRatio, dyRatio: dyRatio });
               },
               reset: function () { return call('display.reset', {}); },
               getState: function () { return call('display.getState', {}); }

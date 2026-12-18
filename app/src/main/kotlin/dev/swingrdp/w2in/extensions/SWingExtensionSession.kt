@@ -38,6 +38,8 @@ internal class SWingExtensionSession(
     }
 
     fun handle(message: String): String {
+        val requestEpoch = epoch
+        val requestTarget = display.extensionTargetGeneration()
         if (message.toByteArray(Charsets.UTF_8).size > SWingExtensionRegistry.MAX_MESSAGE_BYTES) {
             return error(null, "INVALID_ARGUMENT", message = "message is too large")
         }
@@ -70,7 +72,7 @@ internal class SWingExtensionSession(
         if (closed.get() || currentGeneration() != generation) {
             return error(requestId, "STALE_SESSION", message = "extension session is no longer current")
         }
-        if (!standardSessionActive()) {
+        if (!standardSessionActive() || !display.extensionDisplayAvailable()) {
             return error(requestId, "NOT_ACTIVE", message = "W2IN session is not active")
         }
         if (!rateLimiter.allow(nowMs())) {
@@ -108,36 +110,44 @@ internal class SWingExtensionSession(
             pending.decrementAndGet()
             return error(requestId, "RATE_LIMITED", message = "too many pending requests")
         }
-        val acceptedEpoch = epoch
-        val acceptedTarget = display.extensionTargetGeneration()
-        runOnUiThread {
-            try {
-                if (epoch != acceptedEpoch) return@runOnUiThread
-                if (display.extensionTargetGeneration() != acceptedTarget) return@runOnUiThread
-                if (!authorizedNow()) return@runOnUiThread
-                if (method.permission != null &&
-                    method.permission !in approvals.approved(installed, declaration)
-                ) {
-                    return@runOnUiThread
+        if (epoch != requestEpoch || display.extensionTargetGeneration() != requestTarget) {
+            pending.decrementAndGet()
+            return error(requestId, "STALE_SESSION", message = "the session changed during the request")
+        }
+        try {
+            runOnUiThread {
+                try {
+                    if (epoch != requestEpoch) return@runOnUiThread
+                    if (display.extensionTargetGeneration() != requestTarget) return@runOnUiThread
+                    if (!authorizedNow()) return@runOnUiThread
+                    if (method.permission != null &&
+                        method.permission !in approvals.approved(installed, declaration)
+                    ) {
+                        return@runOnUiThread
+                    }
+                    when (methodName) {
+                        "display.zoomBy" ->
+                            display.applyExtensionZoom(validated.getValue("factor") as Float)
+                        "display.panBy" -> display.applyExtensionPan(
+                            validated.getValue("dxRatio") as Float,
+                            validated.getValue("dyRatio") as Float,
+                        )
+                        "display.reset" -> display.resetExtensionZoom()
+                    }
+                } finally {
+                    pending.decrementAndGet()
                 }
-                when (methodName) {
-                    "display.zoomBy" ->
-                        display.applyExtensionZoom(validated.getValue("factor") as Float)
-                    "display.panBy" -> display.applyExtensionPan(
-                        validated.getValue("dxRatio") as Float,
-                        validated.getValue("dyRatio") as Float,
-                    )
-                    "display.reset" -> display.resetExtensionZoom()
-                }
-            } finally {
-                pending.decrementAndGet()
             }
+        } catch (_: Exception) {
+            pending.decrementAndGet()
+            return error(requestId, "STALE_SESSION", message = "the UI is no longer available")
         }
         return success(requestId, JSONObject().put("status", "accepted"))
     }
 
     private fun authorizedNow(): Boolean =
-        !closed.get() && currentGeneration() == generation && standardSessionActive()
+        !closed.get() && currentGeneration() == generation && standardSessionActive() &&
+            display.extensionDisplayAvailable()
 
     private fun describe(approved: Set<String>): JSONObject {
         val state = display.extensionDisplayState()

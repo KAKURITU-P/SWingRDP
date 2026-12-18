@@ -34,7 +34,7 @@ class SWingExtensionApprovalsTest {
     private fun installed(
         signerValue: String? = signer,
         packageSha: String = "1".repeat(64),
-        verificationComplete: Boolean = true,
+        verificationRecordComplete: Boolean = true,
         integrity: Boolean = true,
     ): W2inPackageStore.Installed {
         val manifest = W2inManifest(
@@ -71,7 +71,7 @@ class SWingExtensionApprovalsTest {
             ),
             source = "content://sample",
             installId = "install-1",
-            verificationComplete = verificationComplete,
+            verificationRecordComplete = verificationRecordComplete,
         )
     }
 
@@ -106,12 +106,52 @@ class SWingExtensionApprovalsTest {
     fun incompleteVerificationOrMissingIntegrityNeverGrantsApproval() {
         val store = FakeStore()
         val approvals = SWingExtensionApprovals(store)
-        val incomplete = installed(verificationComplete = false)
+        val incomplete = installed(verificationRecordComplete = false)
         assertFalse(approvals.set(incomplete, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION)))
         assertTrue(approvals.approved(incomplete, declaration).isEmpty())
         val noIntegrity = installed(integrity = false)
         assertFalse(approvals.set(noIntegrity, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION)))
         assertTrue(approvals.approved(noIntegrity, declaration).isEmpty())
+    }
+
+    @Test
+    fun unsignedApprovalRoundTripsAndSurvivesRestart() {
+        val store = FakeStore()
+        val pkg = installed(signerValue = null)
+        val approvals = SWingExtensionApprovals(store)
+        assertTrue(approvals.set(pkg, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION)))
+        assertEquals(
+            setOf(SWingExtensionManifest.ZOOM_PERMISSION),
+            SWingExtensionApprovals(store).approved(pkg, declaration),
+        )
+    }
+
+    @Test
+    fun unsignedApprovalIsNotReusedForAnotherInstallIdOrASignedPackage() {
+        val store = FakeStore()
+        val pkg = installed(signerValue = null)
+        val approvals = SWingExtensionApprovals(store)
+        assertTrue(approvals.set(pkg, declaration, setOf(SWingExtensionManifest.ZOOM_PERMISSION)))
+        assertTrue(approvals.approved(pkg.copy(installId = "install-2"), declaration).isEmpty())
+        assertTrue(
+            approvals.approved(
+                pkg.copy(identity = pkg.identity.copy(signerKeySha256 = signer)),
+                declaration,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun invalidStoredSignerIsIgnored() {
+        val pkg = installed()
+        val approvals = SWingExtensionApprovals(FakeStore())
+        val raw = approvals.encode(listOf(
+            record(pkg, declaration, SWingExtensionManifest.ZOOM_PERMISSION)
+                .copy(signerFingerprint = "not-a-fingerprint"),
+        ))
+        val snapshot = SWingExtensionApprovals(FakeStore(raw)).snapshot()
+        assertTrue(snapshot.records.isEmpty())
+        assertTrue(snapshot.ignored > 0)
     }
 
     @Test

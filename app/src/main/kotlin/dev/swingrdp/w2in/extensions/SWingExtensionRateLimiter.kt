@@ -11,10 +11,12 @@ internal class SWingExtensionRateLimiter(
 
     fun allow(nowMs: Long): Boolean {
         if (lastMs == 0L) lastMs = nowMs
-        val elapsedMs = (nowMs - lastMs).coerceAtLeast(0L)
-        tokens = (tokens + elapsedMs / 1000.0 * refillPerSecond)
-            .coerceAtMost(capacity.toDouble())
-        lastMs = nowMs
+        if (nowMs > lastMs) {
+            val elapsedMs = nowMs - lastMs
+            tokens = (tokens + elapsedMs / 1000.0 * refillPerSecond)
+                .coerceAtMost(capacity.toDouble())
+            lastMs = nowMs
+        }
         if (tokens < 1.0) return false
         tokens -= 1.0
         return true
