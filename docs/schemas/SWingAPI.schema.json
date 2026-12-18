@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/KAKURITU-P/SWingRDP/docs/schemas/SWingAPI.schema.json",
+  "title": "SWingRDP extension declaration",
+  "description": "Experimental SWingRDP extension declaration. This is not a W2IN standard manifest or schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "permissions"],
+  "properties": {
+    "apiVersion": {
+      "const": "1.0"
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": { "$ref": "#/$defs/permissions" },
+        "optional": { "$ref": "#/$defs/permissions" }
+      }
+    }
+  },
+  "$defs": {
+    "permissions": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/permission" }
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "enum": ["swingrdp.display.zoom"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 280
+        }
+      }
+    }
+  }
+}

@@ -23,6 +23,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dev.w2in.core.WebOriginPolicy
+import dev.swingrdp.w2in.extensions.SWingExtensionSdk
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -44,6 +45,7 @@ internal class W2inWebRuntime(
     private val activity: Activity,
     private val webView: WebView,
     private val bridgeHandler: (String) -> JSONObject,
+    private val extensionBridgeHandler: ((String) -> String)? = null,
     private val onLog: (level: String, message: String) -> Unit,
     private val onRendererGone: () -> Unit = {},
 ) {
@@ -96,6 +98,9 @@ internal class W2inWebRuntime(
         webView.isFocusableInTouchMode = true
         webView.requestFocus(View.FOCUS_DOWN)
         webView.addJavascriptInterface(Bridge(), "W2INNative")
+        if (extensionBridgeHandler != null) {
+            webView.addJavascriptInterface(ExtensionBridge(), "SWingNative")
+        }
         webView.webViewClient = RuntimeClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(
@@ -192,6 +197,7 @@ internal class W2inWebRuntime(
         mainFrameUrl = null
         try {
             webView.removeJavascriptInterface("W2INNative")
+            webView.removeJavascriptInterface("SWingNative")
             webView.stopLoading()
             webView.loadUrl("about:blank")
             webView.clearHistory()
@@ -206,6 +212,7 @@ internal class W2inWebRuntime(
         mainFrameUrl = null
         try {
             webView.removeJavascriptInterface("W2INNative")
+            webView.removeJavascriptInterface("SWingNative")
             webView.stopLoading()
             webView.loadUrl("about:blank")
             webView.clearHistory()
@@ -280,6 +287,34 @@ internal class W2inWebRuntime(
         }
     }
 
+    private inner class ExtensionBridge {
+        @JavascriptInterface
+        fun post(message: String): String {
+            if (destroyed) {
+                return extensionError("STALE_SESSION", "this page is no longer active")
+            }
+            if (!originAllowed()) {
+                onLog("warn", "blocked extension bridge call from a non-package origin")
+                return extensionError("origin_rejected", "bridge is limited to the package origin")
+            }
+            return try {
+                extensionBridgeHandler?.invoke(message)
+                    ?: extensionError("NOT_SUPPORTED", "SWingRDP extensions are not available")
+            } catch (error: Exception) {
+                extensionError("BRIDGE_ERROR", error.javaClass.simpleName)
+            }
+        }
+
+        private fun extensionError(code: String, message: String): String =
+            JSONObject()
+                .put("ok", false)
+                .put(
+                    "error",
+                    JSONObject().put("code", code).put("message", message),
+                )
+                .toString()
+    }
+
     private inner class RuntimeClient : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView,
@@ -307,6 +342,15 @@ internal class W2inWebRuntime(
 
             if (decoded == WebOriginPolicy.SDK_PATH) {
                 return response("application/javascript", sdkScript.toByteArray(Charsets.UTF_8), csp = false)
+            }
+            // Only the exact SWingRDP SDK path is opened before the reserved
+            // namespace check. Other __w2in paths remain blocked.
+            if (decoded == SWingExtensionSdk.PATH && extensionBridgeHandler != null) {
+                return response(
+                    "application/javascript",
+                    SWingExtensionSdk.SCRIPT.toByteArray(Charsets.UTF_8),
+                    csp = false,
+                )
             }
 
             val dir = packageDirectory ?: return blocked("no package")

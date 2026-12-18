@@ -1,0 +1,232 @@
+# SWingRDP Extension API (experimental)
+
+**This is a SWingRDP-specific experimental extension, not a W2IN standard API.**
+It does not change W2IN 1.0, its SDK, manifest, JSON Schema, package format,
+protocol, permission model or WOSP. A third-party Input may use it when the
+Runtime supports it, and must keep working without it.
+
+Contract version: `1.0`
+Runtime: SWingRDP 1.3.0-beta.3
+Reference implementation: `dev.swingrdp.w2in.extensions`
+
+## 1. Declaration
+
+Place the declaration at exactly:
+
+```text
+content/extensions/SWingAPI.json
+```
+
+It is an ordinary package content file. The W2IN runtime verifies the package
+first; SWingRDP then reads this file from the verified installed package, never
+from JavaScript-supplied JSON.
+
+```json
+{
+  "apiVersion": "1.0",
+  "permissions": {
+    "required": [],
+    "optional": [
+      {
+        "id": "swingrdp.display.zoom",
+        "reason": "Zoom the local RDP image from the trackpad"
+      }
+    ]
+  }
+}
+```
+
+JSON Schema: [`docs/schemas/SWingAPI.schema.json`](schemas/SWingAPI.schema.json).
+
+Limits and validation:
+
+- declaration file: at most 16 KiB of UTF-8
+- at most 16 permissions in total
+- `apiVersion` must be exactly `"1.0"`
+- `required` and `optional` are arrays; an omitted array means empty
+- each permission is `{ "id": "...", "reason": "..." }`
+- `reason` is optional, at most 280 characters
+- unknown fields, duplicate JSON keys, duplicate permissions, unknown
+  permission IDs and unsupported versions disable the extension
+- a declaration does not change the W2IN package verification result
+
+## 2. Permission and approval
+
+Effective extension permission is the intersection of:
+
+```text
+declared extension permission
+∩ user approval
+∩ Runtime capability
+∩ current valid W2IN session and extension session
+```
+
+`swingrdp.display.zoom` means: change only the local Display zoom/pan state.
+It does not grant remote keyboard, mouse, clipboard, storage or network access.
+
+Approval is managed in **Input管理 → Input詳細 → SWingRDP独自拡張の権限**.
+Required and optional permissions are shown separately, with the developer's
+reason and the Runtime's own description. Approving is never automatic.
+
+An approval is bound to the package ID, trust identity (signer key or unsigned
+install ID), package SHA-256, declaration SHA-256, API contract version,
+permission semantics revision and the approved permission set. Updating the
+package, changing the key or declaration, or rolling back requires a new
+approval. Removing an Input removes its approval.
+
+The extension is available only when the package has complete integrity
+verification and a complete installed-package verification record. If that
+record is missing, SWingRDP does not grant an extension permission.
+
+## 3. SDK and feature detection
+
+The SDK is served by the Runtime at:
+
+```text
+/__w2in/swing-api.js
+```
+
+It defines `window.SWingAPI`. Loading the script does not grant a permission.
+A typical loader:
+
+```html
+<script src="/__w2in/swing-api.js"></script>
+<script>
+  const zoom = window.SWingAPI && window.SWingAPI.display;
+  if (!zoom) {
+    // Keep the standard W2IN pointer UI.
+  }
+</script>
+```
+
+`SWingAPI.isAvailable` only says that the bridge object exists. Check
+`describe()` and the returned `permissions.approved` before showing extension
+controls. An unsupported Runtime simply has no `SWingAPI`; the standard W2IN
+SDK and pointer operation must continue.
+
+The bridge object is `window.SWingNative.post(json)`. The SDK wraps the fixed
+JSON contract; hand-written clients may use the same contract directly.
+
+## 4. Methods
+
+| Method | Permission | Parameters | Result |
+| --- | --- | --- | --- |
+| `describe` | none (active W2IN session required) | none | Runtime, contract version, methods, declared/approved permissions, scale limits |
+| `display.zoomBy` | `swingrdp.display.zoom` | `factor`: number 0.5..2.0 | `{ "status": "accepted" }` |
+| `display.panBy` | `swingrdp.display.zoom` | `dxRatio`, `dyRatio`: number -1.0..1.0 | `{ "status": "accepted" }` |
+| `display.reset` | `swingrdp.display.zoom` | none | `{ "status": "accepted" }` |
+| `display.getState` | `swingrdp.display.zoom` | none | Current applied state snapshot |
+
+### Coordinate system
+
+- `zoomBy(factor)` multiplies the current local scale. Final scale is clamped
+  to 1.0..5.0.
+- `panBy(dxRatio, dyRatio)` is relative to the visible Display width/height.
+  Positive `dx` moves the image right and positive `dy` moves it down.
+- Zoom is focused on the remote cursor when its position is available, otherwise
+  on the visible Display centre.
+- `getState()` returns:
+
+```json
+{
+  "scale": 2.0,
+  "minScale": 1.0,
+  "maxScale": 5.0,
+  "atDefault": false,
+  "visibleRect": { "left": 0.1, "top": 0.2, "width": 0.7, "height": 0.6 }
+}
+```
+
+`visibleRect` is the visible part of the RDP image after clipping, normalized
+to 0..1. It is a logical snapshot: it does not guarantee that a physical frame
+has been presented, and it never returns image pixels, credentials, the host
+name or another Input's state.
+
+## 5. Request and response
+
+Request:
+
+```json
+{
+  "v": "1.0",
+  "method": "display.zoomBy",
+  "requestId": "42",
+  "params": { "factor": 1.1 }
+}
+```
+
+Accepted response:
+
+```json
+{ "ok": true, "requestId": "42", "result": { "status": "accepted" } }
+```
+
+Error response:
+
+```json
+{
+  "ok": false,
+  "requestId": "42",
+  "error": { "code": "PERMISSION_DENIED", "permission": "swingrdp.display.zoom" }
+}
+```
+
+Messages are limited to 16 KiB of UTF-8. `requestId` is a string of 1..64
+characters. Unknown fields, methods, versions, missing/extra parameters,
+non-finite numbers and out-of-range values are rejected.
+
+A change response means the request was accepted, not that the UI has already
+applied it. Beta.3 uses `display.getState` as the completion/status query.
+Requests queued across a pause, menu, permission change, Input switch or RDP
+target change are dropped.
+
+### Error codes
+
+| Code | Meaning |
+| --- | --- |
+| `NOT_ACTIVE` | The standard W2IN session is not active/foreground. |
+| `PERMISSION_NOT_DECLARED` | The method's permission is absent from `SWingAPI.json`. |
+| `PERMISSION_DENIED` | The permission is declared but not currently approved. |
+| `NOT_SUPPORTED` | Unknown method, unsupported contract version or no extension session. |
+| `INVALID_ARGUMENT` | Malformed message or invalid parameter. |
+| `STALE_SESSION` | The bridge belongs to an old Input/WebView generation. |
+| `RATE_LIMITED` | The per-session call or pending-request limit was reached. |
+| `origin_rejected` | Bridge call from a non-package origin. |
+| `BRIDGE_ERROR` | The bridge or Runtime failed before a structured error. |
+
+A revoked approval is reported as `PERMISSION_DENIED`; the caller must query
+`describe()` again rather than assuming approval.
+
+## 6. Security and compatibility
+
+- Developer description, publisher and signing state are not a guarantee of
+  safety. Confirm where the Input came from.
+- The extension can only change local Display presentation. It cannot send RDP
+  input, read the remote screen, access files or open network connections.
+- A package may ship declarations for other Runtimes; SWingRDP ignores them.
+- No W2IN permission is added or changed. Standard W2IN permissions are still
+  required for standard operations.
+- This is a pre-release contract. Backward-incompatible changes during the
+  Beta period will be recorded in `contractVersion`; stable compatibility is
+  decided before the final v1.3.0 release.
+- Review and test requests: use the published document and SDK only. The
+  sample package used for internal verification is not a third-party input.
+
+## 7. Minimal example
+
+```html
+<script src="/__w2in/swing-api.js"></script>
+<script>
+  async function initZoom() {
+    if (!window.SWingAPI) return;
+    const info = await SWingAPI.describe();
+    if (!info.permissions.approved.includes('swingrdp.display.zoom')) return;
+    // Call from your own gesture detector; SWingRDP does not impose its
+    // standard-Input gesture classifier on third-party Inputs.
+    await SWingAPI.display.zoomBy(1.1);
+    const state = await SWingAPI.display.getState();
+    console.log(state.scale, state.visibleRect);
+  }
+  initZoom().catch(console.warn);
+</script>
+```

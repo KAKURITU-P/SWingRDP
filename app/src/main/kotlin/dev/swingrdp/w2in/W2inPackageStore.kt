@@ -79,6 +79,12 @@ class W2inPackageStore internal constructor(
         val source: String?,
         /** Stable per-install identifier; unsigned packages use it for storage. */
         val installId: String,
+        /**
+         * True only when the stored manifest, package hash, signature record
+         * and install id were all present and readable. Extension approvals
+         * require this record in addition to full package integrity.
+         */
+        val verificationComplete: Boolean = false,
     ) {
         val entryFile: File get() = File(directory, manifest.entry)
         val iconFile: File? get() = manifest.icon?.let { File(directory, it) }
@@ -646,21 +652,25 @@ class W2inPackageStore internal constructor(
             val signatureJson = try {
                 JSONObject(metadata(directory, "signature.json").readText())
             } catch (_: Exception) {
-                JSONObject()
+                null
             }
             val signature = SignatureInfo(
-                present = signatureJson.optBoolean("present", false),
-                verified = signatureJson.optBoolean("verified", false),
-                keyId = signatureJson.optString("keyId").takeIf { it.isNotBlank() },
-                publicKeyBase64 = signatureJson.optString("publicKey").takeIf { it.isNotBlank() },
-                algorithm = signatureJson.optString("algorithm").takeIf { it.isNotBlank() },
+                present = signatureJson?.optBoolean("present", false) ?: false,
+                verified = signatureJson?.optBoolean("verified", false) ?: false,
+                keyId = signatureJson?.optString("keyId")?.takeIf { it.isNotBlank() },
+                publicKeyBase64 = signatureJson?.optString("publicKey")?.takeIf { it.isNotBlank() },
+                algorithm = signatureJson?.optString("algorithm")?.takeIf { it.isNotBlank() },
             )
             val manifestSha256 = dev.w2in.core.sha256Hex(manifestBytes)
-            val packageSha256 = try {
+            val storedPackageSha = try {
                 metadata(directory, "package.sha256").readText().trim()
             } catch (_: Exception) {
-                manifestSha256
+                null
             }
+            val packageShaValid = storedPackageSha != null &&
+                storedPackageSha.matches(Regex("[0-9a-f]{64}"))
+            val packageSha256 = if (packageShaValid) storedPackageSha!! else manifestSha256
+            val storedInstallId = readInstallId(directory)
             val identity = PackageIdentity(
                 id = manifest.id,
                 name = manifest.name,
@@ -686,7 +696,9 @@ class W2inPackageStore internal constructor(
                 identity,
                 signature,
                 source,
-                readInstallId(directory) ?: packageSha256,
+                storedInstallId ?: packageSha256,
+                verificationComplete = signatureJson != null && packageShaValid &&
+                    storedInstallId != null,
             )
         } catch (_: Exception) {
             null
