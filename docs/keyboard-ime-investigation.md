@@ -60,6 +60,47 @@
 - 接続・切断・再接続、Input切替後の入力。
 - US配列のバッククォート入力の実機確認。
 
+## Beta.5 実機結果（2026-12-18）
+
+- X270（Windows 10 通常版）: 改善なし。
+- 焼き鯖（Windows Insider Dev）: 改善なし。半/全単独ではバッククォートが入力され、IMEは切り替わらない。
+- 両環境とも Alt＋半/全では切り替えられる。
+- 接続時のWindowsスクリーンキーボードはJIS配列と報告されている。
+- KeyboardLayout／KeyboardTypeの指定と半/全キーのリピート抑止だけでは解消しなかった。
+
+この結果から、クライアント側の `KeyboardLayout` 指定だけを原因と断定できません。
+これ以上、効果未確認の対症療法を無条件に追加しません。まずWindows側が実際に受信した
+イベントを比較します。
+
+## 次の診断手順
+
+1. RDPセッション内のWindowsで `release-tools/Diagnose-RdpKey.ps1` を実行する。
+2. 日本語IMEを「あ」にし、A×3 → 半/全 → A×3 → 半/全 を繰り返す。
+3. 同じ操作を Alt＋半/全 でも行う。
+4. 物理キーボードがある場合は、その半/全キーでも比較する。
+5. SWingRDPのlogcatで、要求layout/typeと `0x29` のDOWN/UP、extended、modifierを取得する。
+6. 以下を比較する。
+   - `GetKeyboardLayout(0)` の値
+   - 受信した仮想キーコード
+   - スキャンコード
+   - extended／UPフラグ
+   - Shift／Ctrl／Alt／Win／KANA／Caps状態
+
+### 判定の分岐
+
+- 半/全単独が `vk=0xC0 (OEM_3) scan=0x29`、Alt＋半/全が `vk=0x15 (KANA)` など異なる
+  → Windowsの配列／修飾キー解釈が原因。クライアントのスキャンコードだけでは
+    VK_KANAを選択できない可能性が高く、サーバー側配列の扱いを調査する。
+- 両方が同じVK／スキャンコードなのにIMEだけ違う
+  → IMEの状態・版・設定が原因。Windows更新差を切り分ける。
+- `GetKeyboardLayout(0)` が `0x0409`（US）なのにスクリーンキーボードがJIS
+  → 物理キーボード配列とIME表示が不一致。サーバーの入力言語設定とRDP Client Infoの
+    反映を調査する。
+- `GetKeyboardLayout(0)` が `0x0411`（JIS）
+  → 配列はJIS。VK／スキャンコードのマッピングとIME側の処理を調査する。
+
+診断結果が出るまで、追加のキー置換やWindows設定変更は行わない。
+
 ## WingRDPへの還元可能性
 
 WingRDPの標準Inputも同じ `0x29` 定義とキーボード処理を共有している。
