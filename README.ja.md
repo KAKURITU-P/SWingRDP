@@ -36,7 +36,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - **W2IN パッケージ管理**: **Input 管理** から `.w2in` の追加、権限確認、承認、更新、ロールバック、削除ができます。開発者が申告する情報と Runtime が確認した情報は分けて表示します。
 - **セッション操作**: 接続中は Android Back で Input メニューを開けます。Input 切替、表示切替、全画面、再接続、切断、設定を利用できます。Back の動作や Input 端のジェスチャー保護も設定できます。
 - **ローカル Display ズーム**: Display タッチ OFF 時に Display をピンチで拡大、2本指ドラッグで移動、ダブルタップ（またはメニュー）でリセットできます。内蔵 Trackpad のピンチでもリモートカーソル基準で拡大できます。Input は最前面のまま、RDP 解像度は変わりません。
-- **実験的な拡張 API**: W2IN Input は `content/extensions/SWingAPI.json` を宣言し、別途の利用者承認を得た場合に `display.zoomBy`、`display.panBy`、`display.reset`、`display.getState`、`describe` を呼べます。これは SWingRDP 固有の拡張で、W2IN 標準 API ではありません。
+- **SWingRDP 拡張 API**: W2IN Input は `content/extensions/SWingAPI.json` を宣言し、別途の利用者承認を得た場合に `display.zoomBy`、`display.panBy`、`display.reset`、`display.getState`、`describe` を呼べます。これは SWingRDP 固有の拡張で、W2IN 標準 API ではありません。
 - **接続・表示設定**: 接続品質（自動/バランス/低帯域/カスタム）、日本語/英語 UI、ライト/ダーク/端末設定テーマを選べます。
 - **Legacy TCP（互換）**: 既定は無効です。利用者が有効化したときだけ IPv4 ループバック `127.0.0.1:3390` で待ち受けます。接続元は認証されません。
 - **証明書確認**: 未信頼の証明書ではホスト・ポート・SHA-256 を表示します。その接続先の信頼例外は、承認して接続に成功した場合だけ保存します。
@@ -89,7 +89,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 ## 既知の制限
 
 - 実機での UI 表示、RDP 接続・描画・入力、証明書検証の一部は未検証です。
-- 拡張 API は実験的な SWingRDP 固有の契約で、安定扱いまでに変更される可能性があります。
+- 拡張 API は SWingRDP 固有で、W2IN 標準 API ではありません。契約 1.0 は文書化された互換方針に従いますが、実機での網羅確認は未完了です。
 - 半角／全角キーの IME 問題は、代表の Windows 環境で日本語キーボード配列 DLL を `KBD106.DLL` へ変更して改善しました。アプリが自動変更するものではありません。[Windows のキーボード配列](docs/windows-keyboard-ime.md)
 - Legacy TCP は接続元を認証しません。有効化中は同じ端末の他のアプリも接続できます。
 - 16 KiB ページ端末、Bluetooth RFCOMM、ChromeOS、Fold 実機などは未検証です。
@@ -112,6 +112,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - [セッション表示・Back・ジェスチャー](docs/session-controls.md)
 - [ローカル Display ズーム](docs/local-display-zoom.md)
 - [SWingRDP 拡張 API](docs/swing-extension-api.ja.md) / [English](docs/swing-extension-api.md)
+- [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md)（非規範の参考文書）
 - [Windows のキーボード配列と半角／全角キー](docs/windows-keyboard-ime.md)
 - [接続品質](docs/quality-settings.md)
 - [パッケージ情報表示](docs/package-info-presentation.md)

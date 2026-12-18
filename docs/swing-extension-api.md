@@ -1,13 +1,16 @@
-# SWingRDP Extension API (experimental)
+# SWingRDP Extension API
 
-**This is a SWingRDP-specific experimental extension, not a W2IN standard API.**
+**This is a SWingRDP-specific public extension API, not a W2IN standard API.**
 It does not change W2IN 1.0, its SDK, manifest, JSON Schema, package format,
 protocol, permission model or WOSP. A third-party Input may use it when the
 Runtime supports it, and must keep working without it.
 
-Contract version: `1.0`
-Runtime: SWingRDP 1.3.0
-Reference implementation: `dev.swingrdp.w2in.extensions`
+- Contract version: `1.0`
+- Status: SWingRDP-specific public extension API
+- Runtime: SWingRDP 1.3.1
+- Reference implementation: `dev.swingrdp.w2in.extensions`
+- W2IN guidance (informative, not a W2IN standard):
+  https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md
 
 Japanese: [swing-extension-api.ja.md](swing-extension-api.ja.md)
 
@@ -233,11 +236,31 @@ A revoked approval is reported as `PERMISSION_DENIED`; the caller must query
 - A package may ship declarations for other Runtimes; SWingRDP ignores them.
 - No W2IN permission is added or changed. Standard W2IN permissions are still
   required for standard operations.
-- This is a pre-release contract. Backward-incompatible changes during the
-  Beta period will be recorded in `contractVersion`; stable compatibility is
-  decided before the final v1.3.0 release.
-- Review and test requests: use the published document and SDK only. The
-  sample package used for internal verification is not a third-party input.
+- Contract `1.0` is the public SWingRDP-specific contract. Within the 1.x line,
+  changes are additive. A breaking change requires a new contract version,
+  migration notes and a deprecation period. The declaration path, permission
+  meaning, API names, arguments, coordinate system and result shape are not
+  silently changed.
+- The W2IN Runtime Extension Design Guidance is informative. It does not make
+  this API a W2IN standard API or a W2IN-certified API.
+- Split GODAN 0.1.9 is a third-party Input that uses this contract. This is a
+  usage precedent, not a conformance or security certification.
+- Review and test requests: use the published document and SDK. Internal test
+  fixtures are not third-party Inputs.
+
+### Versioning and deprecation
+
+- The extension contract version is independent of the W2IN specification,
+  package format, protocol and product versions.
+- Within contract `1.0`, new optional methods, fields or error details may be
+  added. Existing names, required parameters, coordinate meanings and success
+  shapes remain compatible.
+- A breaking change gets a new contract version. The previous contract remains
+  documented during a deprecation period, with migration notes and an
+  announcement in the release notes.
+- A Runtime capability may be removed only with the same deprecation process.
+- Inputs should feature-detect and fall back to standard W2IN behavior; they
+  must not assume every 1.x Runtime supports every optional addition.
 
 ## 7. Minimal example
 

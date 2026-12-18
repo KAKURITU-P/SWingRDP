@@ -36,7 +36,7 @@ The Display can be locally magnified and panned without changing the remote reso
 - **W2IN package management**: Add, review permissions, approve, update, roll back and remove `.w2in` packages from **Input management**. Developer claims are shown separately from information verified by the runtime.
 - **Session controls**: Open the Input menu with Android Back during a session. Switch Input, change display options, use fullscreen, reconnect, disconnect, or open settings. Back behavior and Input edge gesture protection are configurable.
 - **Local Display zoom**: With Display touch off, pinch the Display to zoom, drag with two fingers to pan, and double-tap (or use the menu action) to reset. The built-in Trackpad can also pinch to zoom around the remote cursor. Input stays in front and the RDP resolution is unchanged.
-- **Experimental extension API**: W2IN Inputs can declare `content/extensions/SWingAPI.json` and, with separate user approval, call `display.zoomBy`, `display.panBy`, `display.reset`, `display.getState` and `describe`. This is a SWingRDP-specific extension, not a W2IN standard API.
+- **SWingRDP extension API**: W2IN Inputs can declare `content/extensions/SWingAPI.json` and, with separate user approval, call `display.zoomBy`, `display.panBy`, `display.reset`, `display.getState` and `describe`. This is a SWingRDP-specific extension, not a W2IN standard API.
 - **Connection and display settings**: Choose automatic/balanced/low-bandwidth/custom quality, Japanese/English UI, and light/dark/system theme.
 - **Legacy TCP (compatibility)**: Disabled by default. When enabled by the user, it listens only on IPv4 loopback `127.0.0.1:3390`. The connecting app is not authenticated.
 - **Certificate confirmation**: For an untrusted certificate, the app shows the host, port and SHA-256. A trust exception for that endpoint is saved only after an approved connection succeeds.
@@ -89,7 +89,7 @@ Input selection: choose the built-in Trackpad, a W2IN package, or a compatible l
 ## Known limitations
 
 - Some UI, RDP connection/rendering/input and certificate verification paths have not been verified on a device.
-- The extension API is experimental and SWingRDP-specific; its contract may change before it is treated as stable.
+- The extension API is SWingRDP-specific, not a W2IN standard API. Contract 1.0 follows the compatibility policy in its documentation; device coverage remains partial.
 - The half/full-width IME issue was improved on the representative's Windows hosts by changing the Japanese keyboard layout DLL to `KBD106.DLL`. This is a Windows-side configuration, not something the app changes automatically. See [Windows keyboard layout](docs/windows-keyboard-ime.md).
 - Legacy TCP does not authenticate the connecting app. While it is enabled, other apps on the same device can connect.
 - 16 KiB page devices, Bluetooth RFCOMM, ChromeOS and physical Fold devices are not verified.
@@ -112,6 +112,7 @@ The current list is in [Known limitations](docs/known-limitations.md).
 - [Session display, Back and gestures](docs/session-controls.md)
 - [Local Display zoom](docs/local-display-zoom.md)
 - [SWingRDP Extension API](docs/swing-extension-api.md) / [日本語](docs/swing-extension-api.ja.md)
+- [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md) (informative, not a W2IN standard)
 - [Windows keyboard layout and the half/full-width key](docs/windows-keyboard-ime.md)
 - [Connection quality](docs/quality-settings.md)
 - [Package information presentation](docs/package-info-presentation.md)

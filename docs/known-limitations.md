@@ -1,5 +1,13 @@
 # 既知の制限
 
+## 独自拡張APIの制約
+
+- SWingRDP固有の公開拡張API（契約1.0）で、W2IN標準API・W2IN認証済みAPIではありません。
+- W2IN Runtime Extension Design Guidanceは非規範の参考文書です。
+- 分割GODANによるDisplayズーム操作は代表が実機確認していますが、認可・エラー処理・フォールバック・レート制限を含む呼び出し経路全体の第三者適合試験ではありません。
+- 実機でのBridge、承認UI、日英表示、全端末での動作は未検証です。
+- 1.x系では後方互換な追加のみを行い、破壊的変更は契約版を更新します。詳細は `docs/swing-extension-api.md` / `.ja.md`。
+
 ## キーボード／IMEの未検証事項
 
 - Windows側の `KBDJPN.DLL` → `KBD106.DLL` 変更で代表環境は改善しましたが、開発チームによる再現・検証は未実施です。SWingRDPの修正だけでIME問題が解消したとは扱いません。
