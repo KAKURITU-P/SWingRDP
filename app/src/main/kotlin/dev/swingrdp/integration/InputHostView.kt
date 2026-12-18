@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.swingrdp.app.R
 import dev.swingrdp.w2in.InternalInputTransport
 import dev.swingrdp.w2in.W2inInputView
+import dev.swingrdp.w2in.extensions.SWingDisplayExtension
 
 /**
  * The Input half of the logical two-pane layout.
@@ -25,6 +26,7 @@ import dev.swingrdp.w2in.W2inInputView
 internal class InputHostView(
     private val activity: Activity,
     openTransport: (InternalInputTransport.Ownership) -> InternalInputTransport,
+    private val displayExtension: SWingDisplayExtension,
     private val actions: Actions,
 ) : FrameLayout(activity) {
     interface Actions {
@@ -40,7 +42,7 @@ internal class InputHostView(
     }
 
     val pad = InputPane(activity)
-    private val w2in = W2inInputView(activity, openTransport)
+    private val w2in = W2inInputView(activity, openTransport, displayExtension)
     private val menu = LinearLayout(activity)
     private val selection = InputSelectionStore(activity)
     private var menuShown = false

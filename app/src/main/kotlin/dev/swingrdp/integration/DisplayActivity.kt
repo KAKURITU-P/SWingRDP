@@ -29,10 +29,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.swingrdp.app.R
+import dev.swingrdp.w2in.extensions.SWingDisplayExtension
+import dev.swingrdp.w2in.extensions.SWingDisplayState
 import java.util.function.Consumer
 import kotlin.math.roundToInt
 
-class DisplayActivity : Activity(), SurfaceHolder.Callback {
+class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtension {
     private val rdp = HostRuntime.rdp
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
     private val trustStore by lazy { CertificateTrustStore.from(this) }
@@ -43,6 +45,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     private var pendingZoomState: ZoomState? = null
     private var zoomApplyPending = false
     private var inputZoomFocus: ZoomPoint? = null
+    @Volatile
+    private var displayTargetGeneration = 0L
+    @Volatile
+    private var extensionSnapshot = SWingDisplayState(
+        scale = 1f, minScale = 1f, maxScale = 5f, atDefault = true,
+        visibleLeft = 0f, visibleTop = 0f, visibleWidth = 1f, visibleHeight = 1f,
+    )
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -219,6 +228,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             openTransport = { ownership ->
                 HostRuntime.openW2inInput(ownership) { enabled -> input.setDisplayTouch(enabled) }
             },
+            displayExtension = this,
             actions = object : InputHostView.Actions {
                 override fun toggleFullscreen() {
                     hidePanel = !hidePanel
@@ -227,7 +237,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                 }
 
                 override fun reconnect() = reconnectRdp()
-                override fun disconnect() = rdp.stop()
+                override fun disconnect() = stopRdp()
                 override fun toggleImmersive() = this@DisplayActivity.toggleImmersive()
                 override fun resetZoom() = this@DisplayActivity.resetZoom()
                 override fun showConnectionScreen() {
@@ -736,6 +746,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                     return@setOnClickListener
                 }
                 startSessionService()
+                displayTargetGeneration++
                 rdp.retryWithCertificate(review)
                 dialog.dismiss()
             }
@@ -889,6 +900,27 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         val rect = zoomController.imageRect() ?: return
         place(screen, rect)
         place(cursor, rect)
+        val visible = zoomController.visibleRect()
+        if (visible != null) {
+            val interLeft = maxOf(rect.left, visible.left)
+            val interTop = maxOf(rect.top, visible.top)
+            val interRight = minOf(rect.right, visible.right)
+            val interBottom = minOf(rect.bottom, visible.bottom)
+            val left = ((interLeft - rect.left) / rect.width).coerceIn(0f, 1f)
+            val top = ((interTop - rect.top) / rect.height).coerceIn(0f, 1f)
+            val right = ((interRight - rect.left) / rect.width).coerceIn(0f, 1f)
+            val bottom = ((interBottom - rect.top) / rect.height).coerceIn(0f, 1f)
+            extensionSnapshot = SWingDisplayState(
+                scale = zoomController.state().scale,
+                minScale = zoomController.minimumScale,
+                maxScale = zoomController.maximumScale,
+                atDefault = zoomController.isDefault,
+                visibleLeft = left,
+                visibleTop = top,
+                visibleWidth = (right - left).coerceAtLeast(0f),
+                visibleHeight = (bottom - top).coerceAtLeast(0f),
+            )
+        }
     }
 
     private fun place(view: View, rect: ZoomRect) {
@@ -911,6 +943,43 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
         cursorFollow.reset()
         zoomController.reset()
         scheduleZoomApply()
+    }
+
+    override fun extensionTargetGeneration(): Long = displayTargetGeneration
+
+    override fun applyExtensionZoom(factor: Float) {
+        cursorFollow.beginManual()
+        try {
+            val focus = focusFromCursor() ?: visibleCenter()
+            zoomController.zoomBy(factor, focus.x, focus.y)
+            scheduleZoomApply()
+        } finally {
+            cursorFollow.endManual()
+        }
+    }
+
+    override fun applyExtensionPan(dxRatio: Float, dyRatio: Float) {
+        cursorFollow.beginManual()
+        try {
+            val visible = zoomController.visibleRect() ?: return
+            zoomController.panBy(dxRatio * visible.width, dyRatio * visible.height)
+            scheduleZoomApply()
+        } finally {
+            cursorFollow.endManual()
+        }
+    }
+
+    override fun resetExtensionZoom() = resetZoom()
+
+    override fun extensionDisplayState(): SWingDisplayState = extensionSnapshot
+
+    private fun visibleCenter(): ZoomPoint {
+        val visible = zoomController.visibleRect()
+        return if (visible != null) {
+            ZoomPoint((visible.left + visible.right) / 2f, (visible.top + visible.bottom) / 2f)
+        } else {
+            ZoomPoint(display.width / 2f, display.height / 2f)
+        }
     }
 
     /** Standard Input pinch: focus on the remote cursor, or the Display centre. */
@@ -986,7 +1055,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
             left.domain() == right.domain()
 
     /** Reconnect with the current quality settings and the current endpoint trust. */
+    private fun stopRdp() {
+        displayTargetGeneration++
+        rdp.stop()
+    }
+
     private fun reconnectRdp() {
+        displayTargetGeneration++
         val address = rdp.lastAddress()
         rdp.reconnect(
             AppSettings.connectionQuality(this),
@@ -998,6 +1073,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun start(profile: ProfileStore.Profile, password: String) {
+        displayTargetGeneration++
         window.insetsController?.hide(WindowInsets.Type.ime())
         showingProfiles = false
         val side = root.width > root.height
@@ -1131,7 +1207,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback {
                         inputHost.openMenu()
                     }
                     2 -> reconnectRdp()
-                    3 -> rdp.stop()
+                    3 -> stopRdp()
                     4 -> openSettings()
                     5 -> { showingProfiles = true; rdp.observe(observer) }
                 }

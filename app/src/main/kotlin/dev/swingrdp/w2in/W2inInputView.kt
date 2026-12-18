@@ -13,6 +13,11 @@ import android.view.WindowInsets
 import android.webkit.WebView
 import android.widget.LinearLayout
 import dev.swingrdp.app.R
+import dev.swingrdp.w2in.extensions.SWingDisplayExtension
+import dev.swingrdp.w2in.extensions.SWingExtensionApprovalPreferences
+import dev.swingrdp.w2in.extensions.SWingExtensionApprovals
+import dev.swingrdp.w2in.extensions.SWingExtensionManifest
+import dev.swingrdp.w2in.extensions.SWingExtensionSession
 import dev.w2in.core.SecurityNotice
 import dev.w2in.core.TransportState
 import dev.w2in.core.Viewport
@@ -33,12 +38,16 @@ import java.io.IOException
 internal class W2inInputView(
     private val activity: Activity,
     private val openTransport: (InternalInputTransport.Ownership) -> InternalInputTransport,
+    private val displayExtension: SWingDisplayExtension,
 ) : LinearLayout(activity) {
     private var webView: WebView? = null
     private var webRuntime: W2inWebRuntime? = null
     private var session: W2inSession? = null
+    @Volatile
+    private var extensionSession: SWingExtensionSession? = null
     private var transport: InternalInputTransport? = null
     private var running: W2inPackageStore.Installed? = null
+    @Volatile
     private var generation = 0L
     private var suspended = false
     private var pendingOpen: Any? = null
@@ -73,6 +82,7 @@ internal class W2inInputView(
      */
     fun suspendInput() {
         val current = session
+        extensionSession?.invalidatePending()
         if (current != null && !suspended) {
             webView?.onPause()
             current.setForeground(false)
@@ -84,12 +94,14 @@ internal class W2inInputView(
     fun currentPackage(): W2inPackageStore.Installed? = running
 
     fun onResume() {
+        extensionSession?.invalidatePending()
         if (suspended) return
         webView?.onResume()
         session?.setForeground(true)
     }
 
     fun onPause() {
+        extensionSession?.invalidatePending()
         session?.setForeground(false)
         webView?.onPause()
     }
@@ -189,6 +201,19 @@ internal class W2inInputView(
         suspended = false
         running = installed
         onPackageStarted?.invoke(installed)
+        val extensionDeclaration = try {
+            if (!installed.verificationComplete || installed.manifest.integrity == null) {
+                null
+            } else {
+                SWingExtensionManifest.read(installed.directory)
+            }
+        } catch (error: Exception) {
+            Log.w("SWingRdpW2in", "extension declaration rejected: ${error.javaClass.simpleName}")
+            null
+        }
+        val extensionApprovals = SWingExtensionApprovals(
+            SWingExtensionApprovalPreferences.from(activity),
+        )
 
         val view = WebView(activity)
         webView = view
@@ -200,6 +225,7 @@ internal class W2inInputView(
             activity,
             view,
             { message -> bridge(message) },
+            { message -> extensionSession?.handle(message) ?: extensionUnavailable() },
             { level, message ->
                 Log.println(if (level == "error") Log.ERROR else Log.INFO, "SWingRdpW2in", message)
             },
@@ -240,6 +266,20 @@ internal class W2inInputView(
             initialViewport = viewport(view),
         )
         session = created
+        extensionSession = extensionDeclaration?.let { declaration ->
+            SWingExtensionSession(
+                installed = installed,
+                declaration = declaration,
+                approvals = extensionApprovals,
+                display = displayExtension,
+                generation = frame,
+                currentGeneration = { generation },
+                standardSessionActive = {
+                    created.isActive() && created.isWebReady()
+                },
+                runOnUiThread = { activity.runOnUiThread(it) },
+            )
+        }
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (frame == generation) created.setViewport(viewport(view))
         }
@@ -256,6 +296,14 @@ internal class W2inInputView(
             ?: JSONObject().put("ok", false)
                 .put("error", JSONObject().put("code", "NOT_ACTIVE").put("message", "session is not running"))
 
+    private fun extensionUnavailable(): String = JSONObject().put("ok", false)
+        .put(
+            "error",
+            JSONObject().put("code", "NOT_SUPPORTED")
+                .put("message", "SWingRDP extensions are not available for this Input"),
+        )
+        .toString()
+
     private fun onRendererGone(frame: Long) {
         post {
             if (frame != generation) return@post
@@ -266,6 +314,8 @@ internal class W2inInputView(
     private fun stopSession() {
         generation++
         suspended = false
+        extensionSession?.close()
+        extensionSession = null
         val current = session
         session = null
         running = null

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+package dev.swingrdp.w2in.extensions
+
+import dev.swingrdp.w2in.W2inPackageStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * One extension session bound to one WebView generation and one installed
+ * package snapshot. The bridge closes it when the Input is replaced or stops.
+ */
+internal class SWingExtensionSession(
+    private val installed: W2inPackageStore.Installed,
+    private val declaration: SWingExtensionManifest,
+    private val approvals: SWingExtensionApprovals,
+    private val display: SWingDisplayExtension,
+    private val generation: Long,
+    private val currentGeneration: () -> Long,
+    private val standardSessionActive: () -> Boolean,
+    private val runOnUiThread: (Runnable) -> Unit,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val rateLimiter: SWingExtensionRateLimiter = SWingExtensionRateLimiter(),
+) {
+    private val closed = AtomicBoolean(false)
+    private val pending = AtomicInteger(0)
+    @Volatile
+    private var epoch = 0L
+
+    fun close() {
+        closed.set(true)
+    }
+
+    /** Drops queued work across pause/resume, menus, permission changes or Input changes. */
+    fun invalidatePending() {
+        epoch++
+    }
+
+    fun handle(message: String): String {
+        if (message.toByteArray(Charsets.UTF_8).size > SWingExtensionRegistry.MAX_MESSAGE_BYTES) {
+            return error(null, "INVALID_ARGUMENT", message = "message is too large")
+        }
+        val root = try {
+            SWingJson.parse(message)
+        } catch (error: SWingJson.Invalid) {
+            return error(null, "INVALID_ARGUMENT", message = error.message)
+        }
+        val requestId = (root["requestId"] as? String)
+            ?.takeIf { it.isNotEmpty() && it.length <= SWingExtensionRegistry.MAX_REQUEST_ID }
+        val methodName = root["method"] as? String
+        val unknown = root.keys - setOf("v", "method", "requestId", "params")
+        if (unknown.isNotEmpty()) {
+            return error(requestId, "INVALID_ARGUMENT", message = "unknown field")
+        }
+        if (root["v"] != SWingExtensionRegistry.CONTRACT_VERSION) {
+            return error(requestId, "NOT_SUPPORTED", message = "unsupported contract version")
+        }
+        if (methodName == null) {
+            return error(requestId, "INVALID_ARGUMENT", message = "method is required")
+        }
+        if (requestId == null) {
+            return error(null, "INVALID_ARGUMENT", message = "requestId must be 1..64 characters")
+        }
+        val params = when (val raw = root["params"]) {
+            null -> emptyMap()
+            is Map<*, *> -> raw.entries.associate { it.key.toString() to it.value }
+            else -> return error(requestId, "INVALID_ARGUMENT", message = "params must be an object")
+        }
+        if (closed.get() || currentGeneration() != generation) {
+            return error(requestId, "STALE_SESSION", message = "extension session is no longer current")
+        }
+        if (!standardSessionActive()) {
+            return error(requestId, "NOT_ACTIVE", message = "W2IN session is not active")
+        }
+        if (!rateLimiter.allow(nowMs())) {
+            return error(requestId, "RATE_LIMITED", message = "too many calls")
+        }
+        val method = SWingExtensionRegistry.find(methodName)
+            ?: return error(requestId, "NOT_SUPPORTED", message = "unknown method")
+        val approved = approvals.approved(installed, declaration)
+        if (method.permission != null) {
+            if (method.permission !in declaration.permissionIds) {
+                return error(
+                    requestId, "PERMISSION_NOT_DECLARED",
+                    permission = method.permission,
+                )
+            }
+            if (method.permission !in approved) {
+                return error(requestId, "PERMISSION_DENIED", permission = method.permission)
+            }
+        }
+        val validated = try {
+            method.validate(params)
+        } catch (error: SWingExtensionRegistry.InvalidArgument) {
+            return error(requestId, "INVALID_ARGUMENT", message = error.message)
+        }
+
+        if (methodName == "describe") {
+            return success(requestId, describe(approved))
+        }
+        if (methodName == "display.getState") {
+            return success(requestId, stateJson(display.extensionDisplayState()))
+        }
+
+        val queued = pending.incrementAndGet()
+        if (queued > SWingExtensionRegistry.MAX_PENDING) {
+            pending.decrementAndGet()
+            return error(requestId, "RATE_LIMITED", message = "too many pending requests")
+        }
+        val acceptedEpoch = epoch
+        val acceptedTarget = display.extensionTargetGeneration()
+        runOnUiThread {
+            try {
+                if (epoch != acceptedEpoch) return@runOnUiThread
+                if (display.extensionTargetGeneration() != acceptedTarget) return@runOnUiThread
+                if (!authorizedNow()) return@runOnUiThread
+                if (method.permission != null &&
+                    method.permission !in approvals.approved(installed, declaration)
+                ) {
+                    return@runOnUiThread
+                }
+                when (methodName) {
+                    "display.zoomBy" ->
+                        display.applyExtensionZoom(validated.getValue("factor") as Float)
+                    "display.panBy" -> display.applyExtensionPan(
+                        validated.getValue("dxRatio") as Float,
+                        validated.getValue("dyRatio") as Float,
+                    )
+                    "display.reset" -> display.resetExtensionZoom()
+                }
+            } finally {
+                pending.decrementAndGet()
+            }
+        }
+        return success(requestId, JSONObject().put("status", "accepted"))
+    }
+
+    private fun authorizedNow(): Boolean =
+        !closed.get() && currentGeneration() == generation && standardSessionActive()
+
+    private fun describe(approved: Set<String>): JSONObject {
+        val state = display.extensionDisplayState()
+        return JSONObject()
+            .put("runtime", "SWingRDP")
+            .put("contractVersion", SWingExtensionRegistry.CONTRACT_VERSION)
+            .put("apiVersion", declaration.apiVersion)
+            .put("methods", JSONArray(SWingExtensionRegistry.methods.map { it.name }))
+            .put(
+                "permissions",
+                JSONObject()
+                    .put("declared", JSONArray(declaration.permissionIds.sorted()))
+                    .put("approved", JSONArray(approved.sorted())),
+            )
+            .put(
+                "capabilities",
+                JSONObject()
+                    .put("displayZoom", true)
+                    .put("minScale", state.minScale)
+                    .put("maxScale", state.maxScale),
+            )
+    }
+
+    private fun stateJson(state: SWingDisplayState): JSONObject = JSONObject()
+        .put("scale", state.scale)
+        .put("minScale", state.minScale)
+        .put("maxScale", state.maxScale)
+        .put("atDefault", state.atDefault)
+        .put(
+            "visibleRect",
+            JSONObject()
+                .put("left", state.visibleLeft)
+                .put("top", state.visibleTop)
+                .put("width", state.visibleWidth)
+                .put("height", state.visibleHeight),
+        )
+
+    private fun success(requestId: String, result: JSONObject): String =
+        JSONObject()
+            .put("ok", true)
+            .put("requestId", requestId)
+            .put("result", result)
+            .toString()
+
+    private fun error(
+        requestId: String?,
+        code: String,
+        permission: String? = null,
+        message: String? = null,
+    ): String = JSONObject().apply {
+        put("ok", false)
+        if (requestId != null) put("requestId", requestId)
+        put(
+            "error",
+            JSONObject().apply {
+                put("code", code)
+                if (permission != null) put("permission", permission)
+                if (message != null) put("message", message)
+            },
+        )
+    }.toString()
+}

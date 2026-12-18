@@ -20,6 +20,9 @@ import dev.swingrdp.app.R
 import dev.swingrdp.w2in.W2inApprovals
 import dev.swingrdp.w2in.W2inPackageStorage
 import dev.swingrdp.w2in.W2inPackageStore
+import dev.swingrdp.w2in.extensions.SWingExtensionApprovalPreferences
+import dev.swingrdp.w2in.extensions.SWingExtensionApprovals
+import dev.swingrdp.w2in.extensions.SWingExtensionManifest
 import dev.w2in.core.PackageReader
 import dev.w2in.core.PackageTrustRelation
 import dev.w2in.core.PackageUpdateMode
@@ -176,6 +179,7 @@ class InputManagerActivity : Activity() {
         )
         addView(packageInfoContent(model))
         addView(action(getString(R.string.ux_change_permissions), alt = true) { showPermissions(target) })
+        extensionSection(target)
 
         heading(R.string.ux_versions)
         addView(hint(getString(R.string.ux_versions_hint)))
@@ -265,6 +269,81 @@ class InputManagerActivity : Activity() {
         textSize = 12f
         setTextColor(getColor(if (key == "risk_input") R.color.error else R.color.text_muted))
         setPadding(dp(4), dp(6), dp(4), 0)
+    }
+
+    private fun extensionApprovals() = SWingExtensionApprovals(
+        SWingExtensionApprovalPreferences.from(this),
+    )
+
+    private fun extensionDeclaration(target: W2inPackageStore.Installed): SWingExtensionManifest? =
+        try {
+            SWingExtensionManifest.read(target.directory)
+        } catch (_: Exception) {
+            null
+        }
+
+    private fun extensionPermissionLabel(id: String): String = when (id) {
+        SWingExtensionManifest.ZOOM_PERMISSION -> getString(R.string.ux_extension_zoom_permission)
+        else -> id
+    }
+
+    private fun LinearLayout.extensionSection(target: W2inPackageStore.Installed) {
+        val declaration = extensionDeclaration(target) ?: return
+        val approvals = extensionApprovals()
+        val approved = approvals.approved(target, declaration)
+        val eligible = target.verificationComplete && target.manifest.integrity != null
+        addView(this@InputManagerActivity.sectionHeading(getString(R.string.ux_extension_permissions)))
+        info(getString(R.string.ux_extension_api_version), declaration.apiVersion)
+        info(getString(R.string.ux_extension_declaration_sha), declaration.declarationSha256)
+        if (!eligible) addView(hint(getString(R.string.ux_extension_required_integrity)))
+        for (request in declaration.permissions) {
+            info(
+                extensionPermissionLabel(request.id),
+                getString(if (request.id in approved) R.string.ux_extension_granted else R.string.ux_extension_not_granted) +
+                    " · " + getString(
+                        if (request.required) R.string.ux_extension_required
+                        else R.string.ux_extension_optional,
+                    ),
+            )
+            if (request.reason.isNotEmpty()) {
+                addView(hint(getString(R.string.ux_extension_reason, request.reason)))
+            }
+        }
+        if (eligible) {
+            addView(action(getString(R.string.ux_extension_change), alt = true) {
+                showExtensionPermissions(target, declaration)
+            })
+        }
+    }
+
+    private fun showExtensionPermissions(
+        target: W2inPackageStore.Installed,
+        declaration: SWingExtensionManifest,
+    ) {
+        val requests = declaration.permissions
+        if (requests.isEmpty()) return
+        val approvals = extensionApprovals()
+        val current = approvals.approved(target, declaration)
+        val labels = requests.map {
+            extensionPermissionLabel(it.id) + " (" + getString(
+                if (it.required) R.string.ux_extension_required else R.string.ux_extension_optional,
+            ) + ")"
+        }.toTypedArray()
+        val checked = requests.map { it.id in current }.toBooleanArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.ux_extension_permissions)
+            .setMultiChoiceItems(labels, checked) { _, index, value -> checked[index] = value }
+            .setPositiveButton(R.string.ux_apply) { _, _ ->
+                val selected = requests.filterIndexed { index, _ -> checked[index] }.map { it.id }.toSet()
+                if (approvals.set(target, declaration, selected)) {
+                    toast(getString(R.string.ux_extension_updated))
+                    render()
+                } else {
+                    toast(getString(R.string.ux_certificate_save_error))
+                }
+            }
+            .setNegativeButton(R.string.ux_cancel, null)
+            .show()
     }
 
     // ---- rows ----
@@ -400,6 +479,7 @@ class InputManagerActivity : Activity() {
             .setMessage(getString(R.string.ux_rollback_question, version.identity.version))
             .setPositiveButton(R.string.ux_switch) { _, _ ->
                 store.rollback(version)
+                extensionApprovals().revokeAll(version)
                 selected = version
                 render()
             }
@@ -477,6 +557,7 @@ class InputManagerActivity : Activity() {
         }
         store.uninstall(installed)
         approvals.revokeAll(installed)
+        extensionApprovals().revokeAll(installed)
         selected = null
         render()
     }
@@ -602,6 +683,7 @@ class InputManagerActivity : Activity() {
         selected = installed
         render()
         val previous = prepared.target
+        previous?.let { extensionApprovals().revokeAll(it) }
         if (prepared.assessment.requiresDataMigrationDecision && previous != null &&
             W2inPackageStorage.hasData(
                 this,
