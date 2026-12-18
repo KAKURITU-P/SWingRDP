@@ -26,6 +26,8 @@ SWingRDP is an RDP client for Android. It splits the screen into an RDP display 
 
 The app connects over RDP with FreeRDP and uses the W2IN runtime bundled in the same APK for Input. It includes a built-in Trackpad Input. You can also add W2IN Input packages (`.w2in`) or use a compatible legacy TCP Input.
 
+The Display can be locally magnified and panned without changing the remote resolution or DPI. Third-party W2IN Inputs can request this local Display control through SWingRDP's experimental extension API.
+
 ## Key features
 
 - **Remote desktop control**: Connect to a Windows PC with RDP and operate it from your Android device.
@@ -33,6 +35,8 @@ The app connects over RDP with FreeRDP and uses the W2IN runtime bundled in the 
 - **Input options**: Use the built-in Trackpad Input, add/select W2IN Input packages (`.w2in`), or use a compatible legacy TCP Input. You do not need to add an external Input package to start using the built-in Input.
 - **W2IN package management**: Add, review permissions, approve, update, roll back and remove `.w2in` packages from **Input management**. Developer claims are shown separately from information verified by the runtime.
 - **Session controls**: Open the Input menu with Android Back during a session. Switch Input, change display options, use fullscreen, reconnect, disconnect, or open settings. Back behavior and Input edge gesture protection are configurable.
+- **Local Display zoom**: With Display touch off, pinch the Display to zoom, drag with two fingers to pan, and double-tap (or use the menu action) to reset. The built-in Trackpad can also pinch to zoom around the remote cursor. Input stays in front and the RDP resolution is unchanged.
+- **Experimental extension API**: W2IN Inputs can declare `content/extensions/SWingAPI.json` and, with separate user approval, call `display.zoomBy`, `display.panBy`, `display.reset`, `display.getState` and `describe`. This is a SWingRDP-specific extension, not a W2IN standard API.
 - **Connection and display settings**: Choose automatic/balanced/low-bandwidth/custom quality, Japanese/English UI, and light/dark/system theme.
 - **Legacy TCP (compatibility)**: Disabled by default. When enabled by the user, it listens only on IPv4 loopback `127.0.0.1:3390`. The connecting app is not authenticated.
 - **Certificate confirmation**: For an untrusted certificate, the app shows the host, port and SHA-256. A trust exception for that endpoint is saved only after an approved connection succeeds.
@@ -85,6 +89,8 @@ Input selection: choose the built-in Trackpad, a W2IN package, or a compatible l
 ## Known limitations
 
 - Some UI, RDP connection/rendering/input and certificate verification paths have not been verified on a device.
+- The extension API is experimental and SWingRDP-specific; its contract may change before it is treated as stable.
+- The half/full-width IME issue was improved on the representative's Windows hosts by changing the Japanese keyboard layout DLL to `KBD106.DLL`. This is a Windows-side configuration, not something the app changes automatically. See [Windows keyboard layout](docs/windows-keyboard-ime.md).
 - Legacy TCP does not authenticate the connecting app. While it is enabled, other apps on the same device can connect.
 - 16 KiB page devices, Bluetooth RFCOMM, ChromeOS and physical Fold devices are not verified.
 
@@ -92,6 +98,7 @@ The current list is in [Known limitations](docs/known-limitations.md).
 
 ## Related projects
 
+- [Split GODAN](https://github.com/AoneSenbongi/SplitGODAN) - third-party W2IN Input that uses the SWingRDP Display zoom extension (developed independently).
 - [WingRDP](https://github.com/KAKURITU-P/WingRDP) - RDP client for the LG Wing; the reference for the Input protocol and UI.
 - [W2In](https://github.com/KAKURITU-P/W2In) - W2IN specification, runtime and W2IN Box.
 - [W2In-Pads](https://github.com/KAKURITU-P/W2In-Pads) - VN / FX packages for W2IN.
@@ -103,6 +110,9 @@ The current list is in [Known limitations](docs/known-limitations.md).
 - [W2IN integration plan](docs/W2IN-INTEGRATION.md)
 - [Known limitations](docs/known-limitations.md)
 - [Session display, Back and gestures](docs/session-controls.md)
+- [Local Display zoom](docs/local-display-zoom.md)
+- [SWingRDP Extension API](docs/swing-extension-api.md) / [日本語](docs/swing-extension-api.ja.md)
+- [Windows keyboard layout and the half/full-width key](docs/windows-keyboard-ime.md)
 - [Connection quality](docs/quality-settings.md)
 - [Package information presentation](docs/package-info-presentation.md)
 - [Build guide](docs/building.md) (Japanese)

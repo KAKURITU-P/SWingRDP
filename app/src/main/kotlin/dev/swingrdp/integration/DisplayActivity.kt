@@ -1081,6 +1081,21 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             left.port() == right.port() && left.user() == right.user() &&
             left.domain() == right.domain()
 
+    /** Reads the standard Input's JIS/US preference; never forces Japanese on US users. */
+    private fun keyboardProfile(): RdpKeyboardProfile {
+        val inputLayout = StandardInputSettings(this).layout
+        val language = resources.configuration.locales[0].language
+        val profile = RdpKeyboardProfile.from(inputLayout, language)
+        android.util.Log.i(
+            "SWingRdpKeyboard",
+            "requested layout=0x%08X type=%d inputLayout=%s deviceLanguage=%s".format(
+                profile.layoutId, profile.keyboardType,
+                inputLayout.ifEmpty { "follow-device" }, language,
+            ),
+        )
+        return profile
+    }
+
     /** Reconnect with the current quality settings and the current endpoint trust. */
     private fun stopRdp() {
         displayTargetGeneration++
@@ -1090,11 +1105,14 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     private fun reconnectRdp() {
         displayTargetGeneration++
         val address = rdp.lastAddress()
+        val keyboard = keyboardProfile()
         rdp.reconnect(
             AppSettings.connectionQuality(this),
             AppSettings.qualityCustom(this),
             AppSettings.audioPlayback(this),
             AppSettings.audioQuality(this),
+            keyboard.layoutId,
+            keyboard.keyboardType,
             CertificateTrust.fingerprintFor(trustStore, address.host(), address.port()).orEmpty(),
         )
     }
@@ -1109,10 +1127,12 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         val heightHint = if (!side && !hidePanel) (root.height * (1 - inputWeight)).toInt() else root.height
         val (width, height) = DesktopSize.request(profile.resolution, widthHint, heightHint)
         startSessionService()
+        val keyboard = keyboardProfile()
         rdp.start(
             profileAddress(profile), password, width, height, filesDir.absolutePath,
             AppSettings.connectionQuality(this), AppSettings.qualityCustom(this),
             AppSettings.audioPlayback(this), AppSettings.audioQuality(this),
+            keyboard.layoutId, keyboard.keyboardType,
         )
     }
 

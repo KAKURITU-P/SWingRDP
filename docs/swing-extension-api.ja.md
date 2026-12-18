@@ -5,7 +5,7 @@ W2IN 1.0、SDK、manifest、JSON Schema、パッケージ形式、プロトコ�
 非対応RuntimeでもInputは標準機能で動作しなければなりません。
 
 - 契約版: `1.0`
-- 対象: SWingRDP 1.3.0-beta.3 以降のベータ
+- 対象: SWingRDP 1.3.0 以降
 - 英語版: [swing-extension-api.md](swing-extension-api.md)
 
 ## 1. 宣言ファイル

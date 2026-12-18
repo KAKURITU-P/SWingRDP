@@ -24,9 +24,11 @@ public final class FreerdpSession {
 
     public void connect(Surface surface, String host, int port, String username, String password,
                         String domain, int width, int height, String directory, int quality,
-                        int qualityCustom, boolean audio, int audioQuality, String fingerprint) {
+                        int qualityCustom, boolean audio, int audioQuality, int keyboardLayout,
+                        int keyboardType, String fingerprint) {
         int status = nativeConnect(surface, host, port, username, password, domain, width, height,
-            directory, quality, qualityCustom, audio, audioQuality, false, fingerprint);
+            directory, quality, qualityCustom, audio, audioQuality, false, keyboardLayout,
+            keyboardType, fingerprint);
         if (status != 0) onDisconnected("nativeConnect failed (" + status + ")");
     }
 
@@ -51,7 +53,8 @@ public final class FreerdpSession {
 
     private native int nativeConnect(Surface surface, String host, int port, String username,
         String password, String domain, int width, int height, String directory, int quality,
-        int qualityCustom, boolean audio, int audioQuality, boolean udp, String fingerprint);
+        int qualityCustom, boolean audio, int audioQuality, boolean udp, int keyboardLayout,
+        int keyboardType, String fingerprint);
     public native void nativeDisconnect();
     public native void nativeSetSurface(Surface surface);
     public native void nativeResetInput();
