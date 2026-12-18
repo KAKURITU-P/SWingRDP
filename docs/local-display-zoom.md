@@ -81,14 +81,31 @@ Standard Input trackpad:
   Display centre when no cursor is available)
 - two-finger scroll, two-finger right click and the scroll strip keep their
   previous behavior
-- the pinch decision is made once per gesture; the full 24dp span threshold is
-  used for ambiguous movement, while a clearly span-dominant movement can start
-  at half that threshold
-- when pinch is chosen, the span change accumulated before the decision is
-  applied instead of being discarded
+- the pinch/scroll decision combines cumulative span change (absolute and
+  relative), centroid path and net centroid movement; a clear winner confirms
+  immediately and an ambiguous gesture is held for up to 140ms
+- the classifier locks its decision until the fingers are released; no scroll
+  event is sent while the decision is pending
 - the two-finger centroid is re-seeded after a finger is added or removed, and
   the combined zoom+pan transform is applied once per event
 - a trackpad setting can disable pinch zoom
+
+### Pinch/scroll classifier rationale
+
+- Absolute span threshold: 24dp, matching the previous touch heuristic.
+- Relative span threshold: 8% of the starting span, so a small pad is not
+  forced to move an unrealistically large distance.
+- Scroll threshold: 24dp of centroid path or net movement.
+- Hold: 140ms (about eight 60Hz frames). Clear pinch or scroll evidence is
+  confirmed earlier; the hold only applies while the evidence is ambiguous.
+- Dominance: pinch must be 1.25x the scroll score, while scroll must be 1.4x
+  the pinch score. Scroll is slightly more conservative because losing a
+  scroll gesture is more disruptive than waiting a few frames.
+- At the end of the hold, pinch wins with at least 0.6 evidence and a higher
+  score than scroll; otherwise it falls back to scroll to preserve the
+  established behavior.
+
+These values are provisional and require on-device evaluation.
 
 Display touch on keeps the existing remote touch behavior. Local zoom gestures
 are not sent to the remote as pointer input.

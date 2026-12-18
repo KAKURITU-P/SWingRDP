@@ -74,12 +74,9 @@ class TouchPadView @JvmOverloads constructor(
     private var scrollRemainderX = 0f
     private var scrollRemainderY = 0f
     private var twoFingerScrollSent = false
-    private var pinchDecided = false
-    private var pinchEligible = false
     private var pinchStartSpan = 0f
-    private var pinchStartMidX = 0f
-    private var pinchStartMidY = 0f
     private var lastPinchSpan = 0f
+    private var pinchSession: TouchPadPinchSession? = null
     private var scrollVelocityX = 0f
     private var scrollVelocityY = 0f
     private var lastScrollEventTime = 0L
@@ -91,7 +88,10 @@ class TouchPadView @JvmOverloads constructor(
     private var flinging = false
 
     private val maxButtonStripHeightPx = 48f * resources.displayMetrics.density
-    private val pinchStartDistPx = 24f * resources.displayMetrics.density
+    private val pinchConfig = TouchPadPinch.Config(
+        absoluteSpanPx = 24f * resources.displayMetrics.density,
+        scrollPx = 24f * resources.displayMetrics.density,
+    )
 
     private val longPressRunnable = Runnable {
         if (gesture == Gesture.MOVE && activePointerId != NO_POINTER &&
@@ -277,7 +277,7 @@ class TouchPadView @JvmOverloads constructor(
                 val firstIndex = event.findPointerIndex(firstId)
                 if (firstIndex < 0) return
 
-                pinchEligible = gesture == Gesture.MOVE
+                val pinchEligible = gesture == Gesture.MOVE
                 gesture = Gesture.TWO_FINGER_SCROLL
                 scrollPointerA = firstId
                 scrollPointerB = newId
@@ -285,11 +285,19 @@ class TouchPadView @JvmOverloads constructor(
                 lastA_Y = event.getY(firstIndex)
                 lastB_X = event.getX(event.actionIndex)
                 lastB_Y = event.getY(event.actionIndex)
-                pinchDecided = false
                 pinchStartSpan = hypot(lastA_X - lastB_X, lastA_Y - lastB_Y)
-                pinchStartMidX = (lastA_X + lastB_X) / 2f
-                pinchStartMidY = (lastA_Y + lastB_Y) / 2f
                 lastPinchSpan = pinchStartSpan
+                pinchSession = TouchPadPinchSession(
+                    enabled = pinchZoomEnabled && pinchEligible,
+                    config = pinchConfig,
+                ).apply {
+                    begin(
+                        pinchStartSpan,
+                        (lastA_X + lastB_X) / 2f,
+                        (lastA_Y + lastB_Y) / 2f,
+                        event.eventTime,
+                    )
+                }
                 scrollRemainderX = 0f
                 scrollRemainderY = 0f
                 twoFingerScrollSent = false
@@ -375,13 +383,10 @@ class TouchPadView @JvmOverloads constructor(
         val span = hypot(ax - bx, ay - by)
         val midX = (ax + bx) / 2f
         val midY = (ay + by) / 2f
-        if (!pinchDecided) {
-            when (TouchPadPinch.decide(
-                pinchZoomEnabled && pinchEligible,
-                kotlin.math.abs(span - pinchStartSpan),
-                hypot(midX - pinchStartMidX, midY - pinchStartMidY),
-                pinchStartDistPx,
-            )) {
+        var recordVelocity = true
+        val session = pinchSession
+        if (session != null && gesture == Gesture.TWO_FINGER_SCROLL) {
+            when (session.update(span, midX, midY, event.eventTime)) {
                 TouchPadPinch.Decision.PENDING -> return
                 TouchPadPinch.Decision.PINCH -> {
                     gesture = Gesture.PINCH_ZOOM
@@ -390,7 +395,7 @@ class TouchPadView @JvmOverloads constructor(
                     applyPinchSpan(span)
                     return
                 }
-                TouchPadPinch.Decision.SCROLL -> pinchDecided = true
+                TouchPadPinch.Decision.SCROLL -> recordVelocity = false
             }
         }
         totalDist += hypot(midDx, midDy)
@@ -404,7 +409,7 @@ class TouchPadView @JvmOverloads constructor(
         val scrollY = scaledY.toInt()
         scrollRemainderX = scaledX - scrollX
         scrollRemainderY = scaledY - scrollY
-        recordScrollVelocity(rawDx, rawDy, event.eventTime)
+        if (recordVelocity) recordScrollVelocity(rawDx, rawDy, event.eventTime)
         if (scrollX != 0 || scrollY != 0) {
             twoFingerScrollSent = true
             listener?.onScroll(scrollX, scrollY)
@@ -441,6 +446,8 @@ class TouchPadView @JvmOverloads constructor(
             Gesture.PINCH_ZOOM -> {
                 if (event.pointerCount == 2) {
                     listener?.onZoomEnd()
+                    pinchSession?.reset()
+                    pinchSession = null
                     val remainingId = remainingPointerId(event, liftedId)
                     scrollPointerA = NO_POINTER
                     scrollPointerB = NO_POINTER
@@ -482,7 +489,12 @@ class TouchPadView @JvmOverloads constructor(
 
     private fun handleTwoFingerPointerUp(event: MotionEvent, liftedId: Int) {
         if (event.pointerCount == 2) {
-            if (!twoFingerScrollSent && totalDist < TAP_MAX_DIST && event.eventTime - downTime < TAP_MAX_TIME) {
+            val centroidPath = pinchSession?.centroidPath ?: 0f
+            val spanDelta = pinchSession?.maxSpanDelta ?: 0f
+            if (!twoFingerScrollSent && totalDist < TAP_MAX_DIST &&
+                centroidPath < TAP_MAX_DIST && spanDelta < TAP_MAX_DIST &&
+                event.eventTime - downTime < TAP_MAX_TIME
+            ) {
                 performClick()
                 listener?.onTap("right")
             }
@@ -677,12 +689,10 @@ class TouchPadView @JvmOverloads constructor(
         scrollRemainderX = 0f
         scrollRemainderY = 0f
         twoFingerScrollSent = false
-        pinchDecided = false
-        pinchEligible = false
         pinchStartSpan = 0f
-        pinchStartMidX = 0f
-        pinchStartMidY = 0f
         lastPinchSpan = 0f
+        pinchSession?.reset()
+        pinchSession = null
         resetScrollVelocity()
     }
 
