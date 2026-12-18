@@ -29,6 +29,8 @@ data class KeyDef(
     val tapShift: Boolean = false,
     /** 物理スキャンコードがないキーを Unicode 入力イベントで送る */
     val unicodeCodePoint: Int? = null,
+    /** Auto-repeat is suppressed for IME/layout toggles. */
+    val noRepeat: Boolean = false,
 )
 
 /**
@@ -64,7 +66,7 @@ object KeyLayout {
 
     // spacer（scancode < 0）は描画・入力なしの余白
     val rowToolbar = listOf(
-        KeyDef("半/全", 0x29, 1.25f),
+        KeyDef("半/全", 0x29, 1.25f, noRepeat = true),
         KeyDef("Esc", 0x01, 1.0f),
         KeyDef("Tab", 0x0F, 1.0f),
         KeyDef(",", 0x33, 0.75f),

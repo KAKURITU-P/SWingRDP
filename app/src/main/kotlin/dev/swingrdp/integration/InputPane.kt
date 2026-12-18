@@ -4,6 +4,7 @@
 package dev.swingrdp.integration
 
 import android.content.Context
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.LinearLayout
@@ -149,10 +150,14 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     override fun onKey(scancode: Int, mods: Mods, ext: Boolean, printed: Char?) {
         val mask = (if (mods.ctrl) 1 else 0) or (if (mods.shift) 2 else 0) or
             (if (mods.alt) 4 else 0) or (if (mods.win) 8 else 0)
+        if (scancode == 0x29) {
+            Log.i("SWingRdpKeyboard", "OEM_3/KANA down ext=$ext mods=$mask")
+        }
         withInput {
             it.key(scancode, true, ext, mask)
             it.key(scancode, false, ext, 0)
         }
+        if (scancode == 0x29) Log.i("SWingRdpKeyboard", "OEM_3/KANA up ext=$ext")
     }
     override fun onModTap(scancode: Int, ext: Boolean) = withInput { it.tapKey(scancode, ext) }
     override fun onUnicode(codePoint: Int) = withInput { it.unicode(codePoint) }

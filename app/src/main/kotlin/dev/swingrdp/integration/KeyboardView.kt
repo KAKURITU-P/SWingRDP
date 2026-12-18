@@ -406,6 +406,7 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun scheduleRepeat() {
         val key = currentKey() ?: return
+        if (key.noRepeat) return
         val sc = key.scancode
         val r = object : Runnable {
             override fun run() {

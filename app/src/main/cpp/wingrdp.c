@@ -122,6 +122,8 @@ typedef struct {
     BOOL audioPlayback;
     int audioQuality; /* 0=standard, 1=low bandwidth (rdpsnd quality:medium) */
     BOOL rdpUdp; /* RDP-UDP reliable multitransport; TCP fallback remains active. */
+    UINT32 keyboardLayout;
+    UINT32 keyboardType;
     atomic_int running;
     atomic_int stopRequested;
     pthread_mutex_t qlock;
@@ -731,14 +733,23 @@ static BOOL wing_pre_connect(freerdp* instance)
         return FALSE;
     }
     /* Windows 標準 RDP に対して標準的なセキュリティ層を許可 */
+    WingContext* c = (WingContext*)instance->context;
     freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AutoLogonEnabled, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE);
     freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE);
+    /* The RDP Client Info keyboard fields must match the Input's JIS/US
+     * preference. Leaving KeyboardLayout at 0 makes the server use its own
+     * default, which can turn the half/full-width key into a backtick. */
+    freerdp_settings_set_uint32(s, FreeRDP_KeyboardLayout, c->keyboardLayout);
+    freerdp_settings_set_uint32(s, FreeRDP_KeyboardType, c->keyboardType);
+    freerdp_settings_set_uint32(s, FreeRDP_KeyboardSubType, 0);
+    freerdp_settings_set_uint32(s, FreeRDP_KeyboardFunctionKey, 12);
+    LOGI("keyboard requested: layout=0x%08X type=%u subType=0 functionKeys=12",
+         c->keyboardLayout, c->keyboardType);
 
-    WingContext* c = (WingContext*)instance->context;
     /* Enable server audio playback and the RDP Graphics Pipeline. */
     freerdp_settings_set_bool(s, FreeRDP_AudioPlayback, c->audioPlayback ? TRUE : FALSE);
     /* RDP-UDP (FreeRDP multitransport): reliable UDP + Soft-Sync, TCP fallback remains.
@@ -1271,6 +1282,9 @@ static void drain_queue(WingContext* c)
             UINT16 flags = (m.flags & 1) ? KBD_FLAGS_DOWN : KBD_FLAGS_RELEASE;
             if (m.flags & 2)
                 flags |= KBD_FLAGS_EXTENDED;
+            if (m.a == 0x29)
+                LOGI("key 0x29 %s extended=%d", (flags & KBD_FLAGS_DOWN) ? "down" : "up",
+                     (flags & KBD_FLAGS_EXTENDED) ? 1 : 0);
             if (m.a < 256 && freerdp_input_send_keyboard_event(input, flags, (UINT8)m.a))
                 c->sentKeys[(m.flags & 2) != 0][m.a] = (m.flags & 1) != 0;
             break;
@@ -1448,7 +1462,9 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
                                                    jint width, jint height, jstring dataDir,
                                                    jint quality, jint qualityCustom,
                                                    jboolean audioPlayback, jint audioQuality,
-                                                   jboolean rdpUdpEnabled, jstring trustedFingerprint)
+                                                   jboolean rdpUdpEnabled,
+                                                   jint keyboardLayout, jint keyboardType,
+                                                   jstring trustedFingerprint)
 {
     char certificateConfigPath[512] = { 0 };
     /* FreeRDP の settings_new は HOME / XDG_* 環境変数を要求する。
@@ -1615,6 +1631,8 @@ Java_com_wingrdp_main_FreerdpSession_nativeConnect(JNIEnv* env, jobject thiz, jo
     c->audioPlayback = audioPlayback ? TRUE : FALSE;
     c->audioQuality = (int)audioQuality;
     c->rdpUdp = rdpUdpEnabled ? TRUE : FALSE;
+    c->keyboardLayout = (UINT32)keyboardLayout;
+    c->keyboardType = (UINT32)keyboardType;
 
     rdpSettings* s = instance->context->settings;
     {
