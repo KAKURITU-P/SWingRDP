@@ -15,7 +15,7 @@ Control a Windows PC from a regular Android device over RDP. SWingRDP shows the 
 
 - **Download**: [Latest release](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
 - **Direct download**: [SWingRDP.apk](https://github.com/KAKURITU-P/SWingRDP/releases/latest/download/SWingRDP.apk)
-- **Requirements**: Android 13 (API 33) or later, ARM64 (arm64-v8a)
+- **Requirements**: Android 10 (API 29) or later, ARM64 (arm64-v8a)
 - **License**: Apache License 2.0
 
 Verify the APK's SHA-256 against `SHA256SUMS.txt` on the release page before installing.
@@ -45,7 +45,7 @@ The Display can be locally magnified and panned without changing the remote reso
 
 | Item | Requirement |
 | --- | --- |
-| Platform | Android 13 (API 33) or later |
+| Platform | Android 10 (API 29) or later |
 | CPU | arm64-v8a |
 | RDP | Remote Desktop must be enabled on the host PC |
 | Input | Built-in Trackpad, W2IN package (`.w2in`), or compatible legacy TCP Input |
@@ -55,7 +55,7 @@ See [Known limitations](docs/known-limitations.md) for unverified environments a
 
 ## Installation and updates
 
-1. Install `SWingRDP.apk` on an ARM64 device running Android 13 or later.
+1. Install `SWingRDP.apk` on an ARM64 device running Android 10 or later.
 2. On the connection screen, set a preset, host, username, password, remote resolution and Input, then connect.
 3. To use an additional W2IN Input, add the `.w2in` package in **Input management**, approve its permissions, then select it.
 4. Updates: builds with the same applicationId and signing lineage can be installed in place and keep app data. If the installed APK has a different signature, uninstall it first; uninstalling removes saved data, so back up anything you need.
@@ -114,6 +114,7 @@ The current list is in [Known limitations](docs/known-limitations.md).
 - [SWingRDP Extension API](docs/swing-extension-api.md) / [日本語](docs/swing-extension-api.ja.md)
 - [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md) (informative, not a W2IN standard)
 - [Windows keyboard layout and the half/full-width key](docs/windows-keyboard-ime.md)
+- [Android 10 compatibility](docs/android10-compatibility.md)
 - [Connection quality](docs/quality-settings.md)
 - [Package information presentation](docs/package-info-presentation.md)
 - [Build guide](docs/building.md) (Japanese)

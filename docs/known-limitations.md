@@ -1,5 +1,12 @@
 # 既知の制限
 
+## Android 10〜12 互換性の未検証事項
+
+- minSdk 29 のビルドはコンパイル・Lint・JVM 試験まで確認していますが、Android 10、11、12／12L の実機・エミュレーターには未インストールです。
+- WindowInsets／Immersive Mode、ハプティクス、Foreground Service、通知権限の互換経路は実機確認が必要です。
+- Android 13 以降の既存動作を退行させないための実機回帰試験は未実施です。
+- Surface Duo 等の物理二画面端末は未検証です。
+
 ## 独自拡張APIの制約
 
 - SWingRDP固有の公開拡張API（契約1.0）で、W2IN標準API・W2IN認証済みAPIではありません。

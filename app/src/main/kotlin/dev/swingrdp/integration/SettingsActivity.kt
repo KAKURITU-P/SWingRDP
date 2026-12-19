@@ -24,6 +24,8 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import dev.swingrdp.app.R
 
 /**
@@ -75,10 +77,10 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.app_bg))
             setPadding(horizontal, dp(16), horizontal, dp(16))
-            setOnApplyWindowInsetsListener { view, insets ->
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
                 val edge = insets.getInsets(
-                    android.view.WindowInsets.Type.systemBars() or
-                        android.view.WindowInsets.Type.displayCutout(),
+                    WindowInsetsCompat.Type.systemBars() or
+                        WindowInsetsCompat.Type.displayCutout(),
                 )
                 view.setPadding(
                     horizontal + edge.left, dp(16) + edge.top,

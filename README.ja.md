@@ -15,7 +15,7 @@
 
 - **ダウンロード**: [最新リリース](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
 - **直接ダウンロード**: [SWingRDP.apk](https://github.com/KAKURITU-P/SWingRDP/releases/latest/download/SWingRDP.apk)
-- **動作環境**: Android 13（API 33）以降、ARM64（arm64-v8a）
+- **動作環境**: Android 10（API 29）以降、ARM64（arm64-v8a）
 - **ライセンス**: Apache License 2.0
 
 インストール前に、リリースページの `SHA256SUMS.txt` と APK の SHA-256 を照合してください。
@@ -45,7 +45,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 
 | 項目 | 要件 |
 | --- | --- |
-| プラットフォーム | Android 13（API 33）以降 |
+| プラットフォーム | Android 10（API 29）以降 |
 | CPU | arm64-v8a |
 | RDP | 接続先 PC でリモートデスクトップが有効であること |
 | Input | 内蔵 Trackpad、W2IN パッケージ（`.w2in`）、または互換 Legacy TCP Input |
@@ -55,7 +55,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 
 ## 導入と更新
 
-1. `SWingRDP.apk` を ARM64 の Android 13 以降端末へインストールします。
+1. `SWingRDP.apk` を ARM64 の Android 10 以降端末へインストールします。
 2. 接続画面でプリセット、ホスト、ユーザー名、パスワード、リモート解像度、Input を設定して接続します。
 3. 追加の W2IN Input を使う場合は、**Input 管理** から `.w2in` を追加し、権限を承認してから選択します。
 4. 更新: 同じ applicationId と署名系譜のビルドは上書き更新でき、アプリデータは引き継がれます。異なる署名の APK ではアンインストールが必要で、保存データは失われるため、必要な設定は事前に控えてください。
@@ -114,6 +114,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - [SWingRDP 拡張 API](docs/swing-extension-api.ja.md) / [English](docs/swing-extension-api.md)
 - [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md)（非規範の参考文書）
 - [Windows のキーボード配列と半角／全角キー](docs/windows-keyboard-ime.md)
+- [Android 10 互換性](docs/android10-compatibility.md)
 - [接続品質](docs/quality-settings.md)
 - [パッケージ情報表示](docs/package-info-presentation.md)
 - [ビルド手順](docs/building.md)（日本語）

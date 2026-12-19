@@ -9,9 +9,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
-import android.view.WindowInsets
 import android.webkit.WebView
 import android.widget.LinearLayout
+import androidx.core.view.WindowInsetsCompat
 import dev.swingrdp.app.R
 import dev.swingrdp.w2in.extensions.SWingDisplayExtension
 import dev.swingrdp.w2in.extensions.SWingExtensionApprovalPreferences
@@ -360,8 +360,9 @@ internal class W2inInputView(
      * it. Compute the overlap between the IME and this view in CSS pixels.
      */
     private fun imeInsetCss(view: WebView, density: Float): Double {
-        val insets = view.rootWindowInsets ?: return 0.0
-        val ime = insets.getInsets(WindowInsets.Type.ime())
+        val raw = view.rootWindowInsets ?: return 0.0
+        val insets = WindowInsetsCompat.toWindowInsetsCompat(raw, view)
+        val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
         if (ime.bottom == 0) return 0.0
         val location = IntArray(2)
         view.getLocationInWindow(location)

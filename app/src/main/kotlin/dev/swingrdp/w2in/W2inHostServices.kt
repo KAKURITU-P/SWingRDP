@@ -6,9 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.VibrationAttributes
 import android.os.VibrationEffect
-import android.os.VibratorManager
+import dev.swingrdp.integration.HapticsCompat
 import dev.w2in.core.HapticEffect
 import dev.w2in.core.HostServices
 
@@ -25,8 +24,6 @@ internal class W2inHostServices(
         fun saveDocument(requestId: Any, suggestedName: String, mimeType: String, text: String): Boolean
     }
 
-    private val touchUsage = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
-
     override fun openDocument(requestId: Any, mimeTypes: List<String>): Boolean =
         documents.openDocument(requestId, mimeTypes)
 
@@ -38,8 +35,7 @@ internal class W2inHostServices(
     ): Boolean = documents.saveDocument(requestId, suggestedName, mimeType, text)
 
     override fun haptic(effect: HapticEffect): Boolean {
-        val vibrator = activity.getSystemService(VibratorManager::class.java)?.defaultVibrator
-            ?: return false
+        val vibrator = HapticsCompat.vibrator(activity) ?: return false
         if (!vibrator.hasVibrator()) return false
         val vibration = when (effect) {
             HapticEffect.TICK -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
@@ -48,7 +44,7 @@ internal class W2inHostServices(
             HapticEffect.CONFIRM -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
             HapticEffect.REJECT -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
         }
-        vibrator.vibrate(vibration, touchUsage)
+        HapticsCompat.vibrate(vibrator, vibration)
         return true
     }
 

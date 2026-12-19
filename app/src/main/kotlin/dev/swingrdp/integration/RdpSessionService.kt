@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package dev.swingrdp.integration
 
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -34,7 +33,7 @@ internal class RdpSessionService : Service() {
                 } catch (_: SecurityException) {
                     rdp.trace("foreground-service-denied")
                     stopSelf(startId)
-                } catch (_: ForegroundServiceStartNotAllowedException) {
+                } catch (_: RuntimeException) {
                     rdp.trace("foreground-service-denied")
                     stopSelf(startId)
                 }
@@ -83,6 +82,6 @@ internal class RdpSessionService : Service() {
             context.startForegroundService(Intent(context, RdpSessionService::class.java).setAction(ACTION_KEEP))
             true
         } catch (_: SecurityException) { false }
-          catch (_: ForegroundServiceStartNotAllowedException) { false }
+          catch (_: RuntimeException) { false }
     }
 }

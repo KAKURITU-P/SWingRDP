@@ -17,7 +17,7 @@ android {
     defaultConfig {
         applicationId = hostApplicationId
         manifestPlaceholders["swingAppLabel"] = hostLabel
-        minSdk = 33
+        minSdk = 29
         targetSdk = 34
         versionCode = 39
         versionName = "1.3.1"
@@ -50,6 +50,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.window:window:1.3.0")
+    // Direct use of WindowCompat / WindowInsetsCompat for API 29 compatibility.
+    implementation("androidx.core:core:1.8.0")
     // Substituted by the pinned W2IN snapshot in third-party/w2in.
     implementation("dev.w2in:runtime-core:0.1.0-beta.1")
     testImplementation("junit:junit:4.13.2")

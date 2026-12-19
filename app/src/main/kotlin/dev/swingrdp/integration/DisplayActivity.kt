@@ -20,7 +20,6 @@ import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -28,6 +27,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import dev.swingrdp.app.R
 import dev.swingrdp.w2in.extensions.SWingDisplayExtension
 import dev.swingrdp.w2in.extensions.SWingDisplayState
@@ -131,10 +134,12 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             setBackgroundColor(getColor(R.color.app_bg))
-            setOnApplyWindowInsetsListener { view, insets ->
-                val edge = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val edge = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
                 view.setPadding(edge.left, edge.top, edge.right, edge.bottom)
-                val ime = insets.isVisible(WindowInsets.Type.ime())
+                val ime = insets.isVisible(WindowInsetsCompat.Type.ime())
                 if (ime != imeVisible) {
                     imeVisible = ime
                     backGate.reset()
@@ -422,13 +427,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     }
 
     private fun applyImmersive(session: Boolean) {
-        val controller = window.insetsController ?: return
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val night = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        controller.isAppearanceLightStatusBars = !night
+        controller.isAppearanceLightNavigationBars = !night
         if (session && (hidePanel || uiPrefs.getBoolean("immersiveSession", false))) {
             controller.systemBarsBehavior =
-                android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsets.Type.systemBars())
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            controller.show(WindowInsets.Type.systemBars())
+            controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -486,8 +496,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     /** Returns true when the Back event was handled by the session UI. */
     private fun handleBack(): Boolean {
-        if (root.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
-            window.insetsController?.hide(WindowInsets.Type.ime())
+        if (imeVisible) {
+            WindowCompat.getInsetsController(window, window.decorView)
+                .hide(WindowInsetsCompat.Type.ime())
             backGate.reset()
             return true
         }
@@ -1119,7 +1130,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     private fun start(profile: ProfileStore.Profile, password: String) {
         displayTargetGeneration++
-        window.insetsController?.hide(WindowInsets.Type.ime())
+        WindowCompat.getInsetsController(window, window.decorView)
+            .hide(WindowInsetsCompat.Type.ime())
         showingProfiles = false
         val side = root.width > root.height
         val inputWeight = if (ratio == 47) 27f / 58f else ratio / 100f
@@ -1141,7 +1153,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             android.widget.Toast.makeText(this, R.string.ux_background_unavailable, android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
             !uiPrefs.getBoolean("requestedSessionNotification", false)) {
             uiPrefs.edit().putBoolean("requestedSessionNotification", true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
