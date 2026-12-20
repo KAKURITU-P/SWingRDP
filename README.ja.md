@@ -112,6 +112,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - [W2IN 統合計画](docs/W2IN-INTEGRATION.md)
 - [既知の制限](docs/known-limitations.md)
 - [セッション表示・Back・ジェスチャー](docs/session-controls.md)
+- [v1.4.1 Input UX とチュートリアル原本の記録](docs/input-ux-1.4.1.md)
 - [ローカル Display ズーム](docs/local-display-zoom.md)
 - [SWingRDP 拡張 API](docs/swing-extension-api.ja.md) / [English](docs/swing-extension-api.md)
 - [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md)（非規範の参考文書）

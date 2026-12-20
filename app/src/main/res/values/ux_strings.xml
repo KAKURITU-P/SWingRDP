@@ -126,9 +126,12 @@
     <string name="ux_back_menu_hint">With two presses, the first Back is held for 800 ms and the menu opens on the second press. SWingRDP controls this; the Input cannot change it.</string>
     <string name="ux_back_again">Press Back again to open the Input menu</string>
     <string name="ux_w2in_tutorial">W2IN tutorial</string>
-    <string name="ux_tutorial_first_input">Your first Input</string>
-    <string name="ux_tutorial_input_dev">Input development</string>
-    <string name="ux_tutorial_sdk">SDK reference</string>
+    <string name="ux_swipe_tutorial_title">Opening the W2IN menu</string>
+    <string name="ux_swipe_tutorial_body">Swipe inward from the left or right edge of the screen to perform Android Back. This opens the W2IN menu.</string>
+    <string name="ux_swipe_tutorial_body_twice">Swipe inward from the left or right edge of the screen to perform Android Back. Your Back setting requires two presses, so swipe once more to open the W2IN menu.</string>
+    <string name="ux_swipe_tutorial_left">From the left edge</string>
+    <string name="ux_swipe_tutorial_right">From the right edge</string>
+    <string name="ux_tutorial_do_not_show">Do not show again</string>
     <string name="ux_gesture_exclusion">Protect Input edge gestures</string>
     <string name="ux_gesture_exclusion_hint">Asks Android to keep the back gesture away from the screen edge covered by the Input pane. Android may honor at most 200dp per edge, and some devices or system modes may ignore it. The Display pane is not protected.</string>
     <string name="ux_toggle_immersive">Hide system bars (Immersive)</string>

@@ -96,6 +96,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     private lateinit var returnSession: View
     private var appliedLanguage = ""
     private var appliedTheme = ""
+    private var tutorialShownThisSession = false
     private val observer = Consumer<String> { message -> renderState(message) }
 
     override fun attachBaseContext(newBase: Context) {
@@ -110,6 +111,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         ratio = readSplitRatio()
         showingProfiles = state?.getBoolean("profiles") ?: false
         hidePanel = state?.getBoolean("fullDisplay") ?: false
+        tutorialShownThisSession = state?.getBoolean("tutorialShown") ?: false
         pendingZoomState = state?.takeIf { it.containsKey("zoomScale") }?.let {
             ZoomState(
                 it.getFloat("zoomScale"),
@@ -248,6 +250,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 override fun disconnect() = stopRdp()
                 override fun toggleImmersive() = this@DisplayActivity.toggleImmersive()
                 override fun resetZoom() = this@DisplayActivity.resetZoom()
+                override fun tutorialShown() {
+                    tutorialShownThisSession = true
+                }
                 override fun showConnectionScreen() {
                     showingProfiles = true
                     rdp.observe(observer)
@@ -258,9 +263,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
         )
-        inputHost.onMenuVisibilityChanged = {
+        inputHost.onMenuVisibilityChanged = { shown ->
             backGate.reset()
             updateGestureExclusion()
+            if (!shown) maybeShowTutorial(rdp.isActive && !showingProfiles)
         }
         input = inputHost.pad
         input.onDisplayTouchChanged = { enabled ->
@@ -310,6 +316,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("profiles", showingProfiles)
         outState.putBoolean("fullDisplay", hidePanel)
+        outState.putBoolean("tutorialShown", tutorialShownThisSession)
         val zoom = zoomController.state()
         outState.putFloat("zoomScale", zoom.scale)
         outState.putFloat("zoomLeft", zoom.left)
@@ -423,6 +430,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         if (review != null && certificateDialog == null) showCertificateReview(review)
         if (session) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        maybeShowTutorial(session)
         refreshExtensionDisplayReady()
     }
 
@@ -439,6 +447,19 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun maybeShowTutorial(session: Boolean) {
+        if (!session || !resumed || tutorialShownThisSession || !rdp.isConnected) return
+        if (hidePanel || !::workspace.isInitialized || !workspace.isShown) return
+        if (certificateDialog != null) return
+        if (::inputHost.isInitialized && inputHost.isMenuShown) return
+        if (!W2inTutorial.shouldAutoShow(this)) return
+        // One automatic display per RDP session, including across Activity recreation.
+        tutorialShownThisSession = true
+        root.post {
+            if (!isFinishing && !isDestroyed) W2inTutorial.show(this, allowSuppress = true)
         }
     }
 
@@ -1115,6 +1136,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     private fun reconnectRdp() {
         displayTargetGeneration++
+        tutorialShownThisSession = false
         val address = rdp.lastAddress()
         val keyboard = keyboardProfile()
         rdp.reconnect(
@@ -1130,6 +1152,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     private fun start(profile: ProfileStore.Profile, password: String) {
         displayTargetGeneration++
+        tutorialShownThisSession = false
         WindowCompat.getInsetsController(window, window.decorView)
             .hide(WindowInsetsCompat.Type.ime())
         showingProfiles = false

@@ -33,6 +33,7 @@ internal class InputHostView(
         fun toggleFullscreen()
         fun toggleImmersive()
         fun resetZoom()
+        fun tutorialShown()
         fun reconnect()
         fun disconnect()
         fun showConnectionScreen()
@@ -241,30 +242,10 @@ internal class InputHostView(
             .show()
     }
 
-    /** Links to the existing W2IN tutorial pages; no tutorial content is duplicated. */
+    /** Shows the host-owned Back/swipe guide; the menu is restored afterwards. */
     private fun showTutorial() {
-        val pages = arrayOf(
-            getString(R.string.ux_tutorial_first_input),
-            getString(R.string.ux_tutorial_input_dev),
-            getString(R.string.ux_tutorial_sdk),
-        )
-        val urls = arrayOf(
-            "https://github.com/KAKURITU-P/W2In/wiki/First-Input",
-            "https://github.com/KAKURITU-P/W2In/wiki/Input-Development",
-            "https://github.com/KAKURITU-P/W2In/wiki/SDK-Reference",
-        )
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.ux_w2in_tutorial)
-            .setItems(pages) { _, index ->
-                try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[index])))
-                } catch (_: Exception) {
-                    AlertDialog.Builder(activity).setMessage(urls[index])
-                        .setPositiveButton(android.R.string.ok, null).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        actions.tutorialShown()
+        W2inTutorial.show(activity, allowSuppress = false) { openMenu() }
     }
 
     private fun footerAction(label: String, run: () -> Unit): TextView = TextView(activity).apply {

@@ -126,9 +126,12 @@
     <string name="ux_back_menu_hint">2回方式では、最初のBackを800ms保持し、2回目でメニューを開きます。判定はSWingRDPが行い、Input側から変更できません。</string>
     <string name="ux_back_again">もう一度BackでInputメニューを開きます</string>
     <string name="ux_w2in_tutorial">W2INチュートリアル</string>
-    <string name="ux_tutorial_first_input">最初のInput</string>
-    <string name="ux_tutorial_input_dev">Inputの開発</string>
-    <string name="ux_tutorial_sdk">SDKリファレンス</string>
+    <string name="ux_swipe_tutorial_title">W2INメニューの開き方</string>
+    <string name="ux_swipe_tutorial_body">画面の左端または右端から内側へスワイプすると、AndroidのBack操作になり、W2INメニューが開きます。</string>
+    <string name="ux_swipe_tutorial_body_twice">画面の左端または右端から内側へスワイプすると、AndroidのBack操作になります。Back 2回方式の設定では、もう一度スワイプしてW2INメニューを開きます。</string>
+    <string name="ux_swipe_tutorial_left">左端から</string>
+    <string name="ux_swipe_tutorial_right">右端から</string>
+    <string name="ux_tutorial_do_not_show">今後表示しない</string>
     <string name="ux_gesture_exclusion">Input端のジェスチャーを保護</string>
     <string name="ux_gesture_exclusion_hint">Input領域が接している画面端で、Androidの戻るジェスチャーを除外するよう要求します。Androidは片端あたり最大200dpのみ有効で、端末やシステムモードによっては無視されます。Display領域は保護しません。</string>
     <string name="ux_toggle_immersive">システムバーを隠す（全画面）</string>
