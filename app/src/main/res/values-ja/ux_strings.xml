@@ -346,4 +346,5 @@
     <string name="ux_input_permission_unsigned">このパッケージは未署名です。提供元を確認してください。</string>
     <string name="ux_allow_all">すべて許可</string>
     <string name="ux_required_only">必須のみ</string>
+    <string name="ux_landscape_overlay">横向きで映像にInputを重ねる（映像上のタッチもInputに送る）</string>
 </resources>

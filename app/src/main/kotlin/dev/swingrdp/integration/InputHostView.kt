@@ -52,6 +52,17 @@ internal class InputHostView(
     private val menu = LinearLayout(activity)
     private val selection = InputSelectionStore(activity)
     private var menuShown = false
+    var overlayPackageHash: String? = null
+    private val overlayEnabled: Boolean
+        get() = overlayPackageHash != null && overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256
+    var onOverlayChanged: ((Boolean) -> Unit)? = null
+
+    private fun updateOverlay() {
+        val active = overlayEnabled && !menuShown && w2in.visibility == View.VISIBLE
+        setBackgroundColor(if (active) android.graphics.Color.TRANSPARENT else activity.getColor(R.color.wing_pad_input_bg))
+        w2in.setOverlayBackground(active)
+        onOverlayChanged?.invoke(active)
+    }
 
     /** Host-side hook for gesture exclusion and Back-gate resets. */
     var onMenuVisibilityChanged: ((Boolean) -> Unit)? = null
@@ -70,8 +81,10 @@ internal class InputHostView(
         // a permission prompt). Do not call activate() again from here: the run
         // notification can arrive while the session is still being created.
         w2in.onPackageStarted = {
+            if (overlayPackageHash != it.identity.packageSha256) overlayPackageHash = null
             pad.visibility = View.GONE
             w2in.visibility = View.VISIBLE
+            updateOverlay()
         }
     }
 
@@ -139,6 +152,7 @@ internal class InputHostView(
         if (menuShown == visible) return
         menuShown = visible
         menu.visibility = if (visible) View.VISIBLE else View.GONE
+        updateOverlay()
         onMenuVisibilityChanged?.invoke(visible)
     }
 
@@ -147,6 +161,8 @@ internal class InputHostView(
         when (entry) {
             is InputEntry.Trackpad -> {
                 w2in.suspendInput()
+                overlayPackageHash = null
+                updateOverlay()
                 w2in.visibility = View.GONE
                 pad.visibility = View.VISIBLE
             }
@@ -181,6 +197,16 @@ internal class InputHostView(
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        if (w2in.visibility == View.VISIBLE && w2in.currentPackage() != null) {
+            content.addView(android.widget.CheckBox(activity).apply {
+                setText(R.string.ux_landscape_overlay)
+                setTextColor(activity.getColor(R.color.text_strong))
+                isChecked = overlayEnabled
+                setOnCheckedChangeListener { _, checked ->
+                    overlayPackageHash = if (checked) w2in.currentPackage()?.identity?.packageSha256 else null
+                }
+            })
         }
         content.addView(InputPickerView(activity).apply {
             onChosen = { entry -> applySelection(entry, closeMenu = true) }

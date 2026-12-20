@@ -14,6 +14,9 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
     data class Fold(val bounds: Rect, val vertical: Boolean)
     data class Regions(val display: Rect, val input: Rect?, val sideBySide: Boolean, val hingeUsed: Boolean)
 
+    var overlayRequested = false
+        set(value) { if (field != value) { field = value; requestLayout() } }
+
     var placement = Placement.AUTO
         set(value) { if (field != value) { field = value; requestLayout() } }
     var splitPercent = 47
@@ -54,8 +57,14 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
     private fun geometry(width: Int, height: Int, showInput: Boolean = getChildAt(1).visibility != View.GONE): Regions {
         getLocationInWindow(origin)
         val localFolds = folding.map { fold -> Fold(Rect(fold.bounds).apply { offset(-origin[0], -origin[1]) }, fold.vertical) }
-        return resolve(width, height, context.dp(6), context.dp(32), placement, splitPercent,
+        val split = resolve(width, height, context.dp(6), context.dp(32), placement, splitPercent,
             desktopAspect, regions?.sideBySide, showInput, localFolds)
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val area = LandscapeOverlay.resolve(width, height, overlayRequested && showInput && landscape,
+            split.hingeUsed, resources.displayMetrics.density)
+            ?: return split
+        return Regions(Rect(area.left, area.top, area.right, area.bottom),
+            Rect(0, 0, width, height), split.sideBySide, false)
     }
 
     private fun measureChildren(next: Regions) {
