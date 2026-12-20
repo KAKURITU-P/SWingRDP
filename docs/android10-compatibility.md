@@ -40,21 +40,30 @@ No new Android API is used without a compat path or version guard.
 
 ## Verification
 
-Completed:
+Completed by the development team:
 
 - Host JVM tests
 - W2IN Core tests
 - Lint with minSdk 29 (0 errors)
 - Debug build
-- Signed Release verification build
+- Signed Release build
+
+Confirmed by the representative:
+
+- Basic operation on an Android 17 device
+
+This is not a full regression matrix. It does not confirm every feature on
+Android 17.
 
 Not completed:
 
 - Installation and launch on Android 10, 11, 12 or 12L
 - RDP connection, drawing, input, Trackpad, W2IN VN/FX, certificate, IME,
-  Back, fullscreen, rotation, split ratio and hinge on those versions
-- Regression on Android 13+ after the minSdk change
+  Back, fullscreen, rotation, split ratio and hinge on Android 10-12L
+- Full regression on Android 13+ (only the representative's Android 17
+  operation check exists)
 - Physical dual-screen devices such as Surface Duo
 - In-place update from the existing v1.3.1 install
 
-The APK is a verification build only. No public Release was created.
+The Android 10 target is build/static verified. Runtime behavior on Android
+10-12L remains unverified.

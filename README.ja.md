@@ -16,6 +16,8 @@
 - **ダウンロード**: [最新リリース](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
 - **直接ダウンロード**: [SWingRDP.apk](https://github.com/KAKURITU-P/SWingRDP/releases/latest/download/SWingRDP.apk)
 - **動作環境**: Android 10（API 29）以降、ARM64（arm64-v8a）
+
+代表が Android 17 実機で動作を確認しています。Android 10〜12L の実行時検証は未完了で、この確認は全機能の回帰結果ではありません。
 - **ライセンス**: Apache License 2.0
 
 インストール前に、リリースページの `SHA256SUMS.txt` と APK の SHA-256 を照合してください。

@@ -16,6 +16,8 @@ Control a Windows PC from a regular Android device over RDP. SWingRDP shows the 
 - **Download**: [Latest release](https://github.com/KAKURITU-P/SWingRDP/releases/latest)
 - **Direct download**: [SWingRDP.apk](https://github.com/KAKURITU-P/SWingRDP/releases/latest/download/SWingRDP.apk)
 - **Requirements**: Android 10 (API 29) or later, ARM64 (arm64-v8a)
+
+The representative has confirmed operation on an Android 17 device. Android 10-12L runtime testing is still pending, and that confirmation is not a full regression result.
 - **License**: Apache License 2.0
 
 Verify the APK's SHA-256 against `SHA256SUMS.txt` on the release page before installing.
