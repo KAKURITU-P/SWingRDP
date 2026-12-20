@@ -130,6 +130,7 @@ internal class InputPickerView(context: Context) : LinearLayout(context) {
     var onChosen: ((InputEntry) -> Unit)? = null
     var onAdd: (() -> Unit)? = null
     var onManage: (() -> Unit)? = null
+    var onSettings: (() -> Unit)? = null
     var showActions: Boolean = true
 
     init {
@@ -189,6 +190,18 @@ internal class InputPickerView(context: Context) : LinearLayout(context) {
                 setTextColor(context.getColor(R.color.accent))
                 minimumWidth = context.dp(24)
             })
+            if (entry is InputEntry.Trackpad) {
+                addView(TextView(context).apply {
+                    text = "⚙"
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setTextColor(context.getColor(R.color.text_strong))
+                    contentDescription = context.getString(R.string.wing_pad_host_settings)
+                    minWidth = context.dp(40)
+                    minHeight = context.dp(40)
+                    setOnClickListener { onSettings?.invoke() }
+                })
+            }
             setOnClickListener {
                 selection.select(entry)
                 refresh()

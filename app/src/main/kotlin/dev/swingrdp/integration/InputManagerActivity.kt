@@ -285,6 +285,7 @@ class InputManagerActivity : Activity() {
 
     private fun extensionPermissionLabel(id: String): String = when (id) {
         SWingExtensionManifest.ZOOM_PERMISSION -> getString(R.string.ux_extension_zoom_permission)
+        SWingExtensionManifest.MENU_OPEN_PERMISSION -> getString(R.string.ux_extension_menu_permission)
         else -> id
     }
 

@@ -56,6 +56,9 @@ internal object SWingExtensionSdk {
               },
               reset: function () { return call('display.reset', {}); },
               getState: function () { return call('display.getState', {}); }
+            }),
+            menu: Object.freeze({
+              open: function () { return call('menu.open', {}); }
             })
           });
         })();

@@ -49,6 +49,8 @@ Schema: [schemas/SWingAPI.schema.json](schemas/SWingAPI.schema.json)
 
 `swingrdp.display.zoom` はローカルDisplayのズーム・表示位置だけを変更する権限です。リモートのキーボード・マウス・クリップボード・ストレージ・ネットワーク権限ではありません。
 
+`swingrdp.menu.open` はホストのInputメニューを開く権限です。メニュー表示時は既存の動作どおり保持入力を解放し、Inputセッションを一時停止しますが、RDPセッションは切断しません。既にメニューが開いている場合の連続呼び出しは追加の遷移を作りません。
+
 承認は **Input管理 → Input詳細 → SWingRDP独自拡張の権限** で行います。必須／任意を分け、開発者の理由とRuntimeの説明を別々に表示します。自動承認はしません。
 
 承認はパッケージID、信頼主体（署名鍵または未署名install ID）、パッケージSHA-256、宣言SHA-256、契約版、権限意味論、承認済み権限に結び付きます。更新、鍵変更、宣言変更、ロールバックでは再承認が必要です。アンインストール時は承認を削除します。
@@ -76,6 +78,9 @@ SDKはRuntimeから次の予約パスで配信されます。
     await SWingAPI.display.zoomBy(1.1);
     const state = await SWingAPI.display.getState();
     console.log(state.scale, state.visibleRect);
+    if (info.permissions.approved.includes('swingrdp.menu.open')) {
+      await SWingAPI.menu.open();
+    }
   }).catch(console.warn);
 </script>
 ```
@@ -91,6 +96,7 @@ SDKはRuntimeから次の予約パスで配信されます。
 | `display.panBy` | 同上 | `dxRatio`, `dyRatio`: -1.0〜1.0 | `{ "status": "accepted" }` |
 | `display.reset` | 同上 | なし | `{ "status": "accepted" }` |
 | `display.getState` | 同上 | なし | 最後に適用した論理状態 |
+| `menu.open` | `swingrdp.menu.open` | なし | HostのInputメニューを開く。`{ "status": "accepted" }` |
 
 座標系:
 

@@ -125,6 +125,10 @@
     <string name="ux_back_twice">Twice within 800 ms</string>
     <string name="ux_back_menu_hint">With two presses, the first Back is held for 800 ms and the menu opens on the second press. SWingRDP controls this; the Input cannot change it.</string>
     <string name="ux_back_again">Press Back again to open the Input menu</string>
+    <string name="ux_w2in_tutorial">W2IN tutorial</string>
+    <string name="ux_tutorial_first_input">Your first Input</string>
+    <string name="ux_tutorial_input_dev">Input development</string>
+    <string name="ux_tutorial_sdk">SDK reference</string>
     <string name="ux_gesture_exclusion">Protect Input edge gestures</string>
     <string name="ux_gesture_exclusion_hint">Asks Android to keep the back gesture away from the screen edge covered by the Input pane. Android may honor at most 200dp per edge, and some devices or system modes may ignore it. The Display pane is not protected.</string>
     <string name="ux_toggle_immersive">Hide system bars (Immersive)</string>
@@ -260,6 +264,7 @@
     <string name="ux_extension_required_integrity">Extension permissions require complete package integrity verification and a complete installed-package record.</string>
     <string name="ux_extension_disabled">Extension disabled: %1$s</string>
     <string name="ux_extension_zoom_permission">Control the local Display zoom</string>
+    <string name="ux_extension_menu_permission">Open the Input menu</string>
     <string name="ux_extension_required">Required</string>
     <string name="ux_extension_optional">Optional</string>
     <string name="ux_extension_granted">Approved</string>

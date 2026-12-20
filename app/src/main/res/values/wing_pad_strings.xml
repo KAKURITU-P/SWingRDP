@@ -7,8 +7,6 @@
     <string name="wing_pad_status_retrying">Disconnected — retrying in 2 seconds</string>
     <string name="wing_pad_disconnect">Disconnect</string>
     <string name="wing_pad_disconnect_sent">[%1$s] Disconnect requested</string>
-    <string name="wing_pad_haptics_on">Haptics ON</string>
-    <string name="wing_pad_haptics_off">Haptics OFF</string>
     <string name="wing_pad_display_touch_on">Display touch ON</string>
     <string name="wing_pad_display_touch_off">Display touch OFF</string>
     <string name="wing_pad_trackpad_left_click">LEFT</string>
@@ -24,6 +22,7 @@
     <string name="wing_pad_settings_cursor_speed">Cursor speed</string>
     <string name="wing_pad_settings_scroll_speed">Scroll speed</string>
     <string name="wing_pad_settings_natural_scroll">Natural scrolling (reverse direction)</string>
+    <string name="wing_pad_settings_haptics">Haptics</string>
     <string name="wing_pad_settings_scroll_inertia">Scroll inertia</string>
     <string name="wing_pad_settings_pinch_zoom">Pinch to zoom Display</string>
     <string name="wing_pad_settings_language_ja">Japanese</string>
@@ -33,5 +32,4 @@
     <string name="wing_pad_host_settings">Built-in input settings</string>
     <string name="wing_pad_host_busy">External input is active</string>
     <string name="wing_pad_host_idle">Disconnected</string>
-    <string name="wing_pad_haptics_system_off">Touch vibration is off in your Android settings.</string>
 </resources>

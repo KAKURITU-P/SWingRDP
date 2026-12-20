@@ -87,7 +87,8 @@ class TouchPadView @JvmOverloads constructor(
     private var lastFlingTimeMs = 0L
     private var flinging = false
 
-    private val maxButtonStripHeightPx = 48f * resources.displayMetrics.density
+    private val maxButtonStripHeightPx = 56f * resources.displayMetrics.density
+    private val buttonGapPx = 4f * resources.displayMetrics.density
     private val pinchConfig = TouchPadPinch.Config(
         absoluteSpanPx = 24f * resources.displayMetrics.density,
         scrollPx = 24f * resources.displayMetrics.density,
@@ -168,7 +169,7 @@ class TouchPadView @JvmOverloads constructor(
     private val trackpadLabel = resources.getString(R.string.wing_pad_trackpad_area_label)
     private val scrollLabel = resources.getString(R.string.wing_pad_trackpad_scroll)
 
-    private fun moveAreaBottom(): Float = height - minOf(maxButtonStripHeightPx, height * 0.25f)
+    private fun moveAreaBottom(): Float = height - minOf(maxButtonStripHeightPx, height * 0.28f)
 
     private fun scrollLeft(): Float = width * (1f - SCROLL_STRIP_RATIO)
 
@@ -186,12 +187,16 @@ class TouchPadView @JvmOverloads constructor(
         canvas.drawRect(0f, bottom, buttonRight, height.toFloat(), buttonPaint)
         canvas.drawLine(0f, bottom, buttonRight, bottom, dividerPaint)
         val midX = buttonRight / 2f
-        canvas.drawLine(midX, bottom, midX, height.toFloat(), dividerPaint)
-
         val leftPressed = gesture == Gesture.BUTTON_LEFT
         val rightPressed = gesture == Gesture.BUTTON_RIGHT
-        if (leftPressed) canvas.drawRect(0f, bottom, midX, height.toFloat(), buttonPressedPaint)
-        if (rightPressed) canvas.drawRect(midX, bottom, buttonRight, height.toFloat(), buttonPressedPaint)
+        if (leftPressed) {
+            canvas.drawRect(0f, bottom, midX - buttonGapPx / 2f, height.toFloat(), buttonPressedPaint)
+        }
+        if (rightPressed) {
+            canvas.drawRect(midX + buttonGapPx / 2f, bottom, buttonRight, height.toFloat(), buttonPressedPaint)
+        }
+        // Visible dead zone between the click buttons.
+        canvas.drawRect(midX - buttonGapPx / 2f, bottom, midX + buttonGapPx / 2f, height.toFloat(), bgPaint)
 
         // Move area guide
         val moveCenterX = sLeft / 2f
@@ -245,13 +250,13 @@ class TouchPadView @JvmOverloads constructor(
         if (inViewY && y >= moveAreaBottom()) {
             if (isScrollZone(x)) {
                 gesture = Gesture.SCROLL
-            } else if (x < scrollLeft() / 2f) {
-                gesture = Gesture.BUTTON_LEFT
-                listener?.onButton("left", true)
-                invalidate()
             } else {
-                gesture = Gesture.BUTTON_RIGHT
-                listener?.onButton("right", true)
+                gesture = buttonGestureAt(x) ?: Gesture.IDLE
+                when (gesture) {
+                    Gesture.BUTTON_LEFT -> listener?.onButton("left", true)
+                    Gesture.BUTTON_RIGHT -> listener?.onButton("right", true)
+                    else -> {}
+                }
                 invalidate()
             }
         } else if (inViewY && isScrollZone(x)) {
@@ -510,13 +515,16 @@ class TouchPadView @JvmOverloads constructor(
             val inButtonStrip = lastY >= moveAreaBottom()
             gesture = when {
                 inButtonStrip && isScrollZone(lastX) -> Gesture.SCROLL
-                inButtonStrip && lastX < scrollLeft() / 2f -> {
-                    listener?.onButton("left", true)
-                    Gesture.BUTTON_LEFT
-                }
-                inButtonStrip -> {
-                    listener?.onButton("right", true)
-                    Gesture.BUTTON_RIGHT
+                inButtonStrip -> when (buttonGestureAt(lastX)) {
+                    Gesture.BUTTON_LEFT -> {
+                        listener?.onButton("left", true)
+                        Gesture.BUTTON_LEFT
+                    }
+                    Gesture.BUTTON_RIGHT -> {
+                        listener?.onButton("right", true)
+                        Gesture.BUTTON_RIGHT
+                    }
+                    else -> Gesture.IDLE
                 }
                 isScrollZone(lastX) -> Gesture.SCROLL
                 else -> Gesture.MOVE
@@ -628,6 +636,16 @@ class TouchPadView @JvmOverloads constructor(
 
     private fun isScrollZone(x: Float): Boolean =
         x >= scrollLeft()
+
+    /** Null in the small dead zone between the two click buttons. */
+    private fun buttonGestureAt(x: Float): Gesture? {
+        val middle = scrollLeft() / 2f
+        return when {
+            x < middle - buttonGapPx / 2f -> Gesture.BUTTON_LEFT
+            x > middle + buttonGapPx / 2f -> Gesture.BUTTON_RIGHT
+            else -> null
+        }
+    }
 
     private fun centeredBaseline(centerY: Float, paint: Paint): Float =
         centerY - (paint.descent() + paint.ascent()) / 2f

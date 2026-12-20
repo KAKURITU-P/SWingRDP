@@ -34,7 +34,8 @@ internal data class SWingExtensionManifest(
         const val MAX_PERMISSIONS = 16
         const val MAX_REASON = 280
         const val ZOOM_PERMISSION = "swingrdp.display.zoom"
-        val KNOWN_PERMISSIONS = setOf(ZOOM_PERMISSION)
+        const val MENU_OPEN_PERMISSION = "swingrdp.menu.open"
+        val KNOWN_PERMISSIONS = setOf(ZOOM_PERMISSION, MENU_OPEN_PERMISSION)
 
         fun read(directory: File): SWingExtensionManifest? {
             val root = directory.canonicalFile

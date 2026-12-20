@@ -51,6 +51,7 @@ internal object SWingExtensionRegistry {
         },
         SWingMethodSpec("display.reset", SWingExtensionManifest.ZOOM_PERMISSION, ::empty),
         SWingMethodSpec("display.getState", SWingExtensionManifest.ZOOM_PERMISSION, ::empty),
+        SWingMethodSpec("menu.open", SWingExtensionManifest.MENU_OPEN_PERMISSION, ::empty),
     )
 
     private val byName = methods.associateBy { it.name }

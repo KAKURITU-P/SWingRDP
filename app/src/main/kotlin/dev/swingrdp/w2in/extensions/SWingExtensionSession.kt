@@ -20,6 +20,7 @@ internal class SWingExtensionSession(
     private val currentGeneration: () -> Long,
     private val standardSessionActive: () -> Boolean,
     private val runOnUiThread: (Runnable) -> Unit,
+    private val openInputMenu: () -> Boolean,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val rateLimiter: SWingExtensionRateLimiter = SWingExtensionRateLimiter(),
 ) {
@@ -133,6 +134,7 @@ internal class SWingExtensionSession(
                             validated.getValue("dyRatio") as Float,
                         )
                         "display.reset" -> display.resetExtensionZoom()
+                        "menu.open" -> openInputMenu()
                     }
                 } finally {
                     pending.decrementAndGet()
@@ -166,6 +168,7 @@ internal class SWingExtensionSession(
                 "capabilities",
                 JSONObject()
                     .put("displayZoom", true)
+                    .put("menuOpen", true)
                     .put("minScale", state.minScale)
                     .put("maxScale", state.maxScale),
             )

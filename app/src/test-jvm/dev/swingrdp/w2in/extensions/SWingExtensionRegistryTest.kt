@@ -13,7 +13,10 @@ class SWingExtensionRegistryTest {
     @Test
     fun thePublishedMethodsAreRegistered() {
         assertEquals(
-            listOf("describe", "display.zoomBy", "display.panBy", "display.reset", "display.getState"),
+            listOf(
+                "describe", "display.zoomBy", "display.panBy", "display.reset",
+                "display.getState", "menu.open",
+            ),
             SWingExtensionRegistry.methods.map { it.name },
         )
         assertNull(spec("display.other"))
@@ -65,6 +68,16 @@ class SWingExtensionRegistryTest {
             SWingExtensionManifest.ZOOM_PERMISSION,
             spec("display.getState")!!.permission,
         )
+    }
+
+    @Test
+    fun menuOpenTakesNoParameters() {
+        val method = spec("menu.open")!!
+        assertEquals(SWingExtensionManifest.MENU_OPEN_PERMISSION, method.permission)
+        assertEquals(emptyMap<String, Any?>(), method.validate(emptyMap()))
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(mapOf("x" to 1.0))
+        }
     }
 
     @Test

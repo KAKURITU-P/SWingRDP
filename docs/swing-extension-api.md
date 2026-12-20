@@ -69,6 +69,11 @@ declared extension permission
 `swingrdp.display.zoom` means: change only the local Display zoom/pan state.
 It does not grant remote keyboard, mouse, clipboard, storage or network access.
 
+`swingrdp.menu.open` means: ask the host to open the Input menu. Opening the
+menu follows the existing host behavior (held input is released and the Input
+session is suspended). It does not disconnect the RDP session. Repeated calls
+while the menu is already open do not create additional transitions.
+
 Approval is managed in **Input管理 → Input詳細 → SWingRDP独自拡張の権限**.
 Required and optional permissions are shown separately, with the developer's
 reason and the Runtime's own description. Approving is never automatic.
@@ -124,6 +129,7 @@ JSON contract; hand-written clients may use the same contract directly.
 | `display.panBy` | `swingrdp.display.zoom` | `dxRatio`, `dyRatio`: number -1.0..1.0 | `{ "status": "accepted" }` |
 | `display.reset` | `swingrdp.display.zoom` | none | `{ "status": "accepted" }` |
 | `display.getState` | `swingrdp.display.zoom` | none | Current applied state snapshot |
+| `menu.open` | `swingrdp.menu.open` | none | Opens the host Input menu; `{ "status": "accepted" }` |
 
 ### Coordinate system
 
@@ -277,6 +283,9 @@ A revoked approval is reported as `PERMISSION_DENIED`; the caller must query
     await SWingAPI.display.zoomBy(1.1);
     const state = await SWingAPI.display.getState();
     console.log(state.scale, state.visibleRect);
+    if (info.permissions.approved.includes('swingrdp.menu.open')) {
+      await SWingAPI.menu.open();
+    }
   }).catch(console.warn);
 </script>
 ```

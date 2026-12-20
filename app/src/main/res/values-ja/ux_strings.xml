@@ -125,6 +125,10 @@
     <string name="ux_back_twice">800ms以内に2回</string>
     <string name="ux_back_menu_hint">2回方式では、最初のBackを800ms保持し、2回目でメニューを開きます。判定はSWingRDPが行い、Input側から変更できません。</string>
     <string name="ux_back_again">もう一度BackでInputメニューを開きます</string>
+    <string name="ux_w2in_tutorial">W2INチュートリアル</string>
+    <string name="ux_tutorial_first_input">最初のInput</string>
+    <string name="ux_tutorial_input_dev">Inputの開発</string>
+    <string name="ux_tutorial_sdk">SDKリファレンス</string>
     <string name="ux_gesture_exclusion">Input端のジェスチャーを保護</string>
     <string name="ux_gesture_exclusion_hint">Input領域が接している画面端で、Androidの戻るジェスチャーを除外するよう要求します。Androidは片端あたり最大200dpのみ有効で、端末やシステムモードによっては無視されます。Display領域は保護しません。</string>
     <string name="ux_toggle_immersive">システムバーを隠す（全画面）</string>
@@ -260,6 +264,7 @@
     <string name="ux_extension_required_integrity">独自拡張の権限には、完全なパッケージ整合性検証と、インストール済みパッケージの完全な検証記録が必要です。</string>
     <string name="ux_extension_disabled">独自拡張を無効化: %1$s</string>
     <string name="ux_extension_zoom_permission">ローカルDisplayのズームを操作</string>
+    <string name="ux_extension_menu_permission">Inputメニューを開く</string>
     <string name="ux_extension_required">必須</string>
     <string name="ux_extension_optional">任意</string>
     <string name="ux_extension_granted">承認済み</string>

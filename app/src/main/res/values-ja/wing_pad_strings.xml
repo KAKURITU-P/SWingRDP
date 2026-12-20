@@ -7,8 +7,6 @@
     <string name="wing_pad_status_retrying">未接続 — 2 秒後に再試行</string>
     <string name="wing_pad_disconnect">切断</string>
     <string name="wing_pad_disconnect_sent">[%1$s] 切断要求を送信しました</string>
-    <string name="wing_pad_haptics_on">振動 ON</string>
-    <string name="wing_pad_haptics_off">振動 OFF</string>
     <string name="wing_pad_display_touch_on">Dispタッチ ON</string>
     <string name="wing_pad_display_touch_off">Dispタッチ OFF</string>
     <string name="wing_pad_trackpad_left_click">左クリック</string>
@@ -24,6 +22,7 @@
     <string name="wing_pad_settings_cursor_speed">カーソル速度</string>
     <string name="wing_pad_settings_scroll_speed">スクロール速度</string>
     <string name="wing_pad_settings_natural_scroll">自然スクロール（方向を反転）</string>
+    <string name="wing_pad_settings_haptics">振動</string>
     <string name="wing_pad_settings_scroll_inertia">スクロール慣性</string>
     <string name="wing_pad_settings_pinch_zoom">ピンチでDisplayを拡大</string>
     <string name="wing_pad_settings_language_ja">日本語</string>
@@ -33,5 +32,4 @@
     <string name="wing_pad_host_settings">内蔵Input設定</string>
     <string name="wing_pad_host_busy">外部Inputが接続中</string>
     <string name="wing_pad_host_idle">未接続</string>
-    <string name="wing_pad_haptics_system_off">Androidの設定でタッチ操作時の振動がオフになっています。</string>
 </resources>

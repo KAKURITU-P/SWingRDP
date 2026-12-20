@@ -44,6 +44,10 @@ class SWingExtensionSessionTest {
     private val noPermissionDeclaration = SWingExtensionManifest.parse(
         """{"apiVersion":"1.0","permissions":{"required":[],"optional":[]}}""".toByteArray(),
     )
+    private val menuDeclaration = SWingExtensionManifest.parse(
+        """{"apiVersion":"1.0","permissions":{"optional":[{"id":"swingrdp.menu.open","reason":"menu"}]}}"""
+            .toByteArray(),
+    )
 
     private fun installed(): W2inPackageStore.Installed {
         val manifest = W2inManifest(
@@ -86,6 +90,7 @@ class SWingExtensionSessionTest {
         ui: MutableList<Runnable> = mutableListOf(),
         rateLimiter: SWingExtensionRateLimiter = SWingExtensionRateLimiter(100, 100.0),
         nowMs: () -> Long = { 0L },
+        openInputMenu: () -> Boolean = { true },
     ) = SWingExtensionSession(
         installed = pkg,
         declaration = manifest,
@@ -95,6 +100,7 @@ class SWingExtensionSessionTest {
         currentGeneration = currentGeneration,
         standardSessionActive = standardActive,
         runOnUiThread = { ui += it },
+        openInputMenu = openInputMenu,
         nowMs = nowMs,
         rateLimiter = rateLimiter,
     )
@@ -183,6 +189,33 @@ class SWingExtensionSessionTest {
         assertEquals(
             "NOT_ACTIVE",
             code(inactive.handle("""{"v":"1.0","method":"describe","requestId":"2"}""")),
+        )
+    }
+
+    @Test
+    fun approvedMenuOpenRunsOnUiThread() {
+        val pkg = installed()
+        val approvals = SWingExtensionApprovals(FakeStore())
+        approvals.set(pkg, menuDeclaration, setOf(SWingExtensionManifest.MENU_OPEN_PERMISSION))
+        val ui = mutableListOf<Runnable>()
+        var menuCalls = 0
+        val active = session(
+            pkg = pkg,
+            manifest = menuDeclaration,
+            approvals = approvals,
+            ui = ui,
+            openInputMenu = { menuCalls++; true },
+        )
+        val response = JSONObject(
+            active.handle("""{"v":"1.0","method":"menu.open","requestId":"1"}"""),
+        )
+        assertTrue(response.getBoolean("ok"))
+        ui.single().run()
+        assertEquals(1, menuCalls)
+        val denied = session(pkg = pkg, manifest = menuDeclaration)
+        assertEquals(
+            "PERMISSION_DENIED",
+            code(denied.handle("""{"v":"1.0","method":"menu.open","requestId":"2"}""")),
         )
     }
 

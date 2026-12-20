@@ -106,6 +106,7 @@ internal class StandardInputSettings(private val context: Context) {
         val natural = toggle(R.string.wing_pad_settings_natural_scroll, naturalScroll)
         val inertia = toggle(R.string.wing_pad_settings_scroll_inertia, scrollInertia)
         val pinch = toggle(R.string.wing_pad_settings_pinch_zoom, pinchZoom)
+        val hapticsToggle = toggle(R.string.wing_pad_settings_haptics, haptics)
 
         AlertDialog.Builder(context).setTitle(ui.getString(R.string.wing_pad_host_settings))
             .setView(ScrollView(ui).apply { addView(view) })
@@ -115,7 +116,8 @@ internal class StandardInputSettings(private val context: Context) {
                     .putString("theme", selectedTheme()).putFloat("cursor_speed", selectedCursor())
                     .putFloat("scroll_speed", selectedScroll()).putBoolean("natural_scroll", natural.isChecked)
                     .putBoolean("scroll_inertia", inertia.isChecked)
-                    .putBoolean("pinch_zoom", pinch.isChecked).apply()
+                    .putBoolean("pinch_zoom", pinch.isChecked)
+                    .putBoolean("haptics_enabled", hapticsToggle.isChecked).apply()
                 onSaved()
             }.show()
     }

@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import dev.swingrdp.app.R
 
 /** WingRDP's standard pad in the Host's logical input region. */
@@ -23,6 +22,9 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private lateinit var touchpad: TouchPadView
     private lateinit var displayTouchAction: TextView
 
+    /** Opens the shared W2IN/Input menu directly. Set by InputHostView. */
+    var onOpenMenu: (() -> Unit)? = null
+
     init {
         orientation = VERTICAL
         buildUi()
@@ -32,22 +34,12 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
         val ui = settings.inputContext()
         setBackgroundColor(ui.getColor(R.color.wing_pad_input_bg))
         statusView = TextView(ui).apply {
-            textSize = 11f
+            textSize = 10f
             setPadding(ui.dp(4), 0, ui.dp(4), 0)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         }
-        val haptics = headerAction(ui, R.string.wing_pad_haptics_on) { button ->
-            settings.haptics = !settings.haptics
-            keyboard.isHapticFeedbackEnabled = settings.haptics
-            touchpad.isHapticFeedbackEnabled = settings.haptics
-            if (settings.haptics && !InputHaptics.systemEnabled(ui)) {
-                Toast.makeText(ui, R.string.wing_pad_haptics_system_off, Toast.LENGTH_LONG).show()
-            }
-            styleToggle(ui, button, settings.haptics, R.string.wing_pad_haptics_on, R.string.wing_pad_haptics_off)
-        }
-        styleToggle(ui, haptics, settings.haptics, R.string.wing_pad_haptics_on, R.string.wing_pad_haptics_off)
 
-        displayTouchAction = headerAction(ui, R.string.wing_pad_display_touch_on) { button ->
+        displayTouchAction = headerAction(ui, R.string.wing_pad_display_touch_on) { _ ->
             setDisplayTouch(!settings.displayTouch)
         }
         styleToggle(ui, displayTouchAction, settings.displayTouch, R.string.wing_pad_display_touch_on, R.string.wing_pad_display_touch_off)
@@ -56,16 +48,20 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
             release()
             HostRuntime.rdp.stop()
         }
-        val preferences = headerAction(ui, R.string.wing_pad_host_settings) { showSettings() }
-        preferences.contentDescription = ui.getString(R.string.wing_pad_host_settings)
-        preferences.text = "⚙"
+        val menuShortcut = headerAction(ui, R.string.ux_input_menu) {
+            onOpenMenu?.invoke()
+        }.apply {
+            text = "︙"
+            textSize = 18f
+            contentDescription = ui.getString(R.string.ux_open_input_menu)
+        }
         addView(LinearLayout(ui).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(statusView, LayoutParams(0, -2, 1f))
-            for (item in listOf(haptics, displayTouchAction, disconnect)) {
+            for (item in listOf(displayTouchAction, disconnect)) {
                 addView(item, LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(2) })
             }
-            addView(preferences, LayoutParams(ui.dp(38), -2).apply { marginStart = ui.dp(2) })
+            addView(menuShortcut, LayoutParams(ui.dp(34), -2).apply { marginStart = ui.dp(2) })
         })
 
         keyboard = KeyboardView(ui).apply {
@@ -85,18 +81,18 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
             pinchZoomEnabled = settings.pinchZoom
         }
         keyboard.touchDelegate = touchpad::dispatchTouchEvent
-        addView(keyboard, LayoutParams(-1, 0, 1.5f))
-        addView(touchpad, LayoutParams(-1, 0, 1f).apply { topMargin = ui.dp(8) })
+        addView(keyboard, LayoutParams(-1, 0, 1.35f))
+        addView(touchpad, LayoutParams(-1, 0, 1.15f).apply { topMargin = ui.dp(4) })
         showStatus(false)
     }
 
     private fun headerAction(ui: Context, title: Int, action: (TextView) -> Unit) = TextView(ui).apply {
         setText(title)
-        textSize = 12f
+        textSize = 11f
         setTextColor(ui.getColor(R.color.wing_pad_key_text))
         gravity = Gravity.CENTER
-        minHeight = ui.dp(38)
-        setPadding(ui.dp(3), ui.dp(2), ui.dp(3), ui.dp(2))
+        minHeight = ui.dp(28)
+        setPadding(ui.dp(3), ui.dp(1), ui.dp(3), ui.dp(1))
         setBackgroundColor(ui.getColor(R.color.wing_pad_key))
         setOnClickListener { action(this) }
     }

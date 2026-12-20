@@ -40,6 +40,7 @@ internal class W2inInputView(
     private val activity: Activity,
     private val openTransport: (InternalInputTransport.Ownership) -> InternalInputTransport,
     private val displayExtension: SWingDisplayExtension,
+    private val openInputMenu: () -> Boolean,
 ) : LinearLayout(activity) {
     private var webView: WebView? = null
     private var webRuntime: W2inWebRuntime? = null
@@ -283,6 +284,7 @@ internal class W2inInputView(
                         displayExtension.extensionDisplayAvailable()
                 },
                 runOnUiThread = { activity.runOnUiThread(it) },
+                openInputMenu = openInputMenu,
                 nowMs = { android.os.SystemClock.uptimeMillis() },
             )
         }

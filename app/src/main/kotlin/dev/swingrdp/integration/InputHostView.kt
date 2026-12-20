@@ -42,7 +42,12 @@ internal class InputHostView(
     }
 
     val pad = InputPane(activity)
-    private val w2in = W2inInputView(activity, openTransport, displayExtension)
+    private val w2in = W2inInputView(
+        activity,
+        openTransport,
+        displayExtension,
+        { openMenuFromExtension() },
+    )
     private val menu = LinearLayout(activity)
     private val selection = InputSelectionStore(activity)
     private var menuShown = false
@@ -52,6 +57,7 @@ internal class InputHostView(
 
     init {
         setBackgroundColor(activity.getColor(R.color.wing_pad_input_bg))
+        pad.onOpenMenu = { openMenu() }
         addView(pad, LayoutParams(-1, -1))
         addView(w2in, LayoutParams(-1, -1))
         menu.orientation = LinearLayout.VERTICAL
@@ -90,6 +96,13 @@ internal class InputHostView(
         w2in.suspendInput()
         rebuildMenu()
         setMenuVisible(true)
+    }
+
+    /** Used by the SWingAPI menu.open method; rejects repeated transitions. */
+    fun openMenuFromExtension(): Boolean {
+        if (menuShown) return false
+        openMenu()
+        return true
     }
 
     /** Returns true when the Input menu consumed the Back event. */
@@ -170,6 +183,7 @@ internal class InputHostView(
         }
         content.addView(InputPickerView(activity).apply {
             onChosen = { entry -> applySelection(entry, closeMenu = true) }
+            onSettings = { pad.showSettings() }
             onAdd = {
                 setMenuVisible(false)
                 actions.addInput()
@@ -205,6 +219,7 @@ internal class InputHostView(
             getString(R.string.ux_disconnect),
             getString(R.string.ux_toggle_immersive),
             getString(R.string.ux_reset_display_zoom),
+            getString(R.string.ux_w2in_tutorial),
             getString(R.string.ux_connection_screen),
             getString(R.string.ux_settings),
         )
@@ -217,8 +232,35 @@ internal class InputHostView(
                     1 -> actions.disconnect()
                     2 -> actions.toggleImmersive()
                     3 -> actions.resetZoom()
-                    4 -> actions.showConnectionScreen()
-                    5 -> actions.showSettings()
+                    4 -> showTutorial()
+                    5 -> actions.showConnectionScreen()
+                    6 -> actions.showSettings()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Links to the existing W2IN tutorial pages; no tutorial content is duplicated. */
+    private fun showTutorial() {
+        val pages = arrayOf(
+            getString(R.string.ux_tutorial_first_input),
+            getString(R.string.ux_tutorial_input_dev),
+            getString(R.string.ux_tutorial_sdk),
+        )
+        val urls = arrayOf(
+            "https://github.com/KAKURITU-P/W2In/wiki/First-Input",
+            "https://github.com/KAKURITU-P/W2In/wiki/Input-Development",
+            "https://github.com/KAKURITU-P/W2In/wiki/SDK-Reference",
+        )
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.ux_w2in_tutorial)
+            .setItems(pages) { _, index ->
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(urls[index])))
+                } catch (_: Exception) {
+                    AlertDialog.Builder(activity).setMessage(urls[index])
+                        .setPositiveButton(android.R.string.ok, null).show()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
