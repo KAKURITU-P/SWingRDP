@@ -80,3 +80,11 @@ W2IN Core は `settings.gradle.kts` の `includeBuild("third-party/w2in")` で�
 - 署名付き公式パッケージの信頼主体変更フロー（VN/FX v0.2.3 の署名付き配布を待つ）。
 - 複数インストールがある未署名パッケージの整理UI。
 - Legacy TCP との実機同時使用。所有権の排他は JVM で確認済み。
+
+## Landscape Input overlay
+
+For a transparent W2IN layout, open the Input menu and enable **Overlay Input on Display in landscape**, then return to the same Input. This is a local choice for the running package only. Rotation restores the choice only for the same package SHA-256. Back reopens the native menu even if the page is opaque. Other packages, Trackpad, portrait, fullscreen and separating hinges keep their existing layouts.
+
+The WebView spans the workspace. Its central transparent area receives pointer events in CSS coordinates. Keep the rectangle from 11% to 82% horizontally and 11% to 89% vertically clear for the fitted Display. Small windows reserve at least 60 dp on the left, 97 dp on the right and 34 dp above and below for controls. The Host does not expose video pixels to JavaScript or forward touches to a second input owner. Pointer, wheel, keyboard and zoom commands retain their existing permissions. Use only trusted Inputs: the page can cover the video and receives touches over it.
+
+Verify rotation, Input switching, menu recovery, click-hold plus movement, cancellation and zoom on an independent RDP test host. Unit tests cover layout policy only.

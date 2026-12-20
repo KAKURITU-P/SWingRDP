@@ -93,6 +93,13 @@ internal class W2inInputView(
         }
     }
 
+    private var overlayBackground = false
+
+    fun setOverlayBackground(enabled: Boolean) {
+        overlayBackground = enabled
+        webView?.setBackgroundColor(if (enabled) android.graphics.Color.TRANSPARENT else 0xFF101418.toInt())
+    }
+
     fun currentPackage(): W2inPackageStore.Installed? = running
 
     fun onResume() {
@@ -238,6 +245,7 @@ internal class W2inInputView(
         )
         webRuntime = runtime
         runtime.configure()
+        if (overlayBackground) setOverlayBackground(true)
 
         val created = W2inSession(
             identity = installed.identity,

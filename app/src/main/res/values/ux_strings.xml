@@ -346,4 +346,5 @@
     <string name="ux_input_permission_unsigned">This package is unsigned. Check where it came from.</string>
     <string name="ux_allow_all">Allow all</string>
     <string name="ux_required_only">Required only</string>
+    <string name="ux_landscape_overlay">Overlay Input on Display in landscape (Input receives all touches)</string>
 </resources>

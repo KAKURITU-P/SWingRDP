@@ -263,6 +263,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
         )
+        inputHost.overlayPackageHash = state?.getString("overlayPackageHash")
+        inputHost.onOverlayChanged = { workspace.overlayRequested = it }
         inputHost.onMenuVisibilityChanged = { shown ->
             backGate.reset()
             updateGestureExclusion()
@@ -314,6 +316,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("overlayPackageHash", inputHost.overlayPackageHash)
         outState.putBoolean("profiles", showingProfiles)
         outState.putBoolean("fullDisplay", hidePanel)
         outState.putBoolean("tutorialShown", tutorialShownThisSession)
