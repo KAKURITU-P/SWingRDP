@@ -1,0 +1,16 @@
+{
+  "specVersion": "0.1",
+  "id": "dev.swingrdp.sample.overlay",
+  "name": "SWingRDP Overlay Sample",
+  "version": "1.0.0",
+  "entry": "content/index.html",
+  "description": "Internal minimal SWingAPI overlay sample. Not a third-party Input.",
+  "publisher": { "id": "dev.swingrdp", "name": "SWingRDP" },
+  "protocol": { "min": 1, "max": 1 },
+  "permissions": {
+    "required": [
+      { "id": "input.pointer", "reason": "Pointer input inside the overlay" }
+    ],
+    "optional": []
+  }
+}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SWingRDP Overlay Sample</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --panel: rgba(22, 30, 38, .82);
+    --text: #eef5fa;
+    --accent: #44b7d9;
+    --border: rgba(255, 255, 255, .25);
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --panel: rgba(244, 248, 251, .88); --text: #162028; --border: rgba(0, 0, 0, .2); }
+  }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--text);
+    font: 13px system-ui, sans-serif; touch-action: none; user-select: none; }
+  .bar { position: fixed; left: 0; right: 0; z-index: 2; display: flex; gap: 4px;
+    padding: 4px 8px; background: var(--panel); backdrop-filter: blur(4px); }
+  .top { top: 0; align-items: center; }
+  .bottom { bottom: 0; flex-wrap: wrap; }
+  button { min-height: 38px; padding: 4px 9px; border: 1px solid var(--border);
+    border-radius: 4px; background: transparent; color: var(--text); font: inherit; }
+  button:active { border-color: var(--accent); }
+  #center { position: fixed; inset: 52px 0 60px; z-index: 1; border: 1px dashed var(--border);
+    display: flex; align-items: center; justify-content: center; opacity: .75; }
+  #log { font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; width: 100%; }
+</style>
+</head>
+<body>
+<div class="bar top">
+  <strong>Overlay sample</strong>
+  <span id="status">starting</span>
+</div>
+<div id="center">transparent center · pointer events are logged here</div>
+<div class="bar bottom">
+  <button id="request">Request overlay</button>
+  <button id="release">Release</button>
+  <button id="state">Get state</button>
+  <button id="zoomIn">Zoom +</button>
+  <button id="zoomOut">Zoom −</button>
+  <button id="clear">Clear log</button>
+  <div id="log"></div>
+</div>
+<script src="/__w2in/sdk.js"></script>
+<script src="/__w2in/swing-api.js"></script>
+<script>
+(function () {
+  var lines = [];
+  var logEl = document.getElementById('log');
+  var status = document.getElementById('status');
+  function log(value) {
+    lines.push(String(value));
+    if (lines.length > 8) lines.shift();
+    logEl.textContent = lines.join('\n');
+  }
+  function show(state) {
+    if (!state) return;
+    status.textContent = state.mode + (state.active ? ' active' : '') + ' rev ' + state.revision;
+  }
+  if (!window.W2IN) { log('W2IN SDK missing'); return; }
+  W2IN.whenReady().then(function () {
+    if (!window.SWingAPI) { log('SWingAPI unavailable'); return; }
+    SWingAPI.describe().then(function (info) {
+      log('contract ' + info.contractVersion + ' approved=' + info.permissions.approved.join(','));
+      if (SWingAPI.on) SWingAPI.on('layout', function (event) { show(event.state); log('layout rev ' + event.state.revision); });
+      return SWingAPI.display.overlay.getState();
+    }).then(show).catch(function (error) { log('init: ' + (error.code || error)); });
+  }).catch(function (error) { log('ready: ' + error.message); });
+
+  function run(name, promise) {
+    log(name + ' → accepted');
+    promise.then(function (result) { log(name + ': ' + JSON.stringify(result)); },
+      function (error) { log(name + ': ' + (error.code || error)); });
+  }
+  document.getElementById('request').onclick = function () {
+    run('request', SWingAPI.display.overlay.requestLayout({ mode: 'overlay' }));
+  };
+  document.getElementById('release').onclick = function () {
+    run('release', SWingAPI.display.overlay.release());
+  };
+  document.getElementById('state').onclick = function () {
+    SWingAPI.display.overlay.getState().then(show,
+      function (error) { log('state: ' + (error.code || error)); });
+  };
+  document.getElementById('zoomIn').onclick = function () {
+    run('zoom+', SWingAPI.display.zoomBy(1.1));
+  };
+  document.getElementById('zoomOut').onclick = function () {
+    run('zoom−', SWingAPI.display.zoomBy(0.9));
+  };
+  document.getElementById('clear').onclick = function () { lines = []; logEl.textContent = ''; };
+
+  var center = document.getElementById('center');
+  center.addEventListener('pointerdown', function (event) {
+    log('pointerdown ' + event.clientX + ',' + event.clientY);
+    center.setPointerCapture(event.pointerId);
+  });
+  center.addEventListener('pointerup', function (event) {
+    log('pointerup ' + event.clientX + ',' + event.clientY);
+  });
+})();
+</script>
+</body>
+</html>

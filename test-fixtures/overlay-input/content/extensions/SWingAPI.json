@@ -1,0 +1,10 @@
+{
+  "apiVersion": "1.0",
+  "permissions": {
+    "required": [],
+    "optional": [
+      { "id": "swingrdp.display.overlay", "reason": "Test the host overlay layout" },
+      { "id": "swingrdp.display.zoom", "reason": "Test zoom while overlaid" }
+    ]
+  }
+}
