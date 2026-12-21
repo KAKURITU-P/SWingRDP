@@ -41,6 +41,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     private val rdp = HostRuntime.rdp
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
     private val trustStore by lazy { CertificateTrustStore.from(this) }
+    private val inputStartup = InputStartup()
     private val backGate = DoubleBackGate(800)
     private var imeVisible = false
     private val zoomController = DisplayZoomController()
@@ -402,7 +403,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         val workspaceVisibility = if (session) View.VISIBLE else View.GONE
         if (workspace.visibility != workspaceVisibility) {
             workspace.visibility = workspaceVisibility
-            if (workspaceVisibility == View.VISIBLE) inputHost.restoreSelection()
+            if (workspaceVisibility == View.VISIBLE) inputStartup.request()
+            else inputHost.suspendAll()
             updateSurface()
         }
         input.connected(rdp.isConnected)
@@ -818,7 +820,13 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             decor.getWindowVisibleDisplayFrame(frame)
             if (frame.width() <= 0 || frame.height() <= 0) return
             val density = resources.displayMetrics.density
-            val size = CertificateDialogBounds.dialog(frame.width(), frame.height(), density)
+            val activityDecor = this@DisplayActivity.window.decorView
+            val bars = ViewCompat.getRootWindowInsets(activityDecor)?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val stableHeight = if (bars == null) frame.height()
+                else activityDecor.height - bars.top - bars.bottom
+            val size = CertificateDialogBounds.dialog(frame.width(), frame.height(), density, stableHeight)
             val attributes = window.attributes
             if (attributes.width != size.width || attributes.height != size.height)
                 window.setLayout(size.width, size.height)
@@ -889,7 +897,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         workspace.splitPercent = ratio
         inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
         if (::inputHost.isInitialized) {
-            if (hidePanel) inputHost.suspendAll() else if (workspace.visibility == View.VISIBLE) inputHost.restoreSelection()
+            if (hidePanel) inputHost.suspendAll()
+            else if (workspace.visibility == View.VISIBLE) inputStartup.request()
         } else if (hidePanel) {
             input.release()
         }
@@ -917,6 +926,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 (workspace.height - display.top).toFloat(),
             ),
             ZoomRect(0f, 0f, width.toFloat(), height.toFloat()),
+            bottomClearance = if (workspace.overlayActive) dp(8).toFloat() else 0f,
         )
         pendingZoomState?.let {
             zoomController.restore(it)
@@ -1000,6 +1010,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         extensionDisplayReady = resumed && !showingProfiles &&
             workspace.visibility == View.VISIBLE && rdp.isActive && rdp.isConnected &&
             screen.holder.surface.isValid
+        if (inputStartup.consume(extensionDisplayReady, hidePanel || inputHost.isMenuShown)) {
+            inputHost.restoreSelection()
+        }
     }
 
     override fun applyExtensionZoom(factor: Float) {
@@ -1252,7 +1265,10 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
 
     override fun surfaceCreated(holder: SurfaceHolder) { updateSurface() }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { updateSurface() }
-    override fun surfaceDestroyed(holder: SurfaceHolder) { rdp.detach(screen) }
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        extensionDisplayReady = false
+        rdp.detach(screen)
+    }
 
     override fun onPause() {
         resumed = false
@@ -1339,6 +1355,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     override fun onStop() { foldObserver.stop(); input.release(); super.onStop() }
     override fun onDestroy() {
         if (::inputHost.isInitialized) inputHost.onDestroy()
+        // The new Activity reopens the pending review. Dismissing the old
+        // window must not invalidate the replacement dialog's challenge.
+        if (isChangingConfigurations) certificateDialog?.setOnDismissListener(null)
         certificateDialog?.dismiss()
         HostRuntime.legacy.setConnectionObserver(null)
         rdp.detach(screen)

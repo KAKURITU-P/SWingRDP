@@ -88,3 +88,5 @@ For a transparent W2IN layout, open the Input menu and enable **Overlay Input on
 The WebView spans the workspace. Its central transparent area receives pointer events in CSS coordinates. Keep the rectangle from 11% to 82% horizontally and 11% to 89% vertically clear for the fitted Display. Small windows reserve at least 60 dp on the left, 97 dp on the right and 34 dp above and below for controls. The Host does not expose video pixels to JavaScript or forward touches to a second input owner. Pointer, wheel, keyboard and zoom commands retain their existing permissions. Use only trusted Inputs: the page can cover the video and receives touches over it.
 
 Verify rotation, Input switching, menu recovery, click-hold plus movement, cancellation and zoom on an independent RDP test host. Unit tests cover layout policy only.
+
+When the overlay is active, zoom keeps its cursor focus. Panning or following the cursor to the bottom at magnification leaves 8 dp above the lower key row. The fitted view is unchanged. The saved Input starts after the connected Surface is ready so that display extensions can initialize.

@@ -272,3 +272,5 @@ cmake -S app/src/main/cpp -B build/native -G Ninja `
   "-DFREERDP_INSTALL_ROOT=$freerdpPrefix" `
   "-DOPENSSL_INCLUDE_DIR=$opensslInclude"
 ```
+
+The review window uses the Activity's stable system-bar bounds. Android resizes its content for the IME. Closing the keyboard restores the scroll area without retaining the keyboard-sized window. Rotation retains the pending review but requires fresh comparison. Cancellation still discards it.

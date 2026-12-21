@@ -8,6 +8,12 @@ import org.junit.Test
 
 class CertificateDialogBoundsTest {
     @Test
+    fun imeDoesNotPermanentlyShrinkLandscapeWindow() {
+        val full = CertificateDialogBounds.dialog(2286, 958, 2.625f)
+        assertEquals(full, CertificateDialogBounds.dialog(2286, 217, 2.625f, 958))
+    }
+
+    @Test
     fun landscapeDialogFitsTheVisibleFrame() {
         val size = CertificateDialogBounds.dialog(2400, 1080, 2.75f)
         assertTrue(size.width in 1..2400)

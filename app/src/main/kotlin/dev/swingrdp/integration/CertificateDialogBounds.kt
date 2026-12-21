@@ -19,17 +19,19 @@ internal object CertificateDialogBounds {
     private const val HEIGHT_FRACTION = 0.92f
     private const val RESERVED_DP = 132f
 
-    fun dialog(frameWidth: Int, frameHeight: Int, density: Float): Size {
+    fun dialog(frameWidth: Int, frameHeight: Int, density: Float, stableHeight: Int = frameHeight): Size {
         if (frameWidth <= 0 || frameHeight <= 0 || density <= 0f) return Size(0, 0)
         val margin = (MARGIN_DP * density).toInt()
         val width = (frameWidth - margin * 2)
             .coerceAtLeast(1)
             .coerceAtMost((MAX_WIDTH_DP * density).toInt())
             .coerceAtMost(frameWidth)
-        val height = (frameHeight * HEIGHT_FRACTION).toInt()
+        // Do not feed the IME-resized dialog height back into Window.setLayout.
+        val windowHeight = stableHeight.takeIf { it > 0 } ?: frameHeight
+        val height = (windowHeight * HEIGHT_FRACTION).toInt()
             .coerceAtLeast(1)
             .coerceAtMost((MAX_HEIGHT_DP * density).toInt())
-            .coerceAtMost(frameHeight)
+            .coerceAtMost(windowHeight)
         return Size(width, height)
     }
 

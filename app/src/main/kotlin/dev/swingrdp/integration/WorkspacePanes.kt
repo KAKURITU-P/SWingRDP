@@ -29,6 +29,9 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
     var regions: Regions? = null
         private set
 
+    val overlayActive: Boolean get() = overlayRequested && regions?.input?.let {
+        it.width() == width && it.height() == height
+    } == true
     val inHingeLayout: Boolean get() = regions?.hingeUsed == true
     private val origin = IntArray(2)
 

@@ -15,6 +15,27 @@ class DisplayZoomControllerTest {
     }
 
     @Test
+    fun overlayLeavesBottomClearanceOnlyWhenZoomed() {
+        val zoom = DisplayZoomController()
+        zoom.configure(base, viewport, base, bottomClearance = 8f)
+        assertEquals(base, zoom.imageRect())
+        zoom.zoomBy(2f, 200f, 150f)
+        assertEquals(150f, zoom.displayPoint(.5f, .5f)!!.y, .01f)
+        zoom.followCursor(200f, zoom.imageRect()!!.bottom, 24f)
+        assertEquals(192f, zoom.imageRect()!!.bottom, .01f)
+        zoom.panBy(0f, 500f)
+        assertEquals(100f, zoom.imageRect()!!.top, .01f)
+        zoom.panBy(0f, -500f)
+        assertEquals(192f, zoom.imageRect()!!.bottom, .01f)
+        zoom.reset()
+        assertEquals(base, zoom.imageRect())
+        zoom.configure(base, viewport, base)
+        zoom.zoomBy(2f, 200f, 150f)
+        zoom.panBy(0f, -500f)
+        assertEquals(200f, zoom.imageRect()!!.bottom, .01f)
+    }
+
+    @Test
     fun defaultStateKeepsTheNormalFittedRectangle() {
         val zoom = controller()
         assertTrue(zoom.isDefault)

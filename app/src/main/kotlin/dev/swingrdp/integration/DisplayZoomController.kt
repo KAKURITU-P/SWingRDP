@@ -38,6 +38,7 @@ internal class DisplayZoomController(
     private var base: ZoomRect? = null
     private var viewport: ZoomRect? = null
     private var visible: ZoomRect? = null
+    private var bottomClearance = 0f
     private var scale = minScale
     private var left = 0f
     private var top = 0f
@@ -79,6 +80,7 @@ internal class DisplayZoomController(
         base: ZoomRect,
         viewport: ZoomRect,
         visible: ZoomRect = viewport,
+        bottomClearance: Float = 0f,
     ): ZoomState {
         require(base.isValid) { "invalid base rectangle" }
         require(viewport.isValid) { "invalid viewport" }
@@ -87,6 +89,7 @@ internal class DisplayZoomController(
         this.base = base
         this.viewport = viewport
         this.visible = visible
+        this.bottomClearance = bottomClearance.coerceIn(0f, visible.height / 4f)
         if (first || scale <= minScale + EPSILON) {
             reset()
         } else {
@@ -163,7 +166,7 @@ internal class DisplayZoomController(
         if (scale <= minScale + EPSILON) return state()
         if (!cursorX.isFinite() || !cursorY.isFinite()) return state()
         val area = visible ?: return state()
-        val safeMargin = margin.coerceAtLeast(0f)
+        val safeMargin = margin.coerceAtLeast(bottomClearance)
         val safe = if (area.width > safeMargin * 2f && area.height > safeMargin * 2f) {
             ZoomRect(
                 area.left + safeMargin,
@@ -212,10 +215,11 @@ internal class DisplayZoomController(
         } else {
             left.coerceIn(area.right - width, area.left)
         }
-        top = if (height <= area.height) {
-            top.coerceIn(area.top, area.bottom - height)
+        val bottom = area.bottom - if (isDefault) 0f else bottomClearance
+        top = if (height <= bottom - area.top) {
+            top.coerceIn(area.top, bottom - height)
         } else {
-            top.coerceIn(area.bottom - height, area.top)
+            top.coerceIn(bottom - height, area.top)
         }
     }
 
