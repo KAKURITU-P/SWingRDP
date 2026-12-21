@@ -28,6 +28,7 @@ class SWingExtensionSessionTest {
         var zoomCalls = 0
         var panCalls = 0
         var resetCalls = 0
+        val overlayRequests = mutableListOf<String>()
         var state = SWingDisplayState(1f, 1f, 5f, true, 0f, 0f, 1f, 1f)
         var overlay = SWingOverlayState(
             0L, "split", false, false, true, null, 0, 0,
@@ -45,7 +46,10 @@ class SWingExtensionSessionTest {
             mode: String,
             insetsCss: SWingOverlayInsetsCss?,
             devicePixelRatio: Float,
-        ): SWingOverlayDecision = SWingOverlayDecision(true, null, overlay)
+        ): SWingOverlayDecision {
+            overlayRequests += mode
+            return SWingOverlayDecision(true, null, overlay)
+        }
         override fun addExtensionLayoutListener(listener: () -> Unit): AutoCloseable =
             object : AutoCloseable { override fun close() = Unit }
     }
@@ -59,6 +63,10 @@ class SWingExtensionSessionTest {
     )
     private val menuDeclaration = SWingExtensionManifest.parse(
         """{"apiVersion":"1.0","permissions":{"optional":[{"id":"swingrdp.menu.open","reason":"menu"}]}}"""
+            .toByteArray(),
+    )
+    private val overlayDeclaration = SWingExtensionManifest.parse(
+        """{"apiVersion":"1.0","permissions":{"optional":[{"id":"swingrdp.display.overlay","reason":"overlay"},{"id":"swingrdp.display.zoom","reason":"zoom"}]}}"""
             .toByteArray(),
     )
 
@@ -229,6 +237,40 @@ class SWingExtensionSessionTest {
         assertEquals(
             "PERMISSION_DENIED",
             code(denied.handle("""{"v":"1.0","method":"menu.open","requestId":"2"}""")),
+        )
+    }
+
+    @Test
+    fun approvedOverlayRequestRunsOnUiThreadAndStateIsPermissioned() {
+        val pkg = installed()
+        val approvals = SWingExtensionApprovals(FakeStore())
+        approvals.set(pkg, overlayDeclaration, setOf(SWingExtensionManifest.OVERLAY_PERMISSION))
+        val display = FakeDisplay()
+        val ui = mutableListOf<Runnable>()
+        val active = session(
+            pkg = pkg,
+            manifest = overlayDeclaration,
+            approvals = approvals,
+            display = display,
+            ui = ui,
+        )
+        val response = JSONObject(
+            active.handle(
+                """{"v":"1.0","method":"display.overlay.requestLayout","requestId":"1","params":{"mode":"overlay"}}""",
+            ),
+        )
+        assertTrue(response.getBoolean("ok"))
+        ui.single().run()
+        assertEquals(listOf("overlay"), display.overlayRequests)
+        val state = JSONObject(
+            active.handle("""{"v":"1.0","method":"display.overlay.getState","requestId":"2"}"""),
+        )
+        assertTrue(state.getBoolean("ok"))
+        assertTrue(state.getJSONObject("result").has("displayBoundsPx"))
+        val denied = session(manifest = overlayDeclaration)
+        assertEquals(
+            "PERMISSION_DENIED",
+            code(denied.handle("""{"v":"1.0","method":"display.overlay.release","requestId":"3"}""")),
         )
     }
 

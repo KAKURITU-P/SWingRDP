@@ -41,6 +41,21 @@ existing SWingAPI approval store binds approval to the package ID, trust
 identity, package SHA-256, declaration SHA-256, contract version and permission
 semantics.
 
+### Applied state owns touch and transparency (RC2)
+
+`InputHostView` only requests a layout. `WorkspacePanes` resolves the actual
+layout, and `DisplayActivity` publishes the applied state back to the Input:
+
+- Display touch is suppressed only while the overlay is actually applied.
+- The WebView becomes transparent only while it is actually applied.
+- A menu, portrait rotation, a hinge, a small window or an explicit release
+  falls back to the split layout and restores the user's original Display-touch
+  setting. It is never unconditionally turned on.
+- Held keys/buttons are released when the applied state changes.
+- Input switch, package update/rollback, permission revocation, WebView stop,
+  RDP disconnect and Activity recreation invalidate the old request.
+
+
 ## API
 
 - `display.overlay.getState`

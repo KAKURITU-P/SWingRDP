@@ -73,6 +73,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     )
     private var overlayRevision = 0L
     private var overlaySignature = ""
+    private var lastOverlayApplied = false
     private var overlayPreferred: LandscapeOverlay.Insets? = null
     private val overlayListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private var profiles = mutableListOf<ProfileStore.Profile>()
@@ -280,9 +281,8 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
         )
-        inputHost.onOverlayChanged = { enabled ->
-            if (::input.isInitialized) input.setOverlayTouchSuppressed(enabled)
-            workspace.overlayRequested = enabled
+        inputHost.onOverlayRequested = { requested ->
+            workspace.overlayRequested = requested
             workspace.requestLayout()
             root.post { updateOverlaySnapshot() }
         }
@@ -293,7 +293,6 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
             if (!shown) maybeShowTutorial(rdp.isActive && !showingProfiles)
         }
         input = inputHost.pad
-        input.setOverlayTouchSuppressed(inputHost.overlayActivated)
         input.onDisplayTouchChanged = { enabled ->
             if (enabled) {
                 zoomGesture.cancel()
@@ -356,6 +355,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         // Any session/status transition invalidates a pending two-press Back.
         backGate.reset()
         val live = rdp.isActive
+        if (!live && ::inputHost.isInitialized) inputHost.clearOverlay()
         val currentlyActive = live && rdp.isConnected
         if (lastRdpActive && !currentlyActive) displayTargetGeneration++
         lastRdpActive = currentlyActive
@@ -1194,6 +1194,17 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         } else {
             overlaySnapshot = candidate.copy(revision = overlayRevision)
         }
+        applyOverlayOwnership(active)
+    }
+
+    private fun applyOverlayOwnership(applied: Boolean) {
+        if (applied == lastOverlayApplied) return
+        lastOverlayApplied = applied
+        if (::inputHost.isInitialized) {
+            inputHost.onOverlayApplied(applied)
+            inputHost.releaseHeldInput()
+        }
+        if (::input.isInitialized) input.setOverlayTouchSuppressed(applied)
     }
 
     private fun visibleCenter(): ZoomPoint {
@@ -1364,6 +1375,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         rdp.trace("activity-resumed")
         updateSurface()
         inputHost.onResume()
+        inputHost.refreshOverlayPermission()
         profilePage.refreshInputs()
         refreshExtensionDisplayReady()
         if (::root.isInitialized) root.post { updateGestureExclusion() }
@@ -1497,6 +1509,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 rdp.observe(observer)
             }
             updateGestureExclusion()
+            if (::inputHost.isInitialized) inputHost.refreshOverlayPermission()
             return
         }
         if (::inputHost.isInitialized && inputHost.onActivityResult(requestCode, resultCode, data)) return

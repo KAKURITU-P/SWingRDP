@@ -59,6 +59,8 @@ internal class W2inInputView(
     var onPackageStarted: ((W2inPackageStore.Installed) -> Unit)? = null
     /** Reports that the extension session for the running package is ready. */
     var onExtensionReady: (() -> Unit)? = null
+    /** Reports that the running WebView/session was stopped. */
+    var onSessionStopped: (() -> Unit)? = null
 
     init {
         orientation = VERTICAL
@@ -103,6 +105,13 @@ internal class W2inInputView(
     }
 
     fun currentPackage(): W2inPackageStore.Installed? = running
+
+    /** Releases any held key/button without destroying the WebView. */
+    fun releaseHeldInput() {
+        val current = session ?: return
+        current.setForeground(false)
+        if (!suspended) current.setForeground(true)
+    }
 
     fun declaresExtensionPermission(permission: String): Boolean =
         extensionSession?.declaresPermission(permission) == true
@@ -357,6 +366,7 @@ internal class W2inInputView(
         webView = null
         pendingOpen = null
         pendingSave = null
+        onSessionStopped?.invoke()
     }
 
     private fun viewport(view: WebView): Viewport {

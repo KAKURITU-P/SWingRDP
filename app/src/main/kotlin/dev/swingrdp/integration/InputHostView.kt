@@ -56,34 +56,41 @@ internal class InputHostView(
     var overlayPackageHash: String? = null
     private var overlayUserEnabled = false
     val overlayActivated: Boolean get() = overlayUserEnabled
-    var onOverlayChanged: ((Boolean) -> Unit)? = null
+    var onOverlayRequested: ((Boolean) -> Unit)? = null
+    private var pendingOverlayRestore = false
 
     private fun overlayApproved(): Boolean =
         w2in.hasApprovedExtensionPermission(SWingExtensionManifest.OVERLAY_PERMISSION)
 
-    private fun updateOverlay() {
+    /** Requests a layout; actual touch/background ownership is set by onOverlayApplied. */
+    private fun updateOverlayRequest() {
         if (!overlayApproved() && !pendingOverlayRestore) overlayUserEnabled = false
-        val active = overlayUserEnabled && !menuShown && w2in.visibility == View.VISIBLE &&
+        val requested = overlayUserEnabled && !menuShown && w2in.visibility == View.VISIBLE &&
             overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256
-        setBackgroundColor(if (active) android.graphics.Color.TRANSPARENT else activity.getColor(R.color.wing_pad_input_bg))
-        w2in.setOverlayBackground(active)
-        onOverlayChanged?.invoke(active)
+        onOverlayRequested?.invoke(requested)
+    }
+
+    /** Called only after WorkspacePanes confirms the overlay is really applied. */
+    fun onOverlayApplied(applied: Boolean) {
+        setBackgroundColor(
+            if (applied) android.graphics.Color.TRANSPARENT
+            else activity.getColor(R.color.wing_pad_input_bg),
+        )
+        w2in.setOverlayBackground(applied)
     }
 
     fun setOverlayUserEnabled(enabled: Boolean) {
         overlayUserEnabled = enabled && overlayApproved()
         overlayPackageHash = if (overlayUserEnabled) w2in.currentPackage()?.identity?.packageSha256 else null
-        updateOverlay()
+        updateOverlayRequest()
     }
-
-    private var pendingOverlayRestore = false
 
     /** Restores the Activity's overlay choice only for the same package version. */
     fun restoreOverlay(hash: String?) {
         overlayPackageHash = hash
         pendingOverlayRestore = hash != null
         overlayUserEnabled = false
-        updateOverlay()
+        updateOverlayRequest()
     }
 
     /** Called once the running package's extension session is available. */
@@ -93,7 +100,28 @@ internal class InputHostView(
         overlayUserEnabled = overlayPackageHash != null &&
             overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256 &&
             overlayApproved()
-        updateOverlay()
+        updateOverlayRequest()
+    }
+
+    fun refreshOverlayPermission() {
+        if (overlayApproved() || pendingOverlayRestore) return
+        overlayUserEnabled = false
+        overlayPackageHash = null
+        updateOverlayRequest()
+        onOverlayApplied(false)
+    }
+
+    fun clearOverlay() {
+        overlayUserEnabled = false
+        overlayPackageHash = null
+        pendingOverlayRestore = false
+        updateOverlayRequest()
+        onOverlayApplied(false)
+    }
+
+    fun releaseHeldInput() {
+        pad.release()
+        w2in.releaseHeldInput()
     }
 
     /** Host-side hook for gesture exclusion and Back-gate resets. */
@@ -119,9 +147,10 @@ internal class InputHostView(
             }
             pad.visibility = View.GONE
             w2in.visibility = View.VISIBLE
-            updateOverlay()
+            updateOverlayRequest()
         }
         w2in.onExtensionReady = { onExtensionReady() }
+        w2in.onSessionStopped = { clearOverlay() }
     }
 
     fun setDisplayTouch(enabled: Boolean): Boolean = pad.setDisplayTouch(enabled)
@@ -188,7 +217,7 @@ internal class InputHostView(
         if (menuShown == visible) return
         menuShown = visible
         menu.visibility = if (visible) View.VISIBLE else View.GONE
-        updateOverlay()
+        updateOverlayRequest()
         onMenuVisibilityChanged?.invoke(visible)
     }
 
@@ -199,7 +228,7 @@ internal class InputHostView(
                 w2in.suspendInput()
                 overlayPackageHash = null
                 overlayUserEnabled = false
-                updateOverlay()
+                updateOverlayRequest()
                 w2in.visibility = View.GONE
                 pad.visibility = View.VISIBLE
             }
