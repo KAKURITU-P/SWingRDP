@@ -53,20 +53,18 @@ internal class InputHostView(
     private val menu = LinearLayout(activity)
     private val selection = InputSelectionStore(activity)
     private var menuShown = false
-    var overlayPackageHash: String? = null
-    private var overlayUserEnabled = false
-    val overlayActivated: Boolean get() = overlayUserEnabled
+    private val overlayState = OverlayActivationState()
+    val overlayPackageHash: String? get() = overlayState.hash
+    val overlayActivated: Boolean get() = overlayState.userEnabled
     var onOverlayRequested: ((Boolean) -> Unit)? = null
-    private var pendingOverlayRestore = false
 
     private fun overlayApproved(): Boolean =
         w2in.hasApprovedExtensionPermission(SWingExtensionManifest.OVERLAY_PERMISSION)
 
     /** Requests a layout; actual touch/background ownership is set by onOverlayApplied. */
     private fun updateOverlayRequest() {
-        if (!overlayApproved() && !pendingOverlayRestore) overlayUserEnabled = false
-        val requested = overlayUserEnabled && !menuShown && w2in.visibility == View.VISIBLE &&
-            overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256
+        val requested = overlayState.userEnabled && !menuShown && w2in.visibility == View.VISIBLE &&
+            overlayState.hash == w2in.currentPackage()?.identity?.packageSha256
         onOverlayRequested?.invoke(requested)
     }
 
@@ -80,41 +78,34 @@ internal class InputHostView(
     }
 
     fun setOverlayUserEnabled(enabled: Boolean) {
-        overlayUserEnabled = enabled && overlayApproved()
-        overlayPackageHash = if (overlayUserEnabled) w2in.currentPackage()?.identity?.packageSha256 else null
+        overlayState.setEnabled(
+            enabled, w2in.currentPackage()?.identity?.packageSha256, overlayApproved(),
+        )
         updateOverlayRequest()
     }
 
     /** Restores the Activity's overlay choice only for the same package version. */
     fun restoreOverlay(hash: String?) {
-        overlayPackageHash = hash
-        pendingOverlayRestore = hash != null
-        overlayUserEnabled = false
+        overlayState.restore(hash)
         updateOverlayRequest()
     }
 
     /** Called once the running package's extension session is available. */
     fun onExtensionReady() {
-        if (!pendingOverlayRestore) return
-        pendingOverlayRestore = false
-        overlayUserEnabled = overlayPackageHash != null &&
-            overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256 &&
-            overlayApproved()
+        overlayState.extensionReady(
+            w2in.currentPackage()?.identity?.packageSha256, overlayApproved(),
+        )
         updateOverlayRequest()
     }
 
     fun refreshOverlayPermission() {
-        if (overlayApproved() || pendingOverlayRestore) return
-        overlayUserEnabled = false
-        overlayPackageHash = null
+        overlayState.permissionChanged(overlayApproved())
         updateOverlayRequest()
-        onOverlayApplied(false)
+        if (!overlayApproved()) onOverlayApplied(false)
     }
 
     fun clearOverlay() {
-        overlayUserEnabled = false
-        overlayPackageHash = null
-        pendingOverlayRestore = false
+        overlayState.clear()
         updateOverlayRequest()
         onOverlayApplied(false)
     }
@@ -142,8 +133,7 @@ internal class InputHostView(
         // notification can arrive while the session is still being created.
         w2in.onPackageStarted = {
             if (overlayPackageHash != it.identity.packageSha256) {
-                overlayPackageHash = null
-                overlayUserEnabled = false
+                overlayState.clear()
             }
             pad.visibility = View.GONE
             w2in.visibility = View.VISIBLE
@@ -226,8 +216,7 @@ internal class InputHostView(
         when (entry) {
             is InputEntry.Trackpad -> {
                 w2in.suspendInput()
-                overlayPackageHash = null
-                overlayUserEnabled = false
+                overlayState.clear()
                 updateOverlayRequest()
                 w2in.visibility = View.GONE
                 pad.visibility = View.VISIBLE
@@ -268,7 +257,7 @@ internal class InputHostView(
             content.addView(android.widget.CheckBox(activity).apply {
                 setText(R.string.ux_landscape_overlay)
                 setTextColor(activity.getColor(R.color.text_strong))
-                isChecked = overlayUserEnabled
+                isChecked = overlayActivated
                 setOnCheckedChangeListener { _, checked -> setOverlayUserEnabled(checked) }
             })
         }

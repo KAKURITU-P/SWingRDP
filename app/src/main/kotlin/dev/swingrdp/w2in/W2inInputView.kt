@@ -349,6 +349,7 @@ internal class W2inInputView(
     }
 
     private fun stopSession() {
+        val hadSession = session != null || webView != null || extensionSession != null
         generation++
         suspended = false
         extensionSession?.close()
@@ -366,7 +367,7 @@ internal class W2inInputView(
         webView = null
         pendingOpen = null
         pendingSave = null
-        onSessionStopped?.invoke()
+        if (hadSession) onSessionStopped?.invoke()
     }
 
     private fun viewport(view: WebView): Viewport {
