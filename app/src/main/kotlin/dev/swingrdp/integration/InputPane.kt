@@ -17,6 +17,7 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private var source: InputDispatcher.Source? = null
     private var available = false
     private var desktopPointer = -1
+    private var overlayTouchSuppressed = false
     private lateinit var statusView: TextView
     private lateinit var keyboard: KeyboardView
     private lateinit var touchpad: TouchPadView
@@ -114,6 +115,13 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
 
     val displayTouchEnabled: Boolean get() = settings.displayTouch
 
+    /** Host-owned transient suppression while the Input overlays the Display. */
+    fun setOverlayTouchSuppressed(suppressed: Boolean) {
+        if (overlayTouchSuppressed == suppressed) return
+        overlayTouchSuppressed = suppressed
+        if (suppressed) release()
+    }
+
     /** Lets the Display cancel local zoom gestures when remote touch is enabled. */
     var onDisplayTouchChanged: ((Boolean) -> Unit)? = null
 
@@ -168,7 +176,7 @@ internal class InputPane(context: Context) : LinearLayout(context), KeyboardView
     private fun button(name: String) = if (name == "right") 2 else 1
 
     fun desktopTouch(event: MotionEvent, width: Int, height: Int, desktopWidth: Int, desktopHeight: Int): Boolean {
-        if (!settings.displayTouch || !available || width <= 0 || height <= 0) return false
+        if (!settings.displayTouch || overlayTouchSuppressed || !available || width <= 0 || height <= 0) return false
         val kind = event.actionMasked
         val mouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)
         if (!mouse && kind == MotionEvent.ACTION_DOWN) desktopPointer = event.getPointerId(0)

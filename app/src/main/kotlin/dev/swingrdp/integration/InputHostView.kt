@@ -14,6 +14,7 @@ import dev.swingrdp.app.R
 import dev.swingrdp.w2in.InternalInputTransport
 import dev.swingrdp.w2in.W2inInputView
 import dev.swingrdp.w2in.extensions.SWingDisplayExtension
+import dev.swingrdp.w2in.extensions.SWingExtensionManifest
 
 /**
  * The Input half of the logical two-pane layout.
@@ -53,15 +54,46 @@ internal class InputHostView(
     private val selection = InputSelectionStore(activity)
     private var menuShown = false
     var overlayPackageHash: String? = null
-    private val overlayEnabled: Boolean
-        get() = overlayPackageHash != null && overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256
+    private var overlayUserEnabled = false
+    val overlayActivated: Boolean get() = overlayUserEnabled
     var onOverlayChanged: ((Boolean) -> Unit)? = null
 
+    private fun overlayApproved(): Boolean =
+        w2in.hasApprovedExtensionPermission(SWingExtensionManifest.OVERLAY_PERMISSION)
+
     private fun updateOverlay() {
-        val active = overlayEnabled && !menuShown && w2in.visibility == View.VISIBLE
+        if (!overlayApproved() && !pendingOverlayRestore) overlayUserEnabled = false
+        val active = overlayUserEnabled && !menuShown && w2in.visibility == View.VISIBLE &&
+            overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256
         setBackgroundColor(if (active) android.graphics.Color.TRANSPARENT else activity.getColor(R.color.wing_pad_input_bg))
         w2in.setOverlayBackground(active)
         onOverlayChanged?.invoke(active)
+    }
+
+    fun setOverlayUserEnabled(enabled: Boolean) {
+        overlayUserEnabled = enabled && overlayApproved()
+        overlayPackageHash = if (overlayUserEnabled) w2in.currentPackage()?.identity?.packageSha256 else null
+        updateOverlay()
+    }
+
+    private var pendingOverlayRestore = false
+
+    /** Restores the Activity's overlay choice only for the same package version. */
+    fun restoreOverlay(hash: String?) {
+        overlayPackageHash = hash
+        pendingOverlayRestore = hash != null
+        overlayUserEnabled = false
+        updateOverlay()
+    }
+
+    /** Called once the running package's extension session is available. */
+    fun onExtensionReady() {
+        if (!pendingOverlayRestore) return
+        pendingOverlayRestore = false
+        overlayUserEnabled = overlayPackageHash != null &&
+            overlayPackageHash == w2in.currentPackage()?.identity?.packageSha256 &&
+            overlayApproved()
+        updateOverlay()
     }
 
     /** Host-side hook for gesture exclusion and Back-gate resets. */
@@ -81,11 +113,15 @@ internal class InputHostView(
         // a permission prompt). Do not call activate() again from here: the run
         // notification can arrive while the session is still being created.
         w2in.onPackageStarted = {
-            if (overlayPackageHash != it.identity.packageSha256) overlayPackageHash = null
+            if (overlayPackageHash != it.identity.packageSha256) {
+                overlayPackageHash = null
+                overlayUserEnabled = false
+            }
             pad.visibility = View.GONE
             w2in.visibility = View.VISIBLE
             updateOverlay()
         }
+        w2in.onExtensionReady = { onExtensionReady() }
     }
 
     fun setDisplayTouch(enabled: Boolean): Boolean = pad.setDisplayTouch(enabled)
@@ -162,6 +198,7 @@ internal class InputHostView(
             is InputEntry.Trackpad -> {
                 w2in.suspendInput()
                 overlayPackageHash = null
+                overlayUserEnabled = false
                 updateOverlay()
                 w2in.visibility = View.GONE
                 pad.visibility = View.VISIBLE
@@ -198,14 +235,12 @@ internal class InputHostView(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(4), dp(8), dp(8))
         }
-        if (w2in.visibility == View.VISIBLE && w2in.currentPackage() != null) {
+        if (w2in.visibility == View.VISIBLE && w2in.currentPackage() != null && overlayApproved()) {
             content.addView(android.widget.CheckBox(activity).apply {
                 setText(R.string.ux_landscape_overlay)
                 setTextColor(activity.getColor(R.color.text_strong))
-                isChecked = overlayEnabled
-                setOnCheckedChangeListener { _, checked ->
-                    overlayPackageHash = if (checked) w2in.currentPackage()?.identity?.packageSha256 else null
-                }
+                isChecked = overlayUserEnabled
+                setOnCheckedChangeListener { _, checked -> setOverlayUserEnabled(checked) }
             })
         }
         content.addView(InputPickerView(activity).apply {

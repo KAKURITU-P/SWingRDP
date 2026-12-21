@@ -16,6 +16,8 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
 
     var overlayRequested = false
         set(value) { if (field != value) { field = value; requestLayout() } }
+    var overlayInsets: LandscapeOverlay.Insets? = null
+        set(value) { if (field != value) { field = value; requestLayout() } }
 
     var placement = Placement.AUTO
         set(value) { if (field != value) { field = value; requestLayout() } }
@@ -28,6 +30,11 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
 
     var regions: Regions? = null
         private set
+
+    val overlayActive: Boolean
+        get() = overlayRequested && regions?.input?.let {
+            it.width() == width && it.height() == height
+        } == true
 
     val inHingeLayout: Boolean get() = regions?.hingeUsed == true
     private val origin = IntArray(2)
@@ -61,7 +68,7 @@ internal class WorkspacePanes(context: Context) : FrameLayout(context) {
             desktopAspect, regions?.sideBySide, showInput, localFolds)
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val area = LandscapeOverlay.resolve(width, height, overlayRequested && showInput && landscape,
-            split.hingeUsed, resources.displayMetrics.density)
+            split.hingeUsed, resources.displayMetrics.density, overlayInsets)
             ?: return split
         return Regions(Rect(area.left, area.top, area.right, area.bottom),
             Rect(0, 0, width, height), split.sideBySide, false)

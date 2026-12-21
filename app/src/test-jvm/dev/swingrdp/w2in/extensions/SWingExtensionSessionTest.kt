@@ -29,12 +29,25 @@ class SWingExtensionSessionTest {
         var panCalls = 0
         var resetCalls = 0
         var state = SWingDisplayState(1f, 1f, 5f, true, 0f, 0f, 1f, 1f)
+        var overlay = SWingOverlayState(
+            0L, "split", false, false, true, null, 0, 0,
+            SWingRectPx(0, 0, 0, 0), SWingRectPx(0, 0, 0, 0), SWingRectPx(0, 0, 0, 0),
+            1f, "landscape", false,
+        )
         override fun extensionTargetGeneration(): Long = target
         override fun extensionDisplayAvailable(): Boolean = available
         override fun applyExtensionZoom(factor: Float) { zoomCalls++ }
         override fun applyExtensionPan(dxRatio: Float, dyRatio: Float) { panCalls++ }
         override fun resetExtensionZoom() { resetCalls++ }
         override fun extensionDisplayState(): SWingDisplayState = state
+        override fun extensionOverlayState(): SWingOverlayState = overlay
+        override fun extensionRequestOverlay(
+            mode: String,
+            insetsCss: SWingOverlayInsetsCss?,
+            devicePixelRatio: Float,
+        ): SWingOverlayDecision = SWingOverlayDecision(true, null, overlay)
+        override fun addExtensionLayoutListener(listener: () -> Unit): AutoCloseable =
+            object : AutoCloseable { override fun close() = Unit }
     }
 
     private val declaration = SWingExtensionManifest.parse(

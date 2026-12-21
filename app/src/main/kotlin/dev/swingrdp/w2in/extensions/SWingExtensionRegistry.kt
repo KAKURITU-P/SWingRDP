@@ -34,6 +34,24 @@ internal object SWingExtensionRegistry {
         return value.toFloat()
     }
 
+    private fun overlayInsets(params: Map<String, Any?>): SWingOverlayInsetsCss? {
+        val raw = params["preferredInsetsCss"] ?: return null
+        val map = raw as? Map<*, *>
+            ?: throw InvalidArgument("preferredInsetsCss must be an object")
+        if (map.keys.map { it.toString() }.toSet() != setOf("left", "top", "right", "bottom")) {
+            throw InvalidArgument("preferredInsetsCss needs left, top, right and bottom")
+        }
+        fun value(name: String): Float {
+            val number = map[name] as? Double
+                ?: throw InvalidArgument("$name must be a finite number")
+            if (!number.isFinite() || number < 0.0 || number > 4096.0) {
+                throw InvalidArgument("$name is out of range")
+            }
+            return number.toFloat()
+        }
+        return SWingOverlayInsetsCss(value("left"), value("top"), value("right"), value("bottom"))
+    }
+
     val methods: List<SWingMethodSpec> = listOf(
         SWingMethodSpec("describe", null, ::empty),
         SWingMethodSpec("display.zoomBy", SWingExtensionManifest.ZOOM_PERMISSION) { params ->
@@ -52,6 +70,31 @@ internal object SWingExtensionRegistry {
         SWingMethodSpec("display.reset", SWingExtensionManifest.ZOOM_PERMISSION, ::empty),
         SWingMethodSpec("display.getState", SWingExtensionManifest.ZOOM_PERMISSION, ::empty),
         SWingMethodSpec("menu.open", SWingExtensionManifest.MENU_OPEN_PERMISSION, ::empty),
+        SWingMethodSpec("display.overlay.getState", SWingExtensionManifest.OVERLAY_PERMISSION, ::empty),
+        SWingMethodSpec("display.overlay.release", SWingExtensionManifest.OVERLAY_PERMISSION, ::empty),
+        SWingMethodSpec("display.overlay.requestLayout", SWingExtensionManifest.OVERLAY_PERMISSION) { params ->
+            val allowed = setOf("mode", "preferredInsetsCss", "devicePixelRatio")
+            if (params.keys - allowed != emptySet<String>() || "mode" !in params) {
+                throw InvalidArgument("mode is required")
+            }
+            val mode = params["mode"] as? String
+                ?: throw InvalidArgument("mode must be a string")
+            if (mode !in setOf("auto", "overlay", "split")) {
+                throw InvalidArgument("mode must be auto, overlay or split")
+            }
+            val dpr = when (val raw = params["devicePixelRatio"]) {
+                null -> 0f
+                is Double -> {
+                    if (!raw.isFinite() || raw < 0.5 || raw > 4.0) {
+                        throw InvalidArgument("devicePixelRatio is out of range")
+                    }
+                    raw.toFloat()
+                }
+                else -> throw InvalidArgument("devicePixelRatio must be a number")
+            }
+            val insets = overlayInsets(params)
+            mapOf("mode" to mode, "preferredInsetsCss" to insets, "devicePixelRatio" to dpr)
+        },
     )
 
     private val byName = methods.associateBy { it.name }

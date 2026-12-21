@@ -74,6 +74,12 @@ menu follows the existing host behavior (held input is released and the Input
 session is suspended). It does not disconnect the RDP session. Repeated calls
 while the menu is already open do not create additional transitions.
 
+`swingrdp.display.overlay` means: propose that the Input WebView be allowed to
+cover the Display in a host-controlled landscape overlay. It is separate from
+pointer, text and zoom permissions. The Host decides whether the overlay is
+available, and the user must enable it for the running Input in the Input menu.
+Approval of the permission does not enable the overlay by itself.
+
 Approval is managed in **Input管理 → Input詳細 → SWingRDP独自拡張の権限**.
 Required and optional permissions are shown separately, with the developer's
 reason and the Runtime's own description. Approving is never automatic.
@@ -130,6 +136,9 @@ JSON contract; hand-written clients may use the same contract directly.
 | `display.reset` | `swingrdp.display.zoom` | none | `{ "status": "accepted" }` |
 | `display.getState` | `swingrdp.display.zoom` | none | Current applied state snapshot |
 | `menu.open` | `swingrdp.menu.open` | none | Opens the host Input menu; `{ "status": "accepted" }` |
+| `display.overlay.getState` | `swingrdp.display.overlay` | none | Host overlay decision, revision and bounds |
+| `display.overlay.requestLayout` | `swingrdp.display.overlay` | `mode`: `auto`, `overlay` or `split`; optional `preferredInsetsCss`; optional `devicePixelRatio` | Host decision; `{ "status": "accepted" }` |
+| `display.overlay.release` | `swingrdp.display.overlay` | none | Disables the overlay for the running Input |
 
 ### Coordinate system
 
@@ -155,6 +164,50 @@ JSON contract; hand-written clients may use the same contract directly.
 to 0..1. It is a logical snapshot: it does not guarantee that a physical frame
 has been presented, and it never returns image pixels, credentials, the host
 name or another Input's state.
+
+### Display overlay
+
+The overlay is opt-in and initially landscape-only. The API contract is not
+orientation-specific; unsupported orientation, a separating hinge, a small
+window or a missing permission returns a state with `hostAvailable=false` or
+`active=false` and a reason.
+
+`display.overlay.getState` returns host pixel bounds:
+
+```json
+{
+  "revision": 3,
+  "mode": "overlay",
+  "active": true,
+  "userEnabled": true,
+  "hostAvailable": true,
+  "reason": null,
+  "hostWidth": 2286,
+  "hostHeight": 958,
+  "displayBoundsPx": { "left": 251, "top": 105, "right": 1874, "bottom": 852 },
+  "inputBoundsPx": { "left": 0, "top": 0, "right": 2286, "bottom": 958 },
+  "videoBoundsPx": { "left": 251, "top": 105, "right": 1874, "bottom": 852 },
+  "density": 2.625,
+  "orientation": "landscape",
+  "hinge": false
+}
+```
+
+- `displayBoundsPx` is the Host-assigned Display pane.
+- `videoBoundsPx` is the actual RDP image rectangle after zoom/pan.
+- `inputBoundsPx` is the input WebView area.
+- No image pixels or remote connection details are exposed.
+
+`requestLayout` accepts a proposal, not a command. `preferredInsetsCss` is in
+CSS pixels and `devicePixelRatio` converts it to host pixels. The Host clamps the
+result to the minimum Display area and Control margins from the PR policy. Use
+`overlay.toCss(rect)` in the SDK to convert a host rect to CSS pixels.
+
+`SWingAPI.on('layout', callback)` receives `{ type: 'layout', state: ... }`
+when the Host layout revision changes. The event is a hint; `getState` remains
+authoritative. `requestLayout` and `release` return acceptance, not physical
+frame completion.
+
 
 ## 5. Request and response
 

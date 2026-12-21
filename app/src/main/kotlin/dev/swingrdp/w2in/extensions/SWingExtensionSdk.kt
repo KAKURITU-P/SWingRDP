@@ -13,6 +13,7 @@ internal object SWingExtensionSdk {
           'use strict';
           if (window.SWingAPI) return;
           var sequence = 0;
+          var listeners = Object.create(null);
           function call(method, params) {
             return new Promise(function (resolve, reject) {
               var bridge = window.SWingNative;
@@ -40,6 +41,58 @@ internal object SWingExtensionSdk {
           function finite(name, value) {
             return typeof value === 'number' && isFinite(value);
           }
+          function devicePixelRatio() {
+            var value = window.devicePixelRatio;
+            return (typeof value === 'number' && isFinite(value) && value >= 0.5 && value <= 4)
+              ? value : 1.0;
+          }
+          function on(type, callback) {
+            if (typeof callback !== 'function') return function () {};
+            var list = listeners[type] || (listeners[type] = []);
+            list.push(callback);
+            return function () {
+              var index = list.indexOf(callback);
+              if (index >= 0) list.splice(index, 1);
+            };
+          }
+          function emit(type, payload) {
+            var list = listeners[type];
+            if (!list) return;
+            list.slice().forEach(function (callback) {
+              try { callback(payload); } catch (_) {}
+            });
+          }
+          var overlay = Object.freeze({
+            getState: function () { return call('display.overlay.getState', {}); },
+            requestLayout: function (options) {
+              options = options || {};
+              var mode = options.mode || 'auto';
+              if (['auto', 'overlay', 'split'].indexOf(mode) < 0) return invalid('mode');
+              var params = { mode: mode, devicePixelRatio: devicePixelRatio() };
+              if (options.preferredInsetsCss) {
+                var insets = options.preferredInsetsCss;
+                var names = ['left', 'top', 'right', 'bottom'];
+                for (var i = 0; i < names.length; i++) {
+                  var name = names[i];
+                  if (!finite(name, insets[name]) || insets[name] < 0) return invalid(name);
+                }
+                params.preferredInsetsCss = {
+                  left: insets.left, top: insets.top,
+                  right: insets.right, bottom: insets.bottom
+                };
+              }
+              return call('display.overlay.requestLayout', params);
+            },
+            release: function () { return call('display.overlay.release', {}); },
+            toCss: function (rect) {
+              var ratio = devicePixelRatio();
+              return {
+                left: rect.left / ratio, top: rect.top / ratio,
+                right: rect.right / ratio, bottom: rect.bottom / ratio,
+                width: rect.width / ratio, height: rect.height / ratio
+              };
+            }
+          });
           window.SWingAPI = Object.freeze({
             version: '1.0',
             isAvailable: !!(window.SWingNative && window.SWingNative.post),
@@ -55,11 +108,24 @@ internal object SWingExtensionSdk {
                 return call('display.panBy', { dxRatio: dxRatio, dyRatio: dyRatio });
               },
               reset: function () { return call('display.reset', {}); },
-              getState: function () { return call('display.getState', {}); }
+              getState: function () { return call('display.getState', {}); },
+              overlay: overlay
             }),
             menu: Object.freeze({
               open: function () { return call('menu.open', {}); }
-            })
+            }),
+            on: on,
+            off: function (type, callback) {
+              var list = listeners[type];
+              if (!list) return;
+              var index = list.indexOf(callback);
+              if (index >= 0) list.splice(index, 1);
+            },
+            _event: function (json) {
+              var event;
+              try { event = JSON.parse(json); } catch (_) { return; }
+              if (event && typeof event.type === 'string') emit(event.type, event);
+            }
           });
         })();
     """.trimIndent()

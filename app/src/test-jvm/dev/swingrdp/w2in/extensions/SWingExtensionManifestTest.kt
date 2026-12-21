@@ -30,6 +30,15 @@ class SWingExtensionManifestTest {
     }
 
     @Test
+    fun parsesTheOverlayPermission() {
+        val manifest = SWingExtensionManifest.parse(
+            """{"apiVersion":"1.0","permissions":{"optional":[{"id":"swingrdp.display.overlay"}]}}"""
+                .toByteArray(),
+        )
+        assertEquals(setOf(SWingExtensionManifest.OVERLAY_PERMISSION), manifest.permissionIds)
+    }
+
+    @Test
     fun rejectsUnknownTopLevelAndPermissionFields() {
         assertThrows(SWingExtensionManifest.Invalid::class.java) {
             SWingExtensionManifest.parse(

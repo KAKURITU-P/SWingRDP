@@ -16,6 +16,30 @@ class LandscapeOverlayTest {
         assertNull(LandscapeOverlay.resolve(300, 200, true, false, 2f))
     }
 
+    @Test fun preferredInsetsAreAppliedWithinHostLimits() {
+        assertEquals(
+            LandscapeOverlay(150, 60, 800, 330),
+            LandscapeOverlay.resolve(
+                1000, 400, true, false, 1f,
+                LandscapeOverlay.Insets(150, 60, 200, 70),
+            ),
+        )
+        assertEquals(
+            LandscapeOverlay(300, 120, 700, 280),
+            LandscapeOverlay.resolve(
+                1000, 400, true, false, 1f,
+                LandscapeOverlay.Insets(900, 900, 900, 900),
+            ),
+        )
+        assertEquals(
+            LandscapeOverlay(110, 44, 820, 356),
+            LandscapeOverlay.resolve(
+                1000, 400, true, false, 1f,
+                LandscapeOverlay.Insets(0, 0, 0, 0),
+            ),
+        )
+    }
+
     @Test fun preservesExistingLayouts() {
         assertNull(LandscapeOverlay.resolve(1000, 400, false, false, 1f))
         assertNull(LandscapeOverlay.resolve(1000, 400, true, true, 1f))

@@ -51,6 +51,8 @@ Schema: [schemas/SWingAPI.schema.json](schemas/SWingAPI.schema.json)
 
 `swingrdp.menu.open` はホストのInputメニューを開く権限です。メニュー表示時は既存の動作どおり保持入力を解放し、Inputセッションを一時停止しますが、RDPセッションは切断しません。既にメニューが開いている場合の連続呼び出しは追加の遷移を作りません。
 
+`swingrdp.display.overlay` は、横画面でInputのWebViewをDisplay上に重ねることをHostへ提案する権限です。ポインター・文字入力・ズームの権限とは別です。Hostが利用可否を決定し、実行中Inputに対して利用者がInputメニューで有効化する必要があります。権限承認だけではオーバーレイは有効になりません。
+
 承認は **Input管理 → Input詳細 → SWingRDP独自拡張の権限** で行います。必須／任意を分け、開発者の理由とRuntimeの説明を別々に表示します。自動承認はしません。
 
 承認はパッケージID、信頼主体（署名鍵または未署名install ID）、パッケージSHA-256、宣言SHA-256、契約版、権限意味論、承認済み権限に結び付きます。更新、鍵変更、宣言変更、ロールバックでは再承認が必要です。アンインストール時は承認を削除します。
@@ -97,6 +99,9 @@ SDKはRuntimeから次の予約パスで配信されます。
 | `display.reset` | 同上 | なし | `{ "status": "accepted" }` |
 | `display.getState` | 同上 | なし | 最後に適用した論理状態 |
 | `menu.open` | `swingrdp.menu.open` | なし | HostのInputメニューを開く。`{ "status": "accepted" }` |
+| `display.overlay.getState` | `swingrdp.display.overlay` | なし | Hostの決定、revision、各矩形 |
+| `display.overlay.requestLayout` | 同上 | `mode`: `auto`／`overlay`／`split`、任意の`preferredInsetsCss`、任意の`devicePixelRatio` | Hostが決定。`{ "status": "accepted" }` |
+| `display.overlay.release` | 同上 | なし | 実行中Inputのオーバーレイを無効化 |
 
 座標系:
 
@@ -116,6 +121,29 @@ SDKはRuntimeから次の予約パスで配信されます。
 ```
 
 `visibleRect` はクリップ後に見えているRDP映像を0〜1に正規化した値です。画像そのもの、接続先名、資格情報、他Inputの状態は返しません。
+
+### Displayオーバーレイ
+
+オーバーレイはオプトインで、初期実装は横画面のみです。API契約自体は画面方向に依存しません。非対応方向、分離ヒンジ、小さいウィンドウ、権限不足では `hostAvailable=false` または `active=false` と理由を返します。
+
+`display.overlay.getState` の主な値:
+
+- `revision`: Hostレイアウトの版
+- `mode`: `split`／`overlay`／`fallback`
+- `active`: Hostが現在適用中か
+- `userEnabled`: 利用者が実行中Inputに許可したか
+- `hostAvailable`: 現在の画面条件で利用可能か
+- `reason`: 不可の理由
+- `displayBoundsPx`: Hostが割り当てたDisplay領域
+- `videoBoundsPx`: ズーム・パン後の実際のRDP映像矩形
+- `inputBoundsPx`: Input WebViewの領域
+- `density`、`orientation`、`hinge`
+
+画像ピクセルや接続先情報は返しません。
+
+`requestLayout` は提案であり、最終決定はHostが行います。`preferredInsetsCss` はCSSピクセルで、`devicePixelRatio` によりHostピクセルへ変換されます。Hostは最小Display領域・Control余白を適用してクランプします。SDKの `overlay.toCss(rect)` でHost矩形をCSSへ変換できます。
+
+`SWingAPI.on('layout', callback)` は `{ type: 'layout', state: ... }` を受け取ります。通知はヒントで、最終的な状態は `getState` で確認してください。`requestLayout`／`release` の成功は受理を示し、物理フレームの描画完了を意味しません。
 
 ## 5. 要求と応答
 

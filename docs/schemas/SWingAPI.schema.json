@@ -31,7 +31,7 @@
       "required": ["id"],
       "properties": {
         "id": {
-          "enum": ["swingrdp.display.zoom", "swingrdp.menu.open"]
+          "enum": ["swingrdp.display.zoom", "swingrdp.menu.open", "swingrdp.display.overlay"]
         },
         "reason": {
           "type": "string",

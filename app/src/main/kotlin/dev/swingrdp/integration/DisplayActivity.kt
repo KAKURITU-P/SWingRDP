@@ -34,6 +34,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import dev.swingrdp.app.R
 import dev.swingrdp.w2in.extensions.SWingDisplayExtension
 import dev.swingrdp.w2in.extensions.SWingDisplayState
+import dev.swingrdp.w2in.extensions.SWingOverlayDecision
+import dev.swingrdp.w2in.extensions.SWingOverlayInsetsCss
+import dev.swingrdp.w2in.extensions.SWingOverlayState
+import dev.swingrdp.w2in.extensions.SWingRectPx
 import java.util.function.Consumer
 import kotlin.math.roundToInt
 
@@ -41,6 +45,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     private val rdp = HostRuntime.rdp
     private val uiPrefs by lazy { getSharedPreferences("interface", MODE_PRIVATE) }
     private val trustStore by lazy { CertificateTrustStore.from(this) }
+    private val inputStartup = InputStartup()
     private val backGate = DoubleBackGate(800)
     private var imeVisible = false
     private val zoomController = DisplayZoomController()
@@ -58,6 +63,18 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         scale = 1f, minScale = 1f, maxScale = 5f, atDefault = true,
         visibleLeft = 0f, visibleTop = 0f, visibleWidth = 1f, visibleHeight = 1f,
     )
+    @Volatile
+    private var overlaySnapshot = SWingOverlayState(
+        revision = 0L, mode = "split", active = false, userEnabled = false,
+        hostAvailable = false, reason = "not-enabled", hostWidth = 0, hostHeight = 0,
+        display = SWingRectPx(0, 0, 0, 0), input = SWingRectPx(0, 0, 0, 0),
+        video = SWingRectPx(0, 0, 0, 0), density = 1f, orientation = "portrait",
+        hinge = false,
+    )
+    private var overlayRevision = 0L
+    private var overlaySignature = ""
+    private var overlayPreferred: LandscapeOverlay.Insets? = null
+    private val overlayListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private var profiles = mutableListOf<ProfileStore.Profile>()
     private var profileStoreAvailable = true
     private var showingProfiles = false
@@ -263,14 +280,20 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 override fun manageInputs() = startActivity(InputManagerActivity.intent(this@DisplayActivity))
             },
         )
-        inputHost.overlayPackageHash = state?.getString("overlayPackageHash")
-        inputHost.onOverlayChanged = { workspace.overlayRequested = it }
+        inputHost.onOverlayChanged = { enabled ->
+            if (::input.isInitialized) input.setOverlayTouchSuppressed(enabled)
+            workspace.overlayRequested = enabled
+            workspace.requestLayout()
+            root.post { updateOverlaySnapshot() }
+        }
+        inputHost.restoreOverlay(state?.getString("overlayPackageHash"))
         inputHost.onMenuVisibilityChanged = { shown ->
             backGate.reset()
             updateGestureExclusion()
             if (!shown) maybeShowTutorial(rdp.isActive && !showingProfiles)
         }
         input = inputHost.pad
+        input.setOverlayTouchSuppressed(inputHost.overlayActivated)
         input.onDisplayTouchChanged = { enabled ->
             if (enabled) {
                 zoomGesture.cancel()
@@ -303,6 +326,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 workspace.post { applySplit() }
             }
             updateGestureExclusion()
+            updateOverlaySnapshot()
         }
         inputArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateGestureExclusion()
@@ -402,7 +426,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         val workspaceVisibility = if (session) View.VISIBLE else View.GONE
         if (workspace.visibility != workspaceVisibility) {
             workspace.visibility = workspaceVisibility
-            if (workspaceVisibility == View.VISIBLE) inputHost.restoreSelection()
+            if (workspaceVisibility == View.VISIBLE) inputStartup.request() else inputHost.suspendAll()
             updateSurface()
         }
         input.connected(rdp.isConnected)
@@ -889,12 +913,15 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         workspace.splitPercent = ratio
         inputArea.visibility = if (hidePanel) View.GONE else View.VISIBLE
         if (::inputHost.isInitialized) {
-            if (hidePanel) inputHost.suspendAll() else if (workspace.visibility == View.VISIBLE) inputHost.restoreSelection()
+            if (hidePanel) inputHost.suspendAll() else if (workspace.visibility == View.VISIBLE) inputStartup.request()
         } else if (hidePanel) {
             input.release()
         }
         if (::inputStatus.isInitialized) renderInputStatus()
-        workspace.post { updateGestureExclusion() }
+        workspace.post {
+            updateGestureExclusion()
+            updateOverlaySnapshot()
+        }
         refreshExtensionDisplayReady()
     }
 
@@ -917,6 +944,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 (workspace.height - display.top).toFloat(),
             ),
             ZoomRect(0f, 0f, width.toFloat(), height.toFloat()),
+            bottomClearance = if (workspace.overlayActive) dp(8).toFloat() else 0f,
         )
         pendingZoomState?.let {
             zoomController.restore(it)
@@ -964,6 +992,7 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
                 visibleHeight = (bottom - top).coerceAtLeast(0f),
             )
         }
+        updateOverlaySnapshot()
     }
 
     private fun place(view: View, rect: ZoomRect) {
@@ -1000,6 +1029,9 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
         extensionDisplayReady = resumed && !showingProfiles &&
             workspace.visibility == View.VISIBLE && rdp.isActive && rdp.isConnected &&
             screen.holder.surface.isValid
+        if (inputStartup.consume(extensionDisplayReady, hidePanel || inputHost.isMenuShown)) {
+            inputHost.restoreSelection()
+        }
     }
 
     override fun applyExtensionZoom(factor: Float) {
@@ -1027,6 +1059,142 @@ class DisplayActivity : Activity(), SurfaceHolder.Callback, SWingDisplayExtensio
     override fun resetExtensionZoom() = resetZoom()
 
     override fun extensionDisplayState(): SWingDisplayState = extensionSnapshot
+
+    override fun extensionOverlayState(): SWingOverlayState = overlaySnapshot
+
+    override fun extensionRequestOverlay(
+        mode: String,
+        insetsCss: SWingOverlayInsetsCss?,
+        devicePixelRatio: Float,
+    ): SWingOverlayDecision {
+        if (!::inputHost.isInitialized || !inputHost.overlayActivated) {
+            return SWingOverlayDecision(false, "NOT_ENABLED", overlaySnapshot)
+        }
+        val density = resources.displayMetrics.density
+        val ratio = if (devicePixelRatio in 0.5f..4f) devicePixelRatio else density
+        val preferred = insetsCss?.let {
+            LandscapeOverlay.Insets(
+                (it.left * ratio).roundToInt().coerceAtLeast(0),
+                (it.top * ratio).roundToInt().coerceAtLeast(0),
+                (it.right * ratio).roundToInt().coerceAtLeast(0),
+                (it.bottom * ratio).roundToInt().coerceAtLeast(0),
+            )
+        }
+        if (mode == "split") {
+            inputHost.setOverlayUserEnabled(false)
+            workspace.overlayRequested = false
+            workspace.overlayInsets = null
+            overlayPreferred = null
+            workspace.requestLayout()
+            root.post { updateOverlaySnapshot() }
+            return SWingOverlayDecision(true, null, overlaySnapshot)
+        }
+        val area = LandscapeOverlay.resolve(
+            workspace.width, workspace.height, true, workspace.inHingeLayout,
+            density, preferred,
+        )
+        if (area == null) {
+            updateOverlaySnapshot()
+            return SWingOverlayDecision(false, overlayFailureReason(), overlaySnapshot)
+        }
+        overlayPreferred = preferred
+        workspace.overlayInsets = preferred
+        workspace.overlayRequested = true
+        workspace.requestLayout()
+        root.post {
+            fitDisplay()
+            updateOverlaySnapshot()
+        }
+        return SWingOverlayDecision(true, null, overlaySnapshot)
+    }
+
+    override fun addExtensionLayoutListener(listener: () -> Unit): AutoCloseable {
+        overlayListeners += listener
+        return object : AutoCloseable {
+            override fun close() {
+                overlayListeners.remove(listener)
+            }
+        }
+    }
+
+    private fun overlayFailureReason(): String = when {
+        resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE -> "ORIENTATION"
+        workspace.inHingeLayout -> "HINGE"
+        else -> "SIZE"
+    }
+
+    /**
+     * Publishes one consistent overlay snapshot. Video bounds may change with
+     * zoom without advancing the layout revision; pane/activation changes do.
+     */
+    private fun updateOverlaySnapshot() {
+        if (!::workspace.isInitialized) return
+        val width = workspace.width
+        val height = workspace.height
+        if (width <= 0 || height <= 0) return
+        val regions = workspace.regions
+        val inputRect = regions?.input ?: Rect(0, 0, width, height)
+        val displayRect = regions?.display ?: inputRect
+        val videoLocal = zoomController.imageRect()
+        val videoRect = if (videoLocal != null) {
+            Rect(
+                displayRect.left + videoLocal.left.roundToInt(),
+                displayRect.top + videoLocal.top.roundToInt(),
+                displayRect.left + videoLocal.right.roundToInt(),
+                displayRect.top + videoLocal.bottom.roundToInt(),
+            )
+        } else {
+            displayRect
+        }
+        val density = resources.displayMetrics.density
+        val orientation = if (resources.configuration.orientation ==
+            Configuration.ORIENTATION_LANDSCAPE
+        ) "landscape" else "portrait"
+        val hinge = workspace.inHingeLayout
+        val userEnabled = ::inputHost.isInitialized && inputHost.overlayActivated
+        val available = LandscapeOverlay.resolve(width, height, true, hinge, density) != null
+        val active = workspace.overlayActive
+        val mode = when {
+            active -> "overlay"
+            userEnabled -> "fallback"
+            else -> "split"
+        }
+        val reason = when {
+            !userEnabled -> "not-enabled"
+            !available -> when {
+                orientation != "landscape" -> "orientation"
+                hinge -> "hinge"
+                else -> "size"
+            }
+            else -> null
+        }
+        val candidate = SWingOverlayState(
+            revision = 0L,
+            mode = mode,
+            active = active,
+            userEnabled = userEnabled,
+            hostAvailable = available,
+            reason = reason,
+            hostWidth = width,
+            hostHeight = height,
+            display = SWingRectPx(displayRect.left, displayRect.top, displayRect.right, displayRect.bottom),
+            input = SWingRectPx(inputRect.left, inputRect.top, inputRect.right, inputRect.bottom),
+            video = SWingRectPx(videoRect.left, videoRect.top, videoRect.right, videoRect.bottom),
+            density = density,
+            orientation = orientation,
+            hinge = hinge,
+        )
+        val signature = "$mode|$active|$userEnabled|$available|$reason|$width|$height|" +
+            "$displayRect|$inputRect|$orientation|$hinge"
+        if (signature != overlaySignature) {
+            overlaySignature = signature
+            overlayRevision++
+            overlaySnapshot = candidate.copy(revision = overlayRevision)
+            overlayListeners.toList().forEach { it() }
+        } else {
+            overlaySnapshot = candidate.copy(revision = overlayRevision)
+        }
+    }
 
     private fun visibleCenter(): ZoomPoint {
         val visible = zoomController.visibleRect()

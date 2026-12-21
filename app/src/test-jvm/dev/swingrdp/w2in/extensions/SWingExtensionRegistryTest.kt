@@ -15,7 +15,8 @@ class SWingExtensionRegistryTest {
         assertEquals(
             listOf(
                 "describe", "display.zoomBy", "display.panBy", "display.reset",
-                "display.getState", "menu.open",
+                "display.getState", "menu.open", "display.overlay.getState",
+                "display.overlay.release", "display.overlay.requestLayout",
             ),
             SWingExtensionRegistry.methods.map { it.name },
         )
@@ -77,6 +78,48 @@ class SWingExtensionRegistryTest {
         assertEquals(emptyMap<String, Any?>(), method.validate(emptyMap()))
         assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
             method.validate(mapOf("x" to 1.0))
+        }
+    }
+
+    @Test
+    fun overlayValidatesModeInsetsAndDpr() {
+        val method = spec("display.overlay.requestLayout")!!
+        val value = method.validate(
+            mapOf(
+                "mode" to "overlay",
+                "preferredInsetsCss" to mapOf(
+                    "left" to 10.0, "top" to 20.0, "right" to 30.0, "bottom" to 40.0,
+                ),
+                "devicePixelRatio" to 2.0,
+            ),
+        )
+        assertEquals("overlay", value["mode"])
+        assertEquals(2f, value["devicePixelRatio"])
+        assertEquals(
+            SWingOverlayInsetsCss(10f, 20f, 30f, 40f),
+            value["preferredInsetsCss"],
+        )
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(emptyMap())
+        }
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(mapOf("mode" to "full"))
+        }
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(mapOf("mode" to "overlay", "devicePixelRatio" to 9.0))
+        }
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(
+                mapOf(
+                    "mode" to "overlay",
+                    "preferredInsetsCss" to mapOf(
+                        "left" to -1.0, "top" to 0.0, "right" to 0.0, "bottom" to 0.0,
+                    ),
+                ),
+            )
+        }
+        assertThrows(SWingExtensionRegistry.InvalidArgument::class.java) {
+            method.validate(mapOf("mode" to "overlay", "extra" to 1.0))
         }
     }
 

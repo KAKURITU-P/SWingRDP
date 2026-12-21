@@ -190,6 +190,18 @@ internal class W2inWebRuntime(
         }
     }
 
+    fun sendExtensionEvent(json: String) {
+        if (destroyed) return
+        activity.runOnUiThread {
+            if (destroyed) return@runOnUiThread
+            val quoted = JSONObject.quote(json)
+            webView.evaluateJavascript(
+                "window.SWingAPI && window.SWingAPI._event && window.SWingAPI._event($quoted)",
+                null,
+            )
+        }
+    }
+
     /** Reload時はWebViewを破棄せず、古いページとbridgeだけを切り離す。 */
     fun stopPage() {
         if (destroyed) return

@@ -21,6 +21,7 @@ internal class SWingExtensionSession(
     private val standardSessionActive: () -> Boolean,
     private val runOnUiThread: (Runnable) -> Unit,
     private val openInputMenu: () -> Boolean,
+    private val sendEvent: (String) -> Unit = {},
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val rateLimiter: SWingExtensionRateLimiter = SWingExtensionRateLimiter(),
 ) {
@@ -28,10 +29,24 @@ internal class SWingExtensionSession(
     private val pending = AtomicInteger(0)
     @Volatile
     private var epoch = 0L
+    private val layoutRegistration: AutoCloseable = display.addExtensionLayoutListener {
+        sendEvent(
+            JSONObject().put("type", "layout")
+                .put("state", overlayStateJson(display.extensionOverlayState()))
+                .toString(),
+        )
+    }
 
     fun close() {
         closed.set(true)
+        layoutRegistration.close()
     }
+
+    fun declaresPermission(permission: String): Boolean =
+        permission in declaration.permissionIds
+
+    fun isPermissionApproved(permission: String): Boolean =
+        permission in approvals.approved(installed, declaration)
 
     /** Drops queued work across pause/resume, menus, permission changes or Input changes. */
     fun invalidatePending() {
@@ -105,6 +120,9 @@ internal class SWingExtensionSession(
         if (methodName == "display.getState") {
             return success(requestId, stateJson(display.extensionDisplayState()))
         }
+        if (methodName == "display.overlay.getState") {
+            return success(requestId, overlayStateJson(display.extensionOverlayState()))
+        }
 
         val queued = pending.incrementAndGet()
         if (queued > SWingExtensionRegistry.MAX_PENDING) {
@@ -135,6 +153,14 @@ internal class SWingExtensionSession(
                         )
                         "display.reset" -> display.resetExtensionZoom()
                         "menu.open" -> openInputMenu()
+                        "display.overlay.requestLayout" -> display.extensionRequestOverlay(
+                            validated.getValue("mode") as String,
+                            validated["preferredInsetsCss"] as SWingOverlayInsetsCss?,
+                            validated.getValue("devicePixelRatio") as Float,
+                        )
+                        "display.overlay.release" -> display.extensionRequestOverlay(
+                            "split", null, 0f,
+                        )
                     }
                 } finally {
                     pending.decrementAndGet()
@@ -187,6 +213,30 @@ internal class SWingExtensionSession(
                 .put("width", state.visibleWidth)
                 .put("height", state.visibleHeight),
         )
+
+    private fun overlayStateJson(state: SWingOverlayState): JSONObject = JSONObject()
+        .put("revision", state.revision)
+        .put("mode", state.mode)
+        .put("active", state.active)
+        .put("userEnabled", state.userEnabled)
+        .put("hostAvailable", state.hostAvailable)
+        .put("reason", state.reason ?: JSONObject.NULL)
+        .put("hostWidth", state.hostWidth)
+        .put("hostHeight", state.hostHeight)
+        .put("density", state.density)
+        .put("orientation", state.orientation)
+        .put("hinge", state.hinge)
+        .put("displayBoundsPx", rectJson(state.display))
+        .put("inputBoundsPx", rectJson(state.input))
+        .put("videoBoundsPx", rectJson(state.video))
+
+    private fun rectJson(rect: SWingRectPx): JSONObject = JSONObject()
+        .put("left", rect.left)
+        .put("top", rect.top)
+        .put("right", rect.right)
+        .put("bottom", rect.bottom)
+        .put("width", rect.width)
+        .put("height", rect.height)
 
     private fun success(requestId: String, result: JSONObject): String =
         JSONObject()

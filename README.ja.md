@@ -114,6 +114,7 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - [セッション表示・Back・ジェスチャー](docs/session-controls.md)
 - [v1.4.1 Input UX とチュートリアル原本の記録](docs/input-ux-1.4.1.md)
 - [ローカル Display ズーム](docs/local-display-zoom.md)
+- [Display Overlay](docs/display-overlay.md)
 - [SWingRDP 拡張 API](docs/swing-extension-api.ja.md) / [English](docs/swing-extension-api.md)
 - [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md)（非規範の参考文書）
 - [Windows のキーボード配列と半角／全角キー](docs/windows-keyboard-ime.md)
@@ -123,6 +124,11 @@ Display はリモート解像度や DPI を変えずにローカルで拡大・�
 - [ビルド手順](docs/building.md)（日本語）
 - [リリース履歴](docs/release-history.md)（日本語、旧 README から移設）
 - [リリースノート](https://github.com/KAKURITU-P/SWingRDP/releases)
+
+## コントリビューター
+
+- [AoneSenbongi](https://github.com/AoneSenbongi) - Display Overlay の原案・初期実装（PR #4）、分割GODANの開発。
+- [KAKURITU-P](https://github.com/KAKURITU-P) - SWingRDP メンテナー。
 
 ## ライセンスと帰属
 

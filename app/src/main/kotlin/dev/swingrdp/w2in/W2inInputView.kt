@@ -57,6 +57,8 @@ internal class W2inInputView(
 
     /** Reports a package that just became the running Input. */
     var onPackageStarted: ((W2inPackageStore.Installed) -> Unit)? = null
+    /** Reports that the extension session for the running package is ready. */
+    var onExtensionReady: (() -> Unit)? = null
 
     init {
         orientation = VERTICAL
@@ -101,6 +103,12 @@ internal class W2inInputView(
     }
 
     fun currentPackage(): W2inPackageStore.Installed? = running
+
+    fun declaresExtensionPermission(permission: String): Boolean =
+        extensionSession?.declaresPermission(permission) == true
+
+    fun hasApprovedExtensionPermission(permission: String): Boolean =
+        extensionSession?.isPermissionApproved(permission) == true
 
     fun onResume() {
         extensionSession?.invalidatePending()
@@ -293,11 +301,13 @@ internal class W2inInputView(
                 },
                 runOnUiThread = { activity.runOnUiThread(it) },
                 openInputMenu = openInputMenu,
+                sendEvent = { json -> webRuntime?.sendExtensionEvent(json) },
                 nowMs = { android.os.SystemClock.uptimeMillis() },
             )
         }
         extensionSession = extension
         boundExtension = extension
+        onExtensionReady?.invoke()
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (frame == generation) created.setViewport(viewport(view))
         }

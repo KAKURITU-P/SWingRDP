@@ -114,6 +114,7 @@ The current list is in [Known limitations](docs/known-limitations.md).
 - [Session display, Back and gestures](docs/session-controls.md)
 - [v1.4.1 Input UX and tutorial source record](docs/input-ux-1.4.1.md)
 - [Local Display zoom](docs/local-display-zoom.md)
+- [Display Overlay](docs/display-overlay.md)
 - [SWingRDP Extension API](docs/swing-extension-api.md) / [日本語](docs/swing-extension-api.ja.md)
 - [W2IN Runtime Extension Design Guidance](https://github.com/KAKURITU-P/W2In/blob/main/docs/36-runtime-extension-guidance.md) (informative, not a W2IN standard)
 - [Windows keyboard layout and the half/full-width key](docs/windows-keyboard-ime.md)
@@ -123,6 +124,11 @@ The current list is in [Known limitations](docs/known-limitations.md).
 - [Build guide](docs/building.md) (Japanese)
 - [Release history](docs/release-history.md) (Japanese; moved from the previous README)
 - [Release notes](https://github.com/KAKURITU-P/SWingRDP/releases)
+
+## Contributors
+
+- [AoneSenbongi](https://github.com/AoneSenbongi) - original Display Overlay concept and initial implementation (PR #4); Split GODAN development.
+- [KAKURITU-P](https://github.com/KAKURITU-P) - SWingRDP maintainer.
 
 ## License and notices
 
