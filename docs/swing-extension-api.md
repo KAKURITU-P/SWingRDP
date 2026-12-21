@@ -204,9 +204,10 @@ result to the minimum Display area and Control margins from the PR policy. Use
 `overlay.toCss(rect)` in the SDK to convert a host rect to CSS pixels.
 
 `SWingAPI.on('layout', callback)` receives `{ type: 'layout', state: ... }`
-when the Host layout revision changes. The event is a hint; `getState` remains
-authoritative. `requestLayout` and `release` return acceptance, not physical
-frame completion.
+when the Host layout revision changes. If the resolved layout is unchanged,
+the revision is not advanced and no layout event is emitted. The event is a
+hint; `getState` remains authoritative. `requestLayout` and `release` return
+acceptance, not physical frame completion.
 
 
 ## 5. Request and response

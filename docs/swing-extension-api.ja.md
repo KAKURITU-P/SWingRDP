@@ -143,7 +143,7 @@ SDKはRuntimeから次の予約パスで配信されます。
 
 `requestLayout` は提案であり、最終決定はHostが行います。`preferredInsetsCss` はCSSピクセルで、`devicePixelRatio` によりHostピクセルへ変換されます。Hostは最小Display領域・Control余白を適用してクランプします。SDKの `overlay.toCss(rect)` でHost矩形をCSSへ変換できます。
 
-`SWingAPI.on('layout', callback)` は `{ type: 'layout', state: ... }` を受け取ります。通知はヒントで、最終的な状態は `getState` で確認してください。`requestLayout`／`release` の成功は受理を示し、物理フレームの描画完了を意味しません。
+`SWingAPI.on('layout', callback)` は `{ type: 'layout', state: ... }` を受け取ります。確定したレイアウトに変更がない場合はrevisionを進めず、layout通知も発行しません。通知はヒントで、最終的な状態は `getState` で確認してください。`requestLayout`／`release` の成功は受理を示し、物理フレームの描画完了を意味しません。
 
 ## 5. 要求と応答
 
